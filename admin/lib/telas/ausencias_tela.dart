@@ -18,6 +18,7 @@ class AusenciasTela extends StatelessWidget {
     if (c.contestacaoAberta) return ('Contestação aberta', Tom.erro);
     if (c.esperaConfirmacao) return ('Retenção a confirmar', Tom.alerta);
     if (c.semResposta(agora ?? DateTime.now())) return ('Sem justificativa no prazo', Tom.erro);
+    if (c.soAChegada) return ('Só a chegada', Tom.alerta);
     return switch (c.status) {
       CasoAusencia.emAnalise => ('Para analisar', Tom.info),
       CasoAusencia.aguardandoJustificativa => ('Aguardando o cliente', Tom.alerta),
@@ -30,6 +31,7 @@ class AusenciasTela extends StatelessWidget {
   }
 
   static String prazo(CasoAusencia c) {
+    if (c.soAChegada) return 'Sem registro de ausência';
     if (c.contestacaoAberta) return 'Responder contestação até ${formatarData(c.contestacao!.responderAte)}';
     if (c.esperaConfirmacao && c.contestarAte != null) return 'Contestação até ${formatarData(c.contestarAte!)}';
     final ate = c.justificativaAte;
@@ -107,6 +109,12 @@ class AusenciasTela extends StatelessWidget {
 const kAvisoAceitarBloqueado = 'Se a conta do cliente estiver bloqueada, aceitar a justificativa deixa o pedido '
     'parado, sem nova decisão desta ausência. A fila não informa o bloqueio: confira a conta antes.';
 
+const kExplicacaoSoAChegada = 'Não houve registro de "cliente ausente" e não há justificativa para analisar. O '
+    'caso veio para análise só com a chegada do profissional: use a chegada e os anexos. Aqui só é possível '
+    'encerrar sem retenção.';
+
+const kConfiraAntesDeRepetir = 'Confira o caso atualizado antes de repetir.';
+
 class DetalheAusencia extends StatefulWidget {
   const DetalheAusencia({super.key, required this.caso, required this.aoMudar});
 
@@ -127,6 +135,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
   bool _tentou = false;
   bool _enviando = false;
   Object? _recusa;
+  String? _feito;
 
   @override
   void dispose() {
@@ -140,7 +149,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
 
   /// Campo vazio = sem retenção. `null` = texto que não é um valor.
   int? get _retencao {
-    if (_aceitar != false || _valor.text.trim().isEmpty) return 0;
+    if (widget.caso.soAChegada || _aceitar != false || _valor.text.trim().isEmpty) return 0;
     return lerReaisEmCentavos(_valor.text);
   }
 
@@ -175,29 +184,43 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
     return r ?? false;
   }
 
-  /// Trava o segundo clique, envia e, dando certo ou não, busca o caso de novo.
+  /// Trava o segundo clique, envia e, dando certo ou não, busca o caso de novo. O resultado fica
+  /// fixo junto dos botões: um aviso flutuante os cobriria. Ele só é usado se o caso sair da tela.
   Future<void> _enviar(Future<CasoAusencia> Function() chamada) async {
     setState(() {
       _enviando = true;
       _recusa = null;
+      _feito = null;
     });
     final api = context.api;
+    // Continua válido mesmo que o caso saia da fila e este detalhe seja descartado.
+    final raiz = Navigator.of(context, rootNavigator: true).context;
+    var texto = '';
+    String? detalhe;
+    var falhou = false;
     try {
       final r = await chamada();
-      if (mounted) {
-        final n = api.ultimoRegistroAuditoria;
-        mostrarAviso(context, _resultado(r),
-            detalhe: n == null ? null : 'Registro de auditoria nº ${formatarMilhar(n)}');
-      }
+      final n = api.ultimoRegistroAuditoria;
+      texto = _resultado(r);
+      detalhe = n == null ? null : 'Registro de auditoria nº ${formatarMilhar(n)}';
+      if (mounted) setState(() => _feito = detalhe == null ? texto : '$texto $detalhe.');
     } catch (e) {
-      if (mounted) {
-        setState(() => _recusa = e);
-        // O motivo do modal não é guardado: o aviso não promete texto mantido.
-        mostrarAviso(context, e.toString(), erro: true, detalhe: 'Confira o caso atualizado antes de repetir.');
-      }
+      falhou = true;
+      texto = e.toString();
+      detalhe = kConfiraAntesDeRepetir;
+      if (mounted) setState(() => _recusa = e);
     } finally {
-      await widget.aoMudar();
-      if (mounted) setState(() => _enviando = false);
+      try {
+        await widget.aoMudar();
+      } finally {
+        // Só depois do próximo quadro dá para saber se o caso continua na tela.
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) {
+          setState(() => _enviando = false);
+        } else if (raiz.mounted) {
+          mostrarAviso(raiz, texto, detalhe: detalhe, erro: falhou);
+        }
+      }
     }
   }
 
@@ -219,7 +242,9 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
   Future<void> _decidir() async {
     if (_enviando) return;
     setState(() => _tentou = true);
-    final aceitar = _aceitar;
+    final soAChegada = widget.caso.soAChegada;
+    // Só com a chegada não há justificativa para aceitar: a única decisão é encerrar sem retenção.
+    final aceitar = soAChegada ? false : _aceitar;
     final retencao = _retencao;
     if (aceitar == null || retencao == null || _justificativaCurta || _motivoRetencaoCurto || _faltaComprovante) {
       return;
@@ -231,7 +256,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
                 'O cancelamento só acontece quando a retenção for confirmada.'
             : 'O pedido é cancelado agora, sem retenção, e o sistema pede o reembolso do valor pago.';
     final ok = await _confirmacao(
-      aceitar ? 'Aceitar a justificativa?' : 'Recusar a justificativa?',
+      soAChegada ? 'Encerrar sem retenção?' : (aceitar ? 'Aceitar a justificativa?' : 'Recusar a justificativa?'),
       texto,
       aceitar ? 'Aceitar justificativa' : (retencao > 0 ? 'Mostrar retenção ao cliente' : 'Cancelar e reembolsar'),
       destrutivo: !aceitar && retencao == 0,
@@ -277,10 +302,19 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
 
   bool get _recusou409 => switch (_recusa) { ErroApi(status: 409) => true, _ => false };
 
-  /// A recusa do backend fica junto dos botões da ação.
-  List<Widget> _bannerRecusa() => [
+  /// A resposta do backend (recusa ou resultado) fica junto dos botões da ação.
+  List<Widget> _bannerResultado() => [
         if (_recusa case final recusa?) ...[
-          BannerInfo(recusa.toString(), titulo: _tituloRecusa(recusa), tom: Tom.erro),
+          Semantics(
+            liveRegion: true,
+            child: BannerInfo(recusa.toString(), titulo: _tituloRecusa(recusa), tom: Tom.erro),
+          ),
+          const SizedBox(height: EspacosTrato.x2),
+          Text(kConfiraAntesDeRepetir, style: TipografiaTrato.legenda),
+          const SizedBox(height: EspacosTrato.x3),
+        ],
+        if (_feito case final feito?) ...[
+          Semantics(liveRegion: true, child: BannerInfo(feito, tom: Tom.ok)),
           const SizedBox(height: EspacosTrato.x3),
         ],
       ];
@@ -351,10 +385,14 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
         if (c.valorServicoCentavos != null) Linha('Valor do serviço', formatarReais(c.valorServicoCentavos!)),
         Linha('Chegada ao local', formatarData(c.chegadaEm)),
         if (c.registradaEm != null) Linha('Ausência registrada', formatarData(c.registradaEm!)),
-        if (c.justificativaAte != null) Linha('Cliente justifica até', formatarData(c.justificativaAte!)),
+        if (!c.soAChegada && c.justificativaAte != null)
+          Linha('Cliente justifica até', formatarData(c.justificativaAte!)),
         if (c.justificativaEnviadaEm != null) Linha('Justificativa enviada', formatarData(c.justificativaEnviadaEm!)),
-        Linha('Justificativa', c.justificativaTexto ?? 'Nenhuma justificativa enviada.'),
-        if (c.anexos.isNotEmpty) Linha('Anexos da justificativa', '${c.anexos.length}'),
+        if (!c.soAChegada) Linha('Justificativa', c.justificativaTexto ?? 'Nenhuma justificativa enviada.'),
+        if (c.soAChegada)
+          Linha('Anexos do caso', c.anexos.isEmpty ? 'Nenhum' : '${c.anexos.length}')
+        else if (c.anexos.isNotEmpty)
+          Linha('Anexos da justificativa', '${c.anexos.length}'),
         if (c.decisao != null) Linha('Motivo do analista', c.decisao!),
         if ((c.retencaoCentavos ?? 0) > 0) ...[
           Linha('Retenção proposta', formatarReais(c.retencaoCentavos!)),
@@ -368,9 +406,13 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
           alignment: Alignment.centerLeft,
           child: BotaoTrato.secundario('Ver provas', aoPressionar: () => abrirProvas(context, c.pedidoId, c.pedido)),
         ),
+        if (c.soAChegada) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          const BannerInfo(kExplicacaoSoAChegada, titulo: 'Caso só com a chegada.', tom: Tom.alerta),
+        ],
         if (c.contestacao case final contestacao?) ..._dadosDaContestacao(contestacao),
         const SizedBox(height: EspacosTrato.x4),
-        if (!podeDecidir || (!decidivel && !c.esperaConfirmacao && !c.contestacaoAberta)) ..._bannerRecusa(),
+        if (!podeDecidir || (!decidivel && !c.esperaConfirmacao && !c.contestacaoAberta)) ..._bannerResultado(),
         if (!decidivel && !c.esperaConfirmacao && !c.contestacaoAberta)
           BannerInfo(
             c.status == CasoAusencia.aguardandoJustificativa
@@ -460,7 +502,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
         ),
         const AvisoAuditoria(),
         const SizedBox(height: EspacosTrato.x3),
-        ..._bannerRecusa(),
+        ..._bannerResultado(),
         Align(
           alignment: Alignment.centerRight,
           child: BotaoTrato.primario('Revisar resposta',
@@ -486,7 +528,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
       const SizedBox(height: EspacosTrato.x3),
       const AvisoAuditoria(),
       const SizedBox(height: EspacosTrato.x3),
-      ..._bannerRecusa(),
+      ..._bannerResultado(),
       if (_recusou409 && temRetencao) ...[
         Text('Para seguir sem retenção, use "Cancelar sem retenção".', style: TipografiaTrato.corpoForte),
         const SizedBox(height: EspacosTrato.x3),
@@ -513,7 +555,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
       const SizedBox(height: EspacosTrato.x3),
       Text('Decisão', style: TipografiaTrato.secao),
       const SizedBox(height: EspacosTrato.x3),
-      Wrap(
+      if (!widget.caso.soAChegada) Wrap(
         spacing: EspacosTrato.x2,
         runSpacing: EspacosTrato.x2,
         children: [
@@ -531,7 +573,10 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
             ),
         ],
       ),
-      if (_tentou && _aceitar == null) Text('Escolha uma decisão.', style: erro()),
+      if (widget.caso.soAChegada)
+        Text('Encerrar sem retenção', style: TipografiaTrato.corpoForte)
+      else if (_tentou && _aceitar == null)
+        Text('Escolha uma decisão.', style: erro()),
       if (_aceitar == true) ...[
         const SizedBox(height: EspacosTrato.x3),
         const BannerInfo(kAvisoAceitarBloqueado, tom: Tom.alerta),
@@ -549,7 +594,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
           errorText: _tentou && _justificativaCurta ? 'Escreva ao menos $kMotivoMinimo caracteres' : null,
         ),
       ),
-      if (_aceitar == false) ...[
+      if (!widget.caso.soAChegada && _aceitar == false) ...[
         const SizedBox(height: EspacosTrato.x3),
         TextField(
           controller: _valor,
@@ -595,7 +640,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
       const SizedBox(height: EspacosTrato.x4),
       const AvisoAuditoria(),
       const SizedBox(height: EspacosTrato.x3),
-      ..._bannerRecusa(),
+      ..._bannerResultado(),
       if (_recusou409 && _temRetencao) ...[
         Align(
           alignment: Alignment.centerRight,

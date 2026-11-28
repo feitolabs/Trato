@@ -15,7 +15,7 @@ from trato.api.contexto import Contexto
 from trato.api.indisponibilidade import APP, prazo_vigente
 from trato.financeiro import periodo
 from trato.pedidos.estados import Acao, Pedido, ProvaClienteAusente
-from trato.persistencia.ausencias import Ausencia
+from trato.persistencia.ausencias import PENDENTES, Ausencia
 from trato.persistencia.cancelamentos import Cancelamento
 from trato.persistencia.chamados import Revisao
 from trato.rotinas.dias_uteis import somar_dias_uteis
@@ -84,6 +84,17 @@ def do_pedido(contexto: Contexto, pedido: Pedido) -> Ausencia | None:
     if pedido.janela is None:
         return None
     return contexto.ausencias.obter(pedido.id, pedido.janela.inicio)
+
+
+def ausencia_em_analise(item: Ausencia | None) -> bool:
+    """Há "cliente ausente" registrado esperando o analista (7.6). O caso só com a chegada,
+    mesmo encaminhado para análise, não conta: não muda os direitos do cliente."""
+    return item is not None and item.status in PENDENTES and item.registrada_em is not None
+
+
+def so_a_chegada(item: Ausencia) -> bool:
+    """Nunca houve "cliente ausente": não correu o aviso nem o prazo de justificar (7.6)."""
+    return item.registrada_em is None
 
 
 def chegada_atrasada(contexto: Contexto, item: Ausencia) -> bool:

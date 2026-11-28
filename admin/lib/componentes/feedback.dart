@@ -154,6 +154,8 @@ void mostrarAviso(BuildContext context, String texto, {String? detalhe, bool err
         width: FaixaPainel.de(context).ehCelular ? null : 420,
         margin: FaixaPainel.de(context).ehCelular ? const EdgeInsets.all(EspacosTrato.x4) : null,
         duration: Duration(seconds: erro ? 8 : 5),
+        showCloseIcon: true,
+        closeIconColor: cor.texto,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(EspacosTrato.raio),
           side: BorderSide(color: cor.texto),

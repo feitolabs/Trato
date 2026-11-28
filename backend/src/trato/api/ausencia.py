@@ -19,6 +19,7 @@ from trato.api.ausencia_base import (
     AnexoOut,
     AusenciaOut,
     anexos_do_caso,
+    ausencia_em_analise,
     caso_de,
     chegada_atrasada,
     contestar_ate,
@@ -29,6 +30,7 @@ from trato.api.ausencia_base import (
     revisao_de,
     saida,
     sem_dados_do_cliente,
+    so_a_chegada,
     uma_por_vez,
 )
 from trato.api.auth import PapelUsuario, Usuario
@@ -50,7 +52,6 @@ from trato.persistencia.ausencias import (
     AGUARDANDO_ESPERA,
     AGUARDANDO_JUSTIFICATIVA,
     EM_ANALISE,
-    PENDENTES,
     Ausencia,
 )
 from trato.persistencia.cancelamentos import PROPOSTA
@@ -67,6 +68,17 @@ class JustificativaIn(BaseModel):
     anexos: list[FotoIn] = Field(default_factory=list, max_length=10)
 
 
+ENCAMINHADO_PARA_ANALISE = (
+    "O cliente respondeu depois da sua chegada, então não cabe cliente ausente. O caso foi "
+    "para a análise da equipe, com o registro da chegada. Nada foi cobrado nem "
+    "decidido. Se o cliente passar o Código de Início, faça o check-in."
+)
+_JA_ENCAMINHADO = (
+    "Este caso já foi para a análise da equipe. Se o cliente passar o Código de Início, faça "
+    "o check-in."
+)
+
+
 # --- usado pela ação `registrar_cliente_ausente` (rotas_pedidos) ----------------------------------
 
 
@@ -80,6 +92,8 @@ def conferir_espera(contexto: Contexto, pedido: Pedido) -> Ausencia | None:
         if contexto.config.carregar().ausencia_exigir_chegada:
             raise HTTPException(409, "Registre a sua chegada e espere antes de marcar a ausência.")
         return None
+    if so_a_chegada(item) and item.status != AGUARDANDO_ESPERA:
+        raise HTTPException(409, _JA_ENCAMINHADO)
     libera = pode_registrar_em(item)
     if contexto.agora() < libera:
         faltam = int((libera - contexto.agora()).total_seconds() // 60) + 1
@@ -89,10 +103,22 @@ def conferir_espera(contexto: Contexto, pedido: Pedido) -> Ausencia | None:
         m.autor_id == pedido.cliente_id and m.enviada_em >= item.chegada_em
         for m in contexto.conversas.listar(conversa)
     ):
-        raise HTTPException(
-            409, "O cliente respondeu depois da sua chegada. Combinem pelo chat ou remarquem."
-        )
+        _encaminhar_para_analise(contexto, pedido.id)
+        raise HTTPException(409, ENCAMINHADO_PARA_ANALISE)
     return item
+
+
+def _encaminhar_para_analise(contexto: Contexto, pedido_id: str) -> None:
+    """Chegada registrada, cliente respondeu e não passou o código: sem isto o valor ficaria
+    preso (sem check-in, sem "cliente ausente" e sem falta automática). Só põe o caso na fila
+    do analista: não registra ausência, não marca falta, não avisa prazo e não move dinheiro."""
+    with uma_por_vez(contexto, pedido_id):
+        pedido = contexto.pedidos.obter(pedido_id)  # relido com a trava
+        if pedido is None or pedido.estado is not Estado.AGENDADO:
+            raise HTTPException(409, "O pedido mudou. Atualize e confira.")
+        item = do_pedido(contexto, pedido)
+        if item is not None and item.status == AGUARDANDO_ESPERA:
+            contexto.ausencias.mudar(replace(item, status=EM_ANALISE), (AGUARDANDO_ESPERA,))
 
 
 def abrir_justificativa(contexto: Contexto, item: Ausencia) -> None:
@@ -128,7 +154,7 @@ def barrar_cancelamento(contexto: Contexto, pedido: Pedido, dentro_dos_7_dias: b
     if dentro_dos_7_dias:
         return
     item = do_pedido(contexto, pedido)
-    if item is not None and item.status in PENDENTES and not chegada_atrasada(contexto, item):
+    if ausencia_em_analise(item) and not chegada_atrasada(contexto, item):
         raise HTTPException(
             409,
             "Há um registro de cliente ausente neste pedido em análise. Envie a sua "

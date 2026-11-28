@@ -3,7 +3,7 @@
 ## Resultado da pré-checagem no banco real (28/11, transação só de leitura)
 
 - Aplicado: tudo até `20261124234500` (conferido pelo catálogo, não pelo registro de migrations).
-- Faltam **46 migrations**, de `20261125141500` a `20261128020000` (itens 1 a 46 abaixo). Depois vem a 47 (`20261128030000`, 6.9), que **acompanha o backend que a usa**, e a 48 (`20261128040000`, teto da compensação), que acompanha o backend sem a trava `reembolso_direto_na_disputa`.
+- Faltam **46 migrations**, de `20261125141500` a `20261128020000` (itens 1 a 46 abaixo). Depois vem a 47 (`20261128030000`, 6.9), que **acompanha o backend que a usa**, e a 48 (`20261128040000`, teto da compensação), que acompanha o backend sem a trava `reembolso_direto_na_disputa`. Também fora das 46: a 49 (`20261128180000`, check-in exige código), criada depois da pré-checagem; o banco real não foi consultado de novo.
 - Pré-checagens possíveis agora: `termos_v12` 46/46 ok; aditivo pago em dobro: nenhum. Nas demais, o que deu falso são requisitos criados por migrations ainda não aplicadas (`config_termos`: só a unidade criada pela 1). Rodar cada uma no seu ponto da ordem.
 - Dados: não achei dado que faça uma migration falhar. Nenhum pedido com 2 contratos não cancelados (item 21); `exclusividades` vazia (1); tipos de Tratinhos (25) e status de usuários (35) cabem nos checks novos; bucket `pedido-midias` privado e ainda sem PDF (18).
 - Divergências do banco real em relação aos arquivos: `privado.pode_ver_pedido` e 5 funções de validação (`mensagens_validar`, `notas_material_validar`, `orcamento_conferir_total`, `pagamentos_validar`, `presencas_validar`) diferem só em comentários. `public.rls_auto_enable` difere em mais que comentários (as migrations pendentes não mexem nela; motivo não investigado).
@@ -14,6 +14,7 @@
 - Base: migrations até `20261124234500` (mesmo esquema comparado, salvo as 7 funções acima; policies, grants e dados reais não comparados).
 - Dados fictícios: 31 contratos `aguardando_pagamento` (16 com taxa) com pedidos em vários status, 30 pagamentos, 11 repasses `agendado` sem `liberar_em`, 6 disputas, 15 avaliações, 3 lançamentos de Tratinhos, 23 categorias, 20 definições e versão vigente com 17 valores.
 - Repetido às 11h13 já com a 48: 48 migrations, mesmo resultado (0 falha, 0 diferença na volta e na reaplicação).
+- Repetido às 17h53 já com a 49: 49 migrations, ida, volta e reaplicação com 0 falha e 0 diferença (os dados fictícios do ensaio não têm presenças).
 - Ida: as 47 em ordem, com os 6 seeds de definições (cada um rodado 2 vezes) e as pré-checagens nos pontos abaixo. Sem falha. Definições: 20 -> 48. Únicos falsos: 2 linhas esperadas da `lote_a` (requisitos criados pela 24 e pela 25).
 - Volta: rollbacks dos seeds e das 47 em ordem inversa, sem falha; catálogo comparado (tabelas, colunas, funções, constraints, gatilhos): **0 diferença** em relação à base. Reaplicação: 0 diferença em relação à 1ª ida.
 - As contagens conferidas e o status dos contratos não mudaram na ida nem na volta. A 18 acrescentou PDF ao bucket e o rollback tirou.
@@ -64,7 +65,7 @@ Juntas: 2+3 e 12+14.
 41 20261127230000 casos de Check-out sem o Código Final (Termos 5.7; fase 1, sem dinheiro; só F3.2/F3.3). Depois: supabase/seeds/seed_config_checkout_sem_codigo.sql. Pré-requisito: to_regclass('public.checkout_sem_codigo_casos') nulo na primeira vez. Rollback trava se houver caso.
 Rodou de novo a 24 ou a 26: rodar a 30. A 20: rodar a 31. A 21 ou a 22: rodar a 32. Pré-checagem de 30 a 32: supabase/consultas/pre_checagem_seg_sql.sql. Desfazer 30 a 32 antes das migrations de que dependem.
 
-## Migrations 42 a 48 (28/11)
+## Migrations 42 a 49 (28/11)
 
 Os rollbacks têm o mesmo nome em `supabase/rollback/`, com final `_rollback.sql`.
 
@@ -89,6 +90,14 @@ Os rollbacks têm o mesmo nome em `supabase/rollback/`, com final `_rollback.sql
 - Depende da 34 (e, por ela, da 12 e da 14); não depende da 47. Se a 12 ou a 34 rodarem de novo, rodar a 48 (a 34 já manda rodar de novo depois da 12 e da 14). Desfazer antes da 34.
 - Ordem com o backend: aplicar antes (ou junto) do backend que remove a trava 409 `reembolso_direto_na_disputa`; nunca retirar a trava sem a 48. Rollback não trava com dados, mas reabre o defeito: religar a trava antes.
 - Aberto: `/custo-devolvido` não é contado (ver decisão 11). Aplicar no banco real exige OK do João.
+
+### 49: 20261128180000_presencas_checkin_exige_codigo
+
+- Termos 5.5: `presencas_validar` passa a recusar check-in **novo** com `codigo_validado=false`, inclusive com a coluna omitida (erro 23514 `checkin_sem_codigo`). Linhas antigas não mudam; `cliente_ausente` (grava false) e `check_out` (inclusive sem o Código Final, 5.7) seguem como antes.
+- Depende só da F3.4 (`20261029030100`, já aplicada); não depende das migrations 1 a 48.
+- Rollback de mesmo nome (`_rollback.sql`): volta a função ao texto da F3.4; não trava por dados; pode ser desfeita em qualquer ordem em relação às 1 a 48.
+- **Atenção:** o backend anterior à exigência do código grava o check-in sem código como `codigo_validado=true`, então esta trava **não o barra**. O banco confia no valor recebido e não confere o código; quem barra é o backend que exige o código (publicar junto).
+- Aplicar no banco real exige OK do João.
 
 ## Seeds das 23 definições (só catálogo; não gravam valor nem publicam)
 
@@ -117,11 +126,11 @@ Não conferidos nesta pré-checagem: seeds de cidades, categorias, equipe e cont
 | 29 | aditivo_pago_unico.sql (o SELECT [2] vazio) |
 | 30 | seg_sql.sql |
 
-`config_termos` vai depois da 1 e antes do seed. As migrations 33 a 48 não têm arquivo próprio: usar os pré-requisitos descritos em cada item.
+`config_termos` vai depois da 1 e antes do seed. As migrations 33 a 49 não têm arquivo próprio: usar os pré-requisitos descritos em cada item.
 
 ## Decisões abertas antes de publicar (João)
 
-1. OK para escrever no banco (migrations e seeds) e como fazer o backup antes. A 47 precisa de OK separado.
+1. OK para escrever no banco (migrations e seeds) e como fazer o backup antes. A 47 precisa de OK separado; a 48 e a 49 também só com OK do João.
 2. Valores das 28 definições novas, pelo painel (inclui `nota_minimo_avaliacoes`) e confirmação das fórmulas e prazos marcados como proposta (item 23; item 37 só origem 'app').
 3. `prazo_resposta_disputa_horas`: vigente 48; este documento manda 24.
 4. A versão vigente ainda tem `taxa_bps` 750 e `taxa_minima_centavos` 300, com o app gratuito. 16 de 31 contratos têm taxa maior que zero (o último de 16/11). Não conferido se o backend novo ignora essas chaves.
@@ -138,4 +147,4 @@ Não conferidos nesta pré-checagem: seeds de cidades, categorias, equipe e cont
 - Pré-checagem de 22 a 28: supabase/consultas/pre_checagem_lote_a.sql.
 - Definições dos avisos prévios (depois da 141500): supabase/seeds/seed_config_avisos_previos.sql. Valores pelo painel.
 - Desfazer na ordem inversa (28 a 22); a 28 antes da 25 e a 26 antes da 24. Os rollbacks são os de mesmo nome em supabase/rollback/.
-- backend/tests/integracao/pg_local.py: o Backend deve conferir se lista todas até a 48 (não conferido em 28/11).
+- backend/tests/integracao/pg_local.py: o Backend deve conferir se lista todas até a 49 (em 28/11, 18h42, a lista já incluía a 49, mas não a 47 nem a 48 pelo nome; o teste da 6.9 aplica a 47 por conta própria).

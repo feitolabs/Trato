@@ -390,7 +390,10 @@ def suite(b, rodada):
              tem_erro(b.falha("insert into presencas(agendamento_id, tipo, registrada_por) values (%s,'check_out',%s)", (ag, S["P1"])), "check-in"))
     verifica("só o profissional do contrato registra presença",
              tem_erro(b.falha("insert into presencas(agendamento_id, tipo, registrada_por) values (%s,'check_in',%s)", (ag, S["A"])), "profissional"))
-    verifica("check-in e check-out entram", b.falha("insert into presencas(agendamento_id, tipo, registrada_por) values (%s,'check_in',%s)", (ag, S["P1"])) is None
+    if any("presencas_checkin_exige_codigo" in m.name for m in b.migrations):  # Termos 5.5
+        verifica("check-in sem código validado é recusado",
+                 tem_erro(b.falha("insert into presencas(agendamento_id, tipo, registrada_por) values (%s,'check_in',%s)", (ag, S["P1"])), "checkin_sem_codigo"))
+    verifica("check-in e check-out entram", b.falha("insert into presencas(agendamento_id, tipo, registrada_por, codigo_validado) values (%s,'check_in',%s,true)", (ag, S["P1"])) is None
              and b.falha("insert into presencas(agendamento_id, tipo, registrada_por) values (%s,'check_out',%s)", (ag, S["P1"])) is None)
     verifica("presença é imutável", tem_erro(b.falha("update presencas set codigo_validado=true"), "imutável"))
     verifica("partes leem presença; B não", len(b.ve(S["A"], "select id from presencas")) == 2 and len(b.ve(S["B"], "select id from presencas")) == 0)

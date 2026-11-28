@@ -15,8 +15,9 @@ String quandoAusencia(DateTime d) => '${d.day.toString().padLeft(2, '0')}/'
     '${d.month.toString().padLeft(2, '0')}, ${horaDoAparelho(d)}';
 
 String tituloAusencia(CasoAusencia caso, {required bool profissional}) => switch (caso.status) {
-      'aguardando_espera' =>
-        profissional ? 'Chegada registrada' : 'O profissional chegou ao local',
+      _ when caso.soAChegada =>
+        caso.status == 'em_analise' ? 'Em análise pela equipe' : 'Análise da equipe encerrada',
+      'aguardando_espera' => profissional ? 'Chegada registrada' : 'O profissional chegou ao local',
       'aguardando_justificativa' =>
         profissional ? 'Aguardando a justificativa do cliente' : 'Justifique a ausência',
       'em_analise' => 'Justificativa em análise',
@@ -38,8 +39,7 @@ class ResumoAusencia extends StatelessWidget {
     final ate = caso.justificativaAte;
     final retencao = caso.retencaoCentavos ?? 0;
     final proposta = caso.cancelamentoStatus == 'proposta_retencao_enviada';
-    final secundario =
-        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
+    final secundario = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
     Widget linha(String texto, {Key? key, TextStyle? estilo}) => Padding(
           padding: const EdgeInsets.only(top: EspacosTrato.x2),
           child: Text(texto, key: key, style: estilo ?? TipografiaTrato.corpo),
@@ -47,12 +47,16 @@ class ResumoAusencia extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(tituloAusencia(caso, profissional: profissional),
-            style: TipografiaTrato.tituloCartao),
+        Text(tituloAusencia(caso, profissional: profissional), style: TipografiaTrato.tituloCartao),
         if (caso.esperando)
           linha(profissional
               ? 'Espere o cliente antes de registrar a ausência.'
               : 'Receba o profissional ou responda no chat.'),
+        if (caso.soAChegada && caso.status == 'em_analise')
+          linha(profissional
+              ? 'A equipe vai analisar o registro da chegada. Se o cliente passar o Código de '
+                  'Início, faça o check-in.'
+              : 'A equipe vai analisar o caso.'),
         if (caso.pedeJustificativa) ...[
           if (!profissional)
             linha('Foi registrado que você não estava no local. Envie sua justificativa.'),
@@ -309,9 +313,8 @@ class _CorpoAusenciaState extends State<_CorpoAusencia> {
     if (_enviando) return;
     final texto = _texto.text.trim();
     if (texto.isEmpty) {
-      setState(() => _erro = contestando
-          ? 'Conte o que a análise não considerou.'
-          : 'Escreva a justificativa.');
+      setState(() => _erro =
+          contestando ? 'Conte o que a análise não considerou.' : 'Escreva a justificativa.');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -332,8 +335,8 @@ class _CorpoAusenciaState extends State<_CorpoAusencia> {
       widget.tela.aoEnviar?.call();
     } on Object catch (e) {
       if (mounted) {
-        setState(() => _erro =
-            e is ErroTrato ? e.mensagem : 'Não foi possível enviar. Tente de novo.');
+        setState(
+            () => _erro = e is ErroTrato ? e.mensagem : 'Não foi possível enviar. Tente de novo.');
       }
     } finally {
       if (mounted) setState(() => _enviando = false);
@@ -381,8 +384,7 @@ class _CorpoAusenciaState extends State<_CorpoAusencia> {
             onChanged: (_) {
               if (_erro != null) setState(() => _erro = null);
             },
-            decoration:
-                InputDecoration(labelText: contestando ? 'Contestação' : 'Justificativa'),
+            decoration: InputDecoration(labelText: contestando ? 'Contestação' : 'Justificativa'),
           ),
           if (widget.tela.capturarFoto != null) ...[
             Text('Anexos: ${_fotos.length} de $_maxAnexos', style: TipografiaTrato.corpoPequeno),
@@ -506,8 +508,7 @@ class _ProvasState extends State<_Provas> {
   @override
   Widget build(BuildContext context) {
     final itens = _itens;
-    final secundario =
-        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
+    final secundario = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
     final erro = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.vermelhoTexto);
     // Servidor sem a função: nada aparece.
     if (!_carregando && !_falhou && itens == null) return const SizedBox.shrink();

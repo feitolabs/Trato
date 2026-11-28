@@ -18,7 +18,7 @@ from test_ausencia_cliente import (
 )
 from test_cliente_bloqueado_pedido import TIPOS, bloquear
 from test_fluxo_pagamento_e2e import VALOR, fluxo  # noqa: F401
-from test_provas_ausencia import com_retencao, confirmar
+from test_provas_ausencia import com_retencao, confirmar, contestar, responder
 from test_termos_m2_dinheiro import agendador, custodia, total_estornado
 
 from trato.api.medidas import reverter
@@ -85,3 +85,20 @@ def test_desbloqueado_volta_a_regra_de_sempre(fluxo):
     r = confirmar(fluxo, pid)
     assert r.status_code == 200, r.text
     assert retido_ao_profissional(fluxo, pid) == RETENCAO["retencao_centavos"]
+
+
+@pytest.mark.parametrize("resultado", ["mantida", "alterada"])
+def test_contestacao_de_cliente_bloqueado_nao_mantem_retencao(fluxo, resultado):
+    pid, cobranca, _ = com_retencao(fluxo)
+    assert contestar(fluxo, pid).status_code == 200
+    bloquear(fluxo)
+    antes = fluxo.tipos(pid)
+    extra = {"retencao_centavos": 1} if resultado == "alterada" else {}
+    r = responder(fluxo, pid, resultado=resultado, **extra)
+    assert r.status_code == 409 and "bloqueada" in r.json()["detail"], r.text
+    assert "revertida" in r.json()["detail"] and fluxo.tipos(pid) == antes
+    assert responder(fluxo, pid, resultado="revertida").status_code == 200
+    r = confirmar(fluxo, pid)
+    assert r.status_code == 200, r.text
+    assert total_estornado(fluxo, cobranca) == VALOR and custodia(fluxo, pid) == 0
+    assert retido_ao_profissional(fluxo, pid) == 0

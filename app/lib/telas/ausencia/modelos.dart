@@ -85,6 +85,11 @@ class CasoAusencia {
 
   bool get esperando => status == 'aguardando_espera';
   bool get pedeJustificativa => status == 'aguardando_justificativa';
+
+  /// 7.6: o servidor levou o caso à equipe só com a chegada (`registrada_em` vazio): não houve
+  /// "cliente ausente", nem pedido de justificativa. Vale também depois da decisão.
+  bool get soAChegada =>
+      registradaEm == null && (status == 'em_analise' || status == 'justificativa_recusada');
 }
 
 class ContestacaoAusencia {

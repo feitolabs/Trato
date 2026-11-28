@@ -77,12 +77,8 @@ Future<void> _preencher(WidgetTester tester, String rotulo, String texto) async 
   await tester.pumpAndSettle();
 }
 
-/// O aviso flutuante cobre o rodapé por 8 segundos; a recusa continua fixa junto dos botões.
-Future<void> _esperarAvisoSair(WidgetTester tester) async {
-  await tester.pump(const Duration(seconds: 9));
-  await tester.pumpAndSettle();
-  expect(find.byType(SnackBar), findsNothing);
-}
+/// O resultado fica na tela e nada flutua sobre os botões: o próximo toque é feito na hora.
+void _semAvisoFlutuante() => expect(find.byType(SnackBar), findsNothing);
 
 Future<void> _abrir(WidgetTester tester, ApiFake api) =>
     abrirPainel(tester, papel: 'mediador', api: api, secao: 'ausencias', largura: 1400);
@@ -100,7 +96,7 @@ void main() {
     await _abrir(tester, api);
     await _tocar(tester, find.text('Confirmar com retenção'));
     await confirmarMotivo(tester, 'Confirmar com retenção');
-    await _esperarAvisoSair(tester);
+    _semAvisoFlutuante();
     expect(_contem(recusaConfirmacao), findsWidgets);
     expect(_contem('Para seguir sem retenção'), findsOneWidget);
     await _tocar(tester, find.text('Cancelar sem retenção'));
@@ -120,7 +116,7 @@ void main() {
       if (resultado == 'alterada') await _preencher(tester, 'Nova retenção', '20,00');
       await _responder(tester, opcao);
       expect(api.revisoes, [(resultado, resultado == 'alterada' ? 2000 : null)]);
-      await _esperarAvisoSair(tester);
+      _semAvisoFlutuante();
       await rolarListaAte(tester, _contem(recusaContestacao).first);
       expect(_contem(recusaContestacao), findsWidgets);
 
@@ -130,7 +126,7 @@ void main() {
       expect(tester.widget<TextField>(campo).controller!.text, resposta);
       await _responder(tester, 'Reverter retenção');
       expect(api.revisoes.last, ('revertida', null));
-      await _esperarAvisoSair(tester);
+      _semAvisoFlutuante();
 
       // Revertida: não sobra valor retido, só o cancelamento sem retenção.
       await rolarListaAte(tester, find.text('Cancelar sem retenção'));
@@ -168,7 +164,7 @@ void main() {
     await _tocar(tester, find.text('Revisar decisão'));
     await tester.tap(_noModal('Mostrar retenção ao cliente'));
     await tester.pumpAndSettle();
-    await _esperarAvisoSair(tester);
+    _semAvisoFlutuante();
     await rolarListaAte(tester, find.text('Decidir sem retenção'));
     expect(_contem(recusaDecisao), findsWidgets);
     api.falhaAusencia = null;

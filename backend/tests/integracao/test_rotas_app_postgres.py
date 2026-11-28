@@ -34,6 +34,13 @@ def atuacao(cenario):
     """O profissional 'profissional' atua na categoria e na cidade do cenário; o outro, não."""
     c = cenario
     with c.local.admin() as con:
+        # O banco é um só na sessão: outro arquivo pode ter posto o "profissional2" para atuar.
+        # A premissa daqui é que ele NÃO atua; garantir isso antes de conferir a visibilidade.
+        for tabela in ("profissional_categorias", "profissional_regioes"):
+            con.execute(
+                f"delete from public.{tabela} where profissional_id = %s",  # noqa: S608
+                (c.ids["profissional2"],),
+            )
         con.execute(
             "insert into public.profissional_categorias (profissional_id, categoria_id) "
             "values (%s, %s) on conflict do nothing",

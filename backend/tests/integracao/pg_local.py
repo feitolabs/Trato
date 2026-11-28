@@ -161,6 +161,7 @@ class BancoLocal:
                 "*disputa_pedidos_informacao.sql",
                 "*pedidos_substituicao_77.sql",
                 "*eventos_forca_maior.sql",
+                "*presencas_checkin_exige_codigo.sql",
             ):
                 for arquivo in sorted((RAIZ / "supabase" / "migrations").glob(padrao)):
                     if "contrato_vigente" in arquivo.name:

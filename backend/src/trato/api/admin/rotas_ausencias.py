@@ -260,6 +260,14 @@ def decidir(
             raise HTTPException(
                 409, "Caso já decidido ou ainda dentro do prazo do cliente para justificar."
             )
+        encaminhado = ausencia.so_a_chegada(item)
+        if encaminhado and (r or corpo.aceitar_justificativa):
+            raise HTTPException(
+                409,
+                "Caso encaminhado só com a chegada: não houve cliente ausente registrado nem "
+                "prazo para justificar (Termos 7.6), então não há retenção nem justificativa. "
+                "Decida sem retenção: o valor pago volta por inteiro.",
+            )
         if corpo.aceitar_justificativa and sem_resposta:
             raise HTTPException(409, "Não há justificativa para aceitar.")
         if r:
@@ -442,12 +450,12 @@ def decidir_contestacao(
             novo = corpo.retencao_centavos or 0
             if novo >= caso.retencao_centavos:
                 raise HTTPException(422, "A nova retenção precisa ser menor que a contestada.")
-        if novo:  # "mantida" ou "alterada" seguem retendo: com atraso, só "revertida"
-            _barrar_retencao_por_atraso(
-                contexto,
-                item,
-                "Responda a contestação como revertida e confirme: o valor pago volta por inteiro.",
+        if novo:  # "mantida" ou "alterada" seguem retendo: com atraso ou bloqueio, só "revertida"
+            saida_sem_cobrar = (
+                "Responda a contestação como revertida e confirme: o valor pago volta por inteiro."
             )
+            _barrar_retencao_por_atraso(contexto, item, saida_sem_cobrar)
+            _barrar_retencao_de_bloqueado(contexto, pedido, saida_sem_cobrar)
         agora = contexto.agora()
         if not contexto.chamados.decidir_revisao(
             revisao, corpo.resultado, operador.id, resposta, agora

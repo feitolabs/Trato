@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
+from trato.api.ausencia_base import ausencia_em_analise
 from trato.api.ausencia_base import do_pedido as ausencia_do_pedido
 from trato.api.avisos import avisar_partes
 from trato.api.contexto import Contexto
@@ -19,7 +20,6 @@ from trato.api.recorrencias import ST_ATIVA, ST_PAUSADA, V_AGENDADA, V_CANCELADA
 from trato.notificacoes.eventos import Evento
 from trato.pedidos import estados
 from trato.pedidos.estados import Acao, Ator, Estado, Papel, Pedido
-from trato.persistencia.ausencias import PENDENTES
 
 log = logging.getLogger("trato.medidas")
 TIPOS_QUE_CANCELAM = ("suspensao", "encerramento")
@@ -69,8 +69,7 @@ def _aguarda_analise(contexto: Contexto, pedido: Pedido) -> bool:
     """Visita que já aconteceu com ausência do cliente: quem decide o valor é o analista (7.6)."""
     if pedido.cliente_ausente_em is not None:
         return True
-    ausencia = ausencia_do_pedido(contexto, pedido)
-    return ausencia is not None and ausencia.status in PENDENTES
+    return ausencia_em_analise(ausencia_do_pedido(contexto, pedido))
 
 
 def _cancelar(contexto: Contexto, pedido_id: str, usuario_id: str) -> bool:

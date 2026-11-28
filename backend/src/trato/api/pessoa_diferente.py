@@ -10,6 +10,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from trato.api.ausencia_base import ausencia_em_analise, so_a_chegada
 from trato.api.ausencia_base import do_pedido as ausencia_do_pedido
 from trato.api.auth import Usuario
 from trato.api.avisos import avisar_partes
@@ -22,7 +23,7 @@ from trato.api.contexto import (
 from trato.notificacoes.eventos import Evento
 from trato.pedidos import estados
 from trato.pedidos.estados import Acao, Ator, Estado, Papel, Pedido
-from trato.persistencia.ausencias import AGUARDANDO_ESPERA, PENDENTES
+from trato.persistencia.ausencias import AGUARDANDO_ESPERA, EM_ANALISE
 from trato.persistencia.incidentes import ENCERRADO, Incidente
 
 log = logging.getLogger("trato.seguranca")
@@ -58,7 +59,11 @@ def sinais_antifraude(contexto: Contexto, incidente: Incidente) -> list[str]:
     if do_cliente > 1:
         sinais.append(f"relato_repetido_do_cliente:{do_cliente}")
     ausencia = ausencia_do_pedido(contexto, pedido)
-    if ausencia is not None and ausencia.status == AGUARDANDO_ESPERA:
+    if (
+        ausencia is not None
+        and so_a_chegada(ausencia)
+        and ausencia.status in (AGUARDANDO_ESPERA, EM_ANALISE)
+    ):
         sinais.append("relato_durante_espera_de_ausencia")
     return sinais
 
@@ -174,8 +179,7 @@ def relatar(
             protocolo = next((i.protocolo for i in achados if i.tipo == TIPO), None)
         else:
             protocolo = _incidente(contexto, pedido.id, descricao).protocolo
-            ausencia = ausencia_do_pedido(contexto, pedido)
-            em_analise = ausencia is not None and ausencia.status in PENDENTES
+            em_analise = ausencia_em_analise(ausencia_do_pedido(contexto, pedido))
             if (
                 pedido.estado in CANCELAVEIS
                 and pedido.cliente_ausente_em is None

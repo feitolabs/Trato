@@ -102,9 +102,23 @@ def test_devolucoes_concorrentes_nao_passam_do_gasto(conta):
 # --- BE-MOEDAS-30 (13.11): saldo vivo e configuração dentro da trava ---
 
 
-def test_saldo_vivo_acaba_com_gasto_ou_vencimento(conta):
+def _sem_creditos_alheios_depois_de(cenario, quando: datetime) -> None:
+    """O banco é um só na sessão, e outros arquivos deixam créditos SEM vencimento, que seguem
+    vivos em qualquer data. Saem daqui antes de conferir "não há saldo vivo"."""
+    with cenario.local.admin() as con:
+        con.execute("set session_replication_role = replica")  # o extrato não aceita apagar
+        con.execute(
+            "delete from public.moedas_lancamentos where usuario_id in ("
+            "select usuario_id from public.moedas_lancamentos "
+            "where quantidade > 0 and (expira_em is null or expira_em > %s))",
+            (quando,),
+        )
+
+
+def test_saldo_vivo_acaba_com_gasto_ou_vencimento(conta, cenario):
     repo, uid, _, agora = conta
-    longe = agora + 4000 * DIA  # o banco é compartilhado: depois disto só vale o crédito daqui
+    longe = agora + 4000 * DIA  # depois disto só deve valer o crédito daqui
+    _sem_creditos_alheios_depois_de(cenario, longe)
     assert repo.ha_saldo_vivo(longe) is False
     repo.lancar(
         LancamentoMoeda(

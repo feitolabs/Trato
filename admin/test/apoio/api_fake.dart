@@ -1357,6 +1357,7 @@ class ApiFake implements ApiAdmin {
       pedidoId: 'aus-analise-1',
       status: CasoAusencia.emAnalise,
       chegadaEm: DateTime(2026, 10, 28, 14),
+      registradaEm: DateTime(2026, 10, 28, 14, 30),
       justificativaAte: DateTime(2026, 10, 29, 14, 30),
       justificativaTexto: 'Fiquei preso no trânsito (exemplo).',
       anexos: const ['arquivo-exemplo-1'],

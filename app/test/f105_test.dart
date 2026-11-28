@@ -54,6 +54,8 @@ CasoAusencia _caso(String status, {DateTime? libera, String? decisao, int? reten
       status: status,
       chegadaEm: DateTime(2026, 11, 26, 14),
       podeRegistrarEm: libera,
+      // Como no servidor: depois do "cliente ausente" há a data do registro.
+      registradaEm: status == 'aguardando_espera' ? null : DateTime(2026, 11, 26, 14, 20),
       justificativaAte: DateTime(2026, 11, 27, 14, 20),
       decisao: decisao,
       retencaoCentavos: retencao,
@@ -78,14 +80,15 @@ class _Chegada extends ServicoCheckInFake implements ServicoChegadaAusencia {
   Future<CasoAusencia?> registrarChegada() async {
     chegadas++;
     if (semRota) return null;
-    return caso = _caso('aguardando_espera',
-        libera: DateTime.now().add(const Duration(minutes: 20)));
+    return caso =
+        _caso('aguardando_espera', libera: DateTime.now().add(const Duration(minutes: 20)));
   }
 
   @override
   Future<void> avisarClienteAusente() async {
     if (cedo && !semRota) {
-      throw const ErroTrato(TipoErro.recusado, 'Espere mais 20 min pelo cliente antes de registrar.',
+      throw const ErroTrato(
+          TipoErro.recusado, 'Espere mais 20 min pelo cliente antes de registrar.',
           codigoHttp: 409);
     }
     registros++;
@@ -113,10 +116,12 @@ class _Pedidos extends RepositorioPedidosFake {
   Future<CasoAusencia?> casoDeAusencia(String pedidoId) async => caso;
 
   @override
-  Future<CasoAusencia> justificarAusencia(
-      String pedidoId, String texto, List<String> fotos) async {
+  Future<CasoAusencia> justificarAusencia(String pedidoId, String texto, List<String> fotos) async {
     enviadas.add((texto, fotos));
-    return caso = CasoAusencia(status: 'em_analise', justificativaTexto: texto);
+    return caso = CasoAusencia(
+        status: 'em_analise',
+        registradaEm: DateTime(2026, 11, 26, 14, 20),
+        justificativaTexto: texto);
   }
 }
 
@@ -201,8 +206,7 @@ void main() {
     for (final fonte in _fontes) {
       final r = '${tamanho.width.toInt()}x${tamanho.height.toInt()} x$fonte';
 
-      testWidgets('profissional: chegada, contagem, 409 junto do botão e registro ($r)',
-          (t) async {
+      testWidgets('profissional: chegada, contagem, 409 junto do botão e registro ($r)', (t) async {
         await _janela(t, tamanho, fonte);
         final s = _Chegada();
         await t.pumpWidget(_app(CheckInTela(servico: s, tituloBarra: 'Pedido')));
@@ -281,8 +285,8 @@ void main() {
             decisao: 'Sem comprovação.', retencao: 3000, c: 'proposta_retencao_enviada');
         for (final profissional in [false, true]) {
           await t.pumpWidget(const SizedBox());
-          await t.pumpWidget(_app(AusenciaTela(
-              carregar: () async => caso, profissional: profissional)));
+          await t.pumpWidget(
+              _app(AusenciaTela(carregar: () async => caso, profissional: profissional)));
           await t.pumpAndSettle();
           expect(find.textContaining('Decisão do analista: Sem comprovação.'), findsOneWidget);
           await _ver(t, find.byKey(const Key('retencao-ausencia')));

@@ -392,6 +392,10 @@ class CasoAusencia {
   bool get esperaConfirmacao =>
       cancelamentoStatus == propostaRetencao && (status == recusada || status == expirada);
 
+  /// Veio para análise só com a chegada: não houve registro de ausência nem prazo para justificar.
+  /// O backend só aceita encerrar sem retenção.
+  bool get soAChegada => status == emAnalise && registradaEm == null;
+
   /// O prazo do cliente passou sem justificativa. Só orienta a tela: o backend confere.
   bool semResposta(DateTime agora) =>
       status == aguardandoJustificativa && justificativaAte != null && agora.isAfter(justificativaAte!);

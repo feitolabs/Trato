@@ -593,12 +593,13 @@ def mudar_estado(
     espera = None
     if acao is Acao.REGISTRAR_CLIENTE_AUSENTE:  # 7.6: 20 min sem resposta depois da chegada
         espera = ausencia.conferir_espera(contexto, pedido)
-    if acao is Acao.CANCELAR and usuario.id == pedido.cliente_id:
-        ausencia.barrar_cancelamento(contexto, pedido, desistencia.prazo(contexto, pedido)[2])
+    cancela_o_cliente = acao is Acao.CANCELAR and usuario.id == pedido.cliente_id
     # Uma transação só: contrato + pedido + garantia + efeitos no dinheiro (tudo ou nada).
     encerramentos = []
     perdedores: tuple[tuple[str, str], ...] = ()
-    with contexto.transacao():
+    with ausencia.uma_por_vez(contexto, pedido.id) if cancela_o_cliente else contexto.transacao():
+        if cancela_o_cliente:  # com a trava: o registro de ausência não muda no meio
+            ausencia.barrar_cancelamento(contexto, pedido, desistencia.prazo(contexto, pedido)[2])
         if acao in (Acao.ACEITAR_ORCAMENTO, Acao.CANCELAR) and pedido.estado in (
             Estado.ABERTO,
             Estado.RESERVADO,

@@ -71,6 +71,9 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
   var _registrandoChegada = false;
   String? _erroAusencia;
 
+  /// `detail` do servidor quando ele não registra a ausência e manda o caso para a equipe.
+  String? _avisoAusencia;
+
   ServicoChegadaAusencia? get _chegada {
     final s = widget.servico;
     return !widget.remoto && s is ServicoChegadaAusencia ? s as ServicoChegadaAusencia : null;
@@ -165,6 +168,15 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ResumoAusencia(caso: caso, profissional: true),
+            if (_avisoAusencia != null) ...[
+              const SizedBox(height: EspacosTrato.x3),
+              AvisoFaixa(
+                key: const Key('aviso-ausencia'),
+                texto: _avisoAusencia!,
+                tipo: TipoStatus.alerta,
+                icone: Icons.info_outline,
+              ),
+            ],
             if (caso.esperando) ...[
               const SizedBox(height: EspacosTrato.x2),
               if (caso.chegadaEm != null)
@@ -372,6 +384,17 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
         );
       }
     } on ErroTrato catch (erro) {
+      // No 409 o caso pode ter mudado no servidor: lê de novo antes de mostrar.
+      if (erro.codigoHttp == 409 && _chegada != null) {
+        await _buscarCaso();
+        if (mounted && (_caso?.soAChegada ?? false)) {
+          setState(() {
+            _erroAusencia = null;
+            _avisoAusencia = erro.mensagem;
+          });
+          return;
+        }
+      }
       // O erro (ex.: "espere mais N min") fica junto do botão que o causou.
       if (mounted) {
         setState(() => _caso != null ? _erroAusencia = erro.mensagem : _erroPasso = erro.mensagem);
