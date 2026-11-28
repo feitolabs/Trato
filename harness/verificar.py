@@ -175,9 +175,11 @@ def faltam_modulos(py: str, modulos: list[str]) -> list[str]:
     return faltam
 
 
-def rodar(passo: str, comando: list[str], pasta: Path) -> bool:
+def rodar(
+    passo: str, comando: list[str], pasta: Path, env: dict[str, str] | None = None
+) -> bool:
     titulo(passo)
-    resultado = subprocess.run(comando, cwd=pasta)
+    resultado = subprocess.run(comando, cwd=pasta, env=env)
     if resultado.returncode != 0:
         print(f"FALHA: {passo}")
         return False
