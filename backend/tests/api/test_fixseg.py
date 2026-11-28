@@ -19,6 +19,7 @@ from test_ausencia_cliente import (
     justificar,
     painel,
     registrado,
+    servico_no_dia_da_chegada,
 )
 from test_fluxo_pagamento_e2e import fluxo  # noqa: F401 - fixture
 from test_medidas import aplicar, contesto, decide
@@ -94,6 +95,7 @@ def test_m2_retencao_menor_que_o_custo_pela_rota(fluxo, retencao):  # noqa: F811
     pid, cobranca = parcelado(fluxo)  # custo do parcelado: 5.000
     cobrado = fluxo.servico.cobrancas.obter(cobranca).valor_centavos
     fluxo.amb.relogio.agora = INICIO + LONGE
+    servico_no_dia_da_chegada(fluxo, pid)
     registrado(fluxo, pid, LONGE)
     justificar(fluxo, pid)
     assert painel(fluxo, pid, **(RETENCAO | {"retencao_centavos": retencao})).status_code == 200

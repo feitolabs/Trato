@@ -14,6 +14,10 @@ import '../auth/estrutura_auth.dart';
 import '../profissional_apoio/apoio.dart' show AvisoFaixa;
 import 'servico_check_in.dart';
 
+/// Termos 5.5: o serviço só começa com o Código de Início.
+const orientacaoSemCodigoDeInicio = 'Sem o código, o serviço não começa. O cliente vê o código '
+    'no pedido, no app dele. Se não conseguir o código, procure a Ajuda.';
+
 /// Tela 26: "Check-in". Três passos: foto de chegada, localização e código de início.
 /// O app só captura e envia; quem confere o código e a prova é o backend ([ServicoCheckIn]).
 class CheckInTela extends StatefulWidget {
@@ -25,6 +29,7 @@ class CheckInTela extends StatefulWidget {
     this.distanciaInicialMetros,
     this.mensagensRapidas = const ['Cheguei', 'Estou na portaria', 'Preciso de 15 minutos'],
     this.aoIniciar,
+    this.aoAjuda,
     this.permissao,
     this.avisoDistanciaMetros = 300,
     this.remoto = false,
@@ -43,6 +48,9 @@ class CheckInTela extends StatefulWidget {
 
   /// Chamado quando o backend aceitou o código e o serviço começou.
   final VoidCallback? aoIniciar;
+
+  /// Abre a Ajuda, para quem não conseguiu o código. Sem ele, fica só a orientação.
+  final VoidCallback? aoAjuda;
 
   /// Se vier, a tela explica e pede câmera e localização só na hora de usar. Sem ele (testes
   /// antigos e demonstração), assume que o serviço cuida disso.
@@ -144,8 +152,8 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
             key: const Key('cliente-ausente'),
             onPressed: _registrandoChegada ? null : _clienteNaoEsta,
             style: TextButton.styleFrom(foregroundColor: context.cores.textoSecundario),
-            child: Text(
-                _registrandoChegada ? 'Registrando a chegada…' : 'Cliente não está no local'),
+            child:
+                Text(_registrandoChegada ? 'Registrando a chegada…' : 'Cliente não está no local'),
           ),
         ),
       ];
@@ -186,10 +194,8 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
   }
 
   final _codigo = TextEditingController();
-  final _justificativa = TextEditingController();
   late FotoChegada? _foto = widget.fotoInicial;
   late int? _distancia = widget.distanciaInicialMetros;
-  bool _semCodigo = false;
   bool _iniciando = false;
   String? _erroCodigo;
   String? _aviso;
@@ -247,14 +253,13 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     _relogio?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _codigo.dispose();
-    _justificativa.dispose();
     super.dispose();
   }
 
   bool get _podeIniciar {
     final provaOk = widget.remoto || (_foto != null && _distancia != null);
     if (!provaOk) return false;
-    return _semCodigo ? _justificativa.text.trim().isNotEmpty : _codigo.text.length == 4;
+    return _codigo.text.length == 4;
   }
 
   Future<bool> _permitido(TipoPermissao tipo, TextoPermissao texto) async {
@@ -369,9 +374,7 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     } on ErroTrato catch (erro) {
       // O erro (ex.: "espere mais N min") fica junto do botão que o causou.
       if (mounted) {
-        setState(() => _caso != null
-            ? _erroAusencia = erro.mensagem
-            : _erroPasso = erro.mensagem);
+        setState(() => _caso != null ? _erroAusencia = erro.mensagem : _erroPasso = erro.mensagem);
       }
     } on Object {
       const texto = 'Não deu para registrar a ausência agora. Tente de novo.';
@@ -391,11 +394,7 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     });
     final ResultadoInicio resultado;
     try {
-      resultado = await widget.servico.iniciarServico(
-        _semCodigo ? '' : _codigo.text,
-        semCodigo: _semCodigo,
-        justificativa: _semCodigo ? _justificativa.text.trim() : null,
-      );
+      resultado = await widget.servico.iniciarServico(_codigo.text);
     } on ErroTrato catch (erro) {
       if (mounted) {
         setState(() {
@@ -511,27 +510,12 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
           AvisoFaixa(texto: _erroPasso!, tipo: TipoStatus.perigo, icone: Icons.error_outline),
         ],
         const SizedBox(height: EspacosTrato.x3),
-        if (_semCodigo)
-          _CartaoSemCodigo(
-            titulo: 'Iniciar sem código',
-            subtitulo: 'Use apenas se o cliente estiver sem bateria ou sinal na porta.',
-            controlador: _justificativa,
-            aoMudar: () => setState(() {}),
-            aoVoltarCodigo: () => setState(() {
-              _semCodigo = false;
-              _erroCodigo = null;
-            }),
-          )
-        else
-          _CartaoCodigo(
-            controlador: _codigo,
-            erro: _erroCodigo,
-            aoMudar: () => setState(() => _erroCodigo = null),
-            aoSemCodigo: () => setState(() {
-              _semCodigo = true;
-              _erroCodigo = null;
-            }),
-          ),
+        _CartaoCodigo(
+          controlador: _codigo,
+          erro: _erroCodigo,
+          aoMudar: () => setState(() => _erroCodigo = null),
+          aoAjuda: widget.aoAjuda,
+        ),
         if (!widget.remoto) ...[
           const SizedBox(height: EspacosTrato.x4),
           Text('Mensagem rápida', style: TipografiaTrato.corpoForte),
@@ -630,13 +614,13 @@ class _CartaoCodigo extends StatelessWidget {
   const _CartaoCodigo({
     required this.controlador,
     required this.aoMudar,
-    required this.aoSemCodigo,
+    this.aoAjuda,
     this.erro,
   });
 
   final TextEditingController controlador;
   final VoidCallback aoMudar;
-  final VoidCallback aoSemCodigo;
+  final VoidCallback? aoAjuda;
   final String? erro;
 
   @override
@@ -667,69 +651,13 @@ class _CartaoCodigo extends StatelessWidget {
               decoration: InputDecoration(counterText: '', errorText: erro, hintText: '— — — —'),
             ),
             const SizedBox(height: EspacosTrato.x1),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: BotaoLink(
-                texto: 'Cliente sem bateria ou sinal?',
-                aoTocar: aoSemCodigo,
+            const SizedBox(height: EspacosTrato.x2),
+            Text(orientacaoSemCodigoDeInicio, style: TipografiaTrato.legenda),
+            if (aoAjuda != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: BotaoLink(texto: 'Abrir a Ajuda', aoTocar: aoAjuda!),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CartaoSemCodigo extends StatelessWidget {
-  const _CartaoSemCodigo({
-    required this.titulo,
-    required this.subtitulo,
-    required this.controlador,
-    required this.aoMudar,
-    required this.aoVoltarCodigo,
-  });
-
-  final String titulo;
-  final String subtitulo;
-  final TextEditingController controlador;
-  final VoidCallback aoMudar;
-  final VoidCallback aoVoltarCodigo;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.cores.superficie,
-        borderRadius: BorderRadius.circular(EspacosTrato.raioGrande),
-        border: Border.all(color: context.cores.petroleo, width: 1.5),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(EspacosTrato.x5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(titulo, style: TipografiaTrato.tituloCartao),
-            const SizedBox(height: EspacosTrato.x1),
-            Text(subtitulo, style: TipografiaTrato.legenda),
-            const SizedBox(height: EspacosTrato.x4),
-            TextField(
-              controller: controlador,
-              maxLines: 2,
-              onChanged: (_) => aoMudar(),
-              decoration: const InputDecoration(
-                labelText: 'Justificativa',
-                hintText: 'Ex.: Cliente sem bateria ou sinal na porta',
-              ),
-            ),
-            const SizedBox(height: EspacosTrato.x1),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: BotaoLink(
-                texto: 'Voltar para código de 4 dígitos',
-                aoTocar: aoVoltarCodigo,
-              ),
-            ),
           ],
         ),
       ),

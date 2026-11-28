@@ -3655,11 +3655,8 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
         ? {
             'foto': _fotoJson(foto),
             'localizacao': {'latitude': posicao!.latitude, 'longitude': posicao.longitude},
-            if (a.semCodigo) ...{
-              'sem_codigo': true,
-              if (justificativaLimpa.isNotEmpty) 'justificativa': justificativaLimpa,
-            } else
-              'codigo_inicio': a.codigo,
+            // Termos 5.5: o check-in sempre leva o Código de Início.
+            'codigo_inicio': a.codigo,
           }
         : {
             'foto_final': _fotoJson(foto),
@@ -3697,24 +3694,10 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
   }
 
   @override
-  Future<ResultadoInicio> iniciarServico(
-    String codigo, {
-    bool semCodigo = false,
-    String? justificativa,
-  }) async {
+  Future<ResultadoInicio> iniciarServico(String codigo) async {
     if (remoto) {
       try {
-        if (semCodigo) {
-          final motivo = justificativa?.trim() ?? '';
-          await _api.post('/v1/pedidos/$pedidoId/acoes/fazer_check_in', corpo: {
-            'prova': {
-              'sem_codigo': true,
-              if (motivo.isNotEmpty) 'justificativa': motivo,
-            },
-          });
-        } else {
-          await _postarSoComCodigo('fazer_check_in', 'codigo_inicio', codigo);
-        }
+        await _postarSoComCodigo('fazer_check_in', 'codigo_inicio', codigo);
         return ResultadoInicio.iniciado;
       } on ErroTrato catch (erro) {
         if (erro.tipo == TipoErro.recusado) return ResultadoInicio.codigoIncorreto;
@@ -3735,8 +3718,6 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
       codigo: codigo,
       foto: foto,
       posicao: posicao,
-      semCodigo: semCodigo,
-      justificativa: justificativa,
     );
     try {
       await _postar(acao, tardio: false);

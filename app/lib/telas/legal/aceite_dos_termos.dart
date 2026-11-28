@@ -27,6 +27,13 @@ class AceitePendente {
   }
 }
 
+/// Termos 23.5 (com a 20.7), em linguagem simples. Só informa: não há regra nem chamada no app.
+const tituloDireitoDeNaoAceitar = 'Não concorda com a mudança?';
+const textoDireitoDeNaoAceitar = 'Você pode encerrar a conta, sem custo e sem multa, antes ou '
+    'depois de a mudança começar a valer. Encerrar a conta não cancela os pedidos já '
+    'contratados. Se a mudança prejudicar você, também pode pedir o cancelamento sem custo dos '
+    'pedidos futuros que ainda não começaram.';
+
 abstract interface class ServicoAceiteDosTermos {
   /// Nulo: não mostrar nada (inclui servidor antigo, 404/503, e conta bloqueada, 403).
   Future<AceitePendente?> aceitePendente();
@@ -41,7 +48,11 @@ class AceiteDosTermosTela extends StatefulWidget {
     required this.servico,
     required this.pendente,
     this.carregarTexto,
+    this.aoAjuda,
   });
+
+  /// Abre a Ajuda (atendimento) sem aceitar nada. Sem ele, o link não aparece.
+  final VoidCallback? aoAjuda;
 
   final ServicoAceiteDosTermos servico;
   final AceitePendente pendente;
@@ -94,6 +105,27 @@ class _AceiteDosTermosTelaState extends State<AceiteDosTermosTela> {
         ),
       );
 
+  Widget _direitoDeNaoAceitar(TextStyle corpo) => CartaoTrato(
+        key: const ValueKey('termos-nao-concordo'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tituloDireitoDeNaoAceitar, style: TipografiaTrato.tituloCartao),
+            const SizedBox(height: EspacosTrato.x2),
+            Text(textoDireitoDeNaoAceitar, style: corpo),
+            if (widget.aoAjuda != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: BotaoLink(
+                  key: const ValueKey('termos-ajuda'),
+                  texto: 'Abrir a Ajuda',
+                  aoTocar: widget.aoAjuda!,
+                ),
+              ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = context.cores;
@@ -109,6 +141,8 @@ class _AceiteDosTermosTelaState extends State<AceiteDosTermosTela> {
               key: const ValueKey('termos-atualize-o-app'),
               style: corpo,
             ),
+            const SizedBox(height: EspacosTrato.x4),
+            _direitoDeNaoAceitar(corpo),
             const SizedBox(height: EspacosTrato.x4),
             _depois(),
           ],
@@ -138,9 +172,16 @@ class _AceiteDosTermosTelaState extends State<AceiteDosTermosTela> {
                     itemBuilder: (context, i) => i == 0
                         ? Padding(
                             padding: const EdgeInsets.only(bottom: EspacosTrato.x3),
-                            child: Text(
-                              'Versão $versaoDosTermos. Leia antes de aceitar.',
-                              style: corpo,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Versão $versaoDosTermos. Leia antes de aceitar.',
+                                  style: corpo,
+                                ),
+                                const SizedBox(height: EspacosTrato.x3),
+                                _direitoDeNaoAceitar(corpo),
+                              ],
                             ),
                           )
                         : LinhaDoTextoLegal(bloco: blocos[i - 1]),

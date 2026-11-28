@@ -12,6 +12,7 @@ import 'package:trato/dados/cliente_api.dart';
 import 'package:trato/dados/servicos_api.dart';
 import 'package:trato/dados/sessao.dart';
 import 'package:trato/tema/tema.dart';
+import 'package:trato/telas/ajuda/ajuda_tela.dart';
 import 'package:trato/telas/cliente/casca_cliente_tela.dart';
 import 'package:trato/telas/comuns/textos_dos_termos.dart';
 import 'package:trato/telas/fluxo/rotas.dart';
@@ -96,6 +97,13 @@ void main() {
     final s = _Servidor();
     await _tela(t, s);
     expect(versaoDosTermos, '1.1');
+    // Abaixo do aviso da 23.5: em tela pequena, aparece ao rolar o texto.
+    await t.scrollUntilVisible(find.text('Texto dos termos para ler.'), 100,
+        scrollable: find
+            .descendant(
+                of: find.byKey(const ValueKey('texto-dos-termos')),
+                matching: find.byType(Scrollable))
+            .first);
     expect(find.text('Texto dos termos para ler.'), findsOneWidget);
     expect(t.widget<CheckboxListTile>(find.byKey(const ValueKey('termos-marcar'))).value, isFalse);
     await _tocar(t, 'termos-aceitar');
@@ -149,6 +157,34 @@ void main() {
     expect(find.byKey(const ValueKey('termos-aceitar')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  for (final versao in ['1.1', '1.2']) {
+    testWidgets('23.5: informa quem não concorda e abre a Ajuda sem aceitar (versão $versao)',
+        (t) async {
+      _janela(t, const Size(320, 568), 1.3);
+      final s = _Servidor();
+      var ajuda = 0;
+      await t.pumpWidget(MaterialApp(
+        theme: TemaTrato.claro,
+        home: AceiteDosTermosTela(
+          servico: s.servico,
+          pendente: AceitePendente(versaoVigente: versao),
+          carregarTexto: () async => '# T\n\nTexto dos termos para ler.',
+          aoAjuda: () => ajuda++,
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(find.text(tituloDireitoDeNaoAceitar), findsOneWidget);
+      expect(find.text(textoDireitoDeNaoAceitar), findsOneWidget);
+      expect(textoDireitoDeNaoAceitar, contains('encerrar a conta, sem custo e sem multa'));
+      expect(textoDireitoDeNaoAceitar, contains('Se a mudança prejudicar você'));
+      expect(textoDireitoDeNaoAceitar, contains('pedidos futuros que ainda não começaram'));
+      await _tocar(t, 'termos-ajuda');
+      expect(ajuda, 1);
+      expect(s.chamadas, isEmpty);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   test('nada a mostrar: sem pendência, sem registro, campo ausente, 404, 503 e 403', () async {
     for (final corpo in <Object?>[
@@ -208,6 +244,12 @@ void main() {
       await carregarTermos(t);
       expect(find.byType(AceiteDosTermosTela), findsOneWidget);
       expect(find.byKey(const ValueKey('texto-dos-termos')), findsOneWidget);
+      // 23.5: a Ajuda abre sem aceitar e o "voltar" retorna ao reaceite.
+      await _tocar(t, 'termos-ajuda');
+      expect(find.byType(AjudaTela), findsOneWidget);
+      nav.currentState!.pop();
+      await t.pumpAndSettle();
+      expect(find.byType(AceiteDosTermosTela), findsOneWidget);
       nav.currentState!.pop();
       await t.pumpAndSettle();
       expect(find.byType(CascaClienteTela), findsOneWidget);

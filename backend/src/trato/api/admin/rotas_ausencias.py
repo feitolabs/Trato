@@ -144,6 +144,18 @@ def _barrar_retencao_de_bloqueado(contexto: Contexto, pedido: Pedido, saida: str
         )
 
 
+def _barrar_retencao_por_atraso(contexto: Contexto, item: Ausencia, saida: str) -> None:
+    """Termos 5.10 e 7.4: com o profissional atrasado não há retenção contra o cliente, cancele
+    ele ou não. A mesma regra de `ausencia.barrar_cancelamento`."""
+    if ausencia.chegada_atrasada(contexto, item):
+        raise HTTPException(
+            409,
+            "O profissional registrou a chegada depois da tolerância de atraso contada do "
+            "início do horário agendado: não há retenção contra o cliente (Termos 5.10 e 7.4). "
+            + saida,
+        )
+
+
 def _teto_retencao(contexto: Contexto, pedido: Pedido) -> tuple[int, int]:
     """(valor do serviço, retenção máxima): nunca mais que 30% nem que o dinheiro retido."""
     contrato = contexto.contratos.obter_do_pedido(pedido.id)
@@ -251,6 +263,9 @@ def decidir(
         if corpo.aceitar_justificativa and sem_resposta:
             raise HTTPException(409, "Não há justificativa para aceitar.")
         if r:
+            _barrar_retencao_por_atraso(
+                contexto, item, "Decida sem retenção: o valor pago volta por inteiro."
+            )
             _barrar_retencao_de_bloqueado(
                 contexto, pedido, "Decida sem retenção: o valor pago volta por inteiro."
             )
@@ -355,6 +370,11 @@ def confirmar(
         retirar = corpo.retirar_retencao
         retencao = 0 if retirar else caso.retencao_centavos
         if retencao:
+            _barrar_retencao_por_atraso(
+                contexto,
+                item,
+                "Confirme retirando a retenção (retirar_retencao): o valor pago volta por inteiro.",
+            )
             _barrar_retencao_de_bloqueado(
                 contexto,
                 pedido,
@@ -422,6 +442,12 @@ def decidir_contestacao(
             novo = corpo.retencao_centavos or 0
             if novo >= caso.retencao_centavos:
                 raise HTTPException(422, "A nova retenção precisa ser menor que a contestada.")
+        if novo:  # "mantida" ou "alterada" seguem retendo: com atraso, só "revertida"
+            _barrar_retencao_por_atraso(
+                contexto,
+                item,
+                "Responda a contestação como revertida e confirme: o valor pago volta por inteiro.",
+            )
         agora = contexto.agora()
         if not contexto.chamados.decidir_revisao(
             revisao, corpo.resultado, operador.id, resposta, agora

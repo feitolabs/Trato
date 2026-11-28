@@ -86,6 +86,13 @@ def do_pedido(contexto: Contexto, pedido: Pedido) -> Ausencia | None:
     return contexto.ausencias.obter(pedido.id, pedido.janela.inicio)
 
 
+def chegada_atrasada(contexto: Contexto, item: Ausencia) -> bool:
+    """Termos 5.10: chegada depois do INÍCIO da janela mais a tolerância. A configuração só
+    pode encurtá-la: os Termos garantem no máximo 30 minutos."""
+    minutos = min(30, contexto.config.carregar().atraso_cancelamento_minutos)
+    return item.chegada_em > item.janela_inicio + timedelta(minutes=minutos)
+
+
 def contestar_ate(contexto: Contexto, mostrada_em: datetime) -> datetime:
     """Fim do último dia útil do prazo de contestação, em Brasília (8.7)."""
     cfg = contexto.config.carregar()

@@ -200,8 +200,8 @@ class ProvaRemarcacao:
 class ProvaCheckIn:
     foto: Foto | None = None  # obrigatória no presencial
     localizacao: Localizacao | None = None  # obrigatória no presencial
-    codigo_inicio: str = ""  # conferido quando sem_codigo=False
-    sem_codigo: bool = False
+    codigo_inicio: str = ""  # sempre exigido e conferido (Termos 5.5)
+    sem_codigo: bool = False  # só para recusar com clareza o app antigo
     justificativa: str | None = None
 
 
@@ -672,6 +672,15 @@ def _remarcar(pedido, ator, agora, prova: ProvaRemarcacao, prazos, gerar):
     return replace(pedido, janela=prova.janela, cliente_ausente_em=None, codigo_inicio=gerar())
 
 
+# Termos 5.5 (o check-in sem código foi retirado em 28/11/2026). O check-out sem código (5.7)
+# continua valendo.
+CHECK_IN_SEM_CODIGO_RETIRADO = (
+    "O check-in sem código não está mais disponível: informe o Código de Início dito pelo "
+    "Cliente. Se não houver ninguém no local, registre a sua chegada; se o aplicativo "
+    "falhar, avise o suporte."
+)
+
+
 def _fazer_check_in(pedido, ator, agora, prova: ProvaCheckIn, prazos, gerar):
     if not pedido.remoto:
         if prova.foto is None or prova.localizacao is None:
@@ -679,9 +688,8 @@ def _fazer_check_in(pedido, ator, agora, prova: ProvaCheckIn, prazos, gerar):
         _exigir_foto(prova.foto, agora, "foto do check-in")
         _exigir_localizacao(prova.localizacao)
     if prova.sem_codigo:
-        _exigir_texto(prova.justificativa or "", "a justificativa do check-in sem código")
-    else:
-        _exigir_codigo(prova.codigo_inicio, pedido.codigo_inicio, "início")
+        raise ProvaInvalida(CHECK_IN_SEM_CODIGO_RETIRADO)
+    _exigir_codigo(prova.codigo_inicio, pedido.codigo_inicio, "início")
     return replace(pedido, estado=Estado.EM_ANDAMENTO, check_in_em=agora, codigo_conclusao=gerar())
 
 

@@ -436,7 +436,11 @@ abstract final class RotasTrato {
       _aceiteOferecidoA = usuario;
       await navegador.push(
         MaterialPageRoute<bool>(
-          builder: (_) => AceiteDosTermosTela(servico: termos, pendente: pendente),
+          builder: (tela) => AceiteDosTermosTela(
+            servico: termos,
+            pendente: pendente,
+            aoAjuda: () => _abrir<void>(tela, _telaAjuda(tela)),
+          ),
         ),
       );
     } on Object {
@@ -1414,6 +1418,10 @@ abstract final class RotasTrato {
               context,
               CheckInTela(
                 aoIniciar: () => _aoIniciarServico(context),
+                aoAjuda: () => _abrir<void>(
+                  context,
+                  _telaAjuda(context, comoCliente: false, pedidoId: c.pedidoId),
+                ),
                 servico: _servicoCheckIn(c.pedidoId, remoto: c.remoto),
                 permissao: permissao,
                 remoto: c.remoto,
@@ -1450,6 +1458,10 @@ abstract final class RotasTrato {
               context,
               CheckInTela(
                 aoIniciar: () => _aoIniciarServico(context),
+                aoAjuda: () => _abrir<void>(
+                  context,
+                  _telaAjuda(context, comoCliente: false, pedidoId: proximo?.pedidoId),
+                ),
                 permissao: permissao,
                 remoto: proximo?.remoto ?? false,
                 servico: _servicoCheckIn(
@@ -1476,6 +1488,10 @@ abstract final class RotasTrato {
               context,
               CheckInTela(
                 aoIniciar: () => _aoIniciarServico(context),
+                aoAjuda: () => _abrir<void>(
+                  context,
+                  _telaAjuda(context, comoCliente: false, pedidoId: inicio.proximo?.pedidoId),
+                ),
                 permissao: permissao,
                 remoto: inicio.proximo?.remoto ?? false,
                 servico: _servicoCheckIn(
@@ -1732,6 +1748,10 @@ abstract final class RotasTrato {
               context,
               CheckInTela(
                 aoIniciar: () => _aoIniciarServico(context),
+                aoAjuda: () => _abrir<void>(
+                  context,
+                  _telaAjuda(context, comoCliente: false, pedidoId: a.pedidoId),
+                ),
                 permissao: permissao,
                 remoto: a.remoto,
                 servico: _servicoCheckIn(a.pedidoId, remoto: a.remoto),

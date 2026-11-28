@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trato/componentes/componentes.dart';
 import 'package:trato/dados/modelos_api.dart';
 import 'package:trato/telas/conclusao/conclusao_tela.dart';
 import 'package:trato/telas/conclusao/modelos.dart';
@@ -9,6 +10,7 @@ import 'package:trato/tema/tema.dart';
 
 import 'apoio/exemplos/telas/profissional/servico_check_in_fake.dart';
 import 'apoio/exemplos/telas/profissional/servico_check_out_fake.dart';
+import 'apoio/fontes.dart';
 
 Future<void> _abrir(WidgetTester tester, Widget tela) async {
   await tester.pumpWidget(MaterialApp(theme: TemaTrato.claro, home: tela));
@@ -23,36 +25,99 @@ Future<void> _tocar(WidgetTester tester, Finder alvo) async {
 
 void main() {
   group('F8 — Plano B Check-in, Check-out e Confirmação', () {
-    testWidgets('CheckInTela sem código exige foto, GPS e justificativa e inicia serviço',
+    testWidgets('CheckInTela 5.5: sem o Código de Início não inicia; orienta e abre a Ajuda',
         (tester) async {
-      final servico = ServicoCheckInFake();
-      var iniciou = false;
-      await _abrir(
-        tester,
-        CheckInTela(
-          servico: servico,
-          tituloBarra: 'Pedido #AB12',
-          aoIniciar: () => iniciou = true,
-        ),
-      );
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final remoto in [false, true]) {
+        final servico = ServicoCheckInFake();
+        var iniciou = false;
+        var ajuda = 0;
+        await _abrir(
+          tester,
+          CheckInTela(
+            key: ValueKey(remoto),
+            servico: servico,
+            tituloBarra: 'Pedido #AB12',
+            remoto: remoto,
+            aoIniciar: () => iniciou = true,
+            aoAjuda: () => ajuda++,
+          ),
+        );
+        final botao = remoto ? 'Iniciar atendimento' : 'Iniciar serviço';
 
-      await _tocar(tester, find.text('Cliente sem bateria ou sinal?'));
-      expect(find.text('Iniciar sem código'), findsOneWidget);
-      expect(find.text('Justificativa'), findsOneWidget);
+        if (!remoto) {
+          for (final acao in ['Tirar foto', 'Localizar']) {
+            await tester.scrollUntilVisible(find.text(acao), 100,
+                scrollable: find.byType(Scrollable).first);
+            await _tocar(tester, find.text(acao));
+          }
+        }
+        // Com foto e localização, mas sem código, o botão não faz nada.
+        await tester.tap(find.widgetWithText(BotaoPrimario, botao));
+        await tester.pumpAndSettle();
+        expect(iniciou, isFalse);
+        expect(servico.codigosEnviados, isEmpty);
 
-      await _tocar(tester, find.text('Tirar foto'));
-      await _tocar(tester, find.text('Localizar'));
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Justificativa'),
-        'Cliente sem bateria ou sinal na porta',
-      );
-      await tester.pump();
-
-      await _tocar(tester, find.text('Iniciar serviço'));
-      expect(iniciou, isTrue);
-      expect(servico.justificativasSemCodigo, ['Cliente sem bateria ou sinal na porta']);
-      expect(servico.codigosEnviados, isEmpty);
+        await tester.scrollUntilVisible(find.text('Abrir a Ajuda'), 100,
+            scrollable: find.byType(Scrollable).first);
+        expect(find.text(orientacaoSemCodigoDeInicio), findsOneWidget);
+        expect(find.text('Cliente sem bateria ou sinal?'), findsNothing);
+        expect(find.text('Iniciar sem código'), findsNothing);
+        expect(find.text('Justificativa'), findsNothing);
+        await _tocar(tester, find.text('Abrir a Ajuda'));
+        expect(ajuda, 1);
+        expect(tester.takeException(), isNull);
+      }
     });
+
+    for (final (tamanho, fonte) in [
+      (const Size(320, 568), 1.3),
+      (const Size(320, 640), 1.0),
+      (const Size(390, 844), 1.0),
+    ]) {
+      testWidgets(
+          'check-in ${tamanho.width.toInt()}x${tamanho.height.toInt()} fonte $fonte: '
+          'o rodapé fixo não cobre o fim das mensagens rápidas', (tester) async {
+        await carregarFontesTrato();
+        tester.view.physicalSize = tamanho;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = fonte;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final servico = ServicoCheckInFake();
+        await _abrir(
+          tester,
+          CheckInTela(servico: servico, tituloBarra: 'Pedido', aoAjuda: () {}),
+        );
+
+        const ultima = 'Preciso de 15 minutos';
+        final chip = find.text(ultima);
+        // Rola com o dedo até o fim da tela, como a pessoa faria.
+        final rolagem = find.byType(SingleChildScrollView).first;
+        await tester.drag(rolagem, const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        // No fim da rolagem vem "Cliente não está no local", abaixo das mensagens. Se as
+        // mensagens saíram por cima, volta até a última ficar inteira.
+        await tester.ensureVisible(chip);
+        await tester.pumpAndSettle();
+
+        final area = tester.getRect(rolagem);
+        final alvo = tester.getRect(find.ancestor(of: chip, matching: find.byType(InkWell)).first);
+        final rodape = tester.getRect(find.byType(BotaoPrimario));
+        expect(area.bottom, lessThanOrEqualTo(rodape.top));
+        expect(alvo.top, greaterThanOrEqualTo(area.top));
+        expect(alvo.bottom, lessThanOrEqualTo(area.bottom));
+        // Toque na borda de baixo do chip chega nele (nada por cima).
+        await tester.tapAt(Offset(alvo.center.dx, alvo.bottom - 3));
+        await tester.pumpAndSettle();
+        expect(servico.mensagens, [ultima]);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('CheckOutTela sem código exige foto final, GPS, justificativa e avisa liberação',
         (tester) async {

@@ -47,6 +47,8 @@ void main() {
     expect((prova['foto'] as Map)['arquivo_id'], 'arq-1');
     expect(prova['localizacao'], {'latitude': -19.9167, 'longitude': -43.9386});
     expect(prova['codigo_inicio'], '4749');
+    expect(prova.containsKey('sem_codigo'), isFalse); // Termos 5.5
+    expect(prova.containsKey('justificativa'), isFalse);
   });
 
   test('check-out: o repositório do profissional entrega um serviço que envia foto final e código',

@@ -39,9 +39,5 @@ abstract interface class ServicoCheckIn {
 
   Future<void> avisarClienteAusente();
 
-  Future<ResultadoInicio> iniciarServico(
-    String codigo, {
-    bool semCodigo = false,
-    String? justificativa,
-  });
+  Future<ResultadoInicio> iniciarServico(String codigo);
 }

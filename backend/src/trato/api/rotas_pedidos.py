@@ -22,7 +22,6 @@ from trato.api import acordo_disputa, offline
 from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.avisos import (
-    avisar_check_in_sem_codigo,
     avisar_exclusividade_encerrada,
     avisar_orcamentos_nao_escolhidos,
     avisar_partes,
@@ -679,10 +678,6 @@ def mudar_estado(
             ausencia.abrir_justificativa(contexto, espera)
         if offline_em is not None:
             offline.registrar(contexto, usuario, pedido, acao, offline_em, contexto.agora())
-    if acao is Acao.FAZER_CHECK_IN and getattr(prova, "sem_codigo", False):
-        avisar_check_in_sem_codigo(
-            request, contexto, pedido_id=gravado.id, cliente_id=gravado.cliente_id
-        )
     if perdedores:  # aceite já confirmado; aviso nunca desfaz nem derruba o aceite
         with contextlib.suppress(Exception):
             avisar_orcamentos_nao_escolhidos(

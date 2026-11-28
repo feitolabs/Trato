@@ -174,8 +174,9 @@ class CheckInIn(_Entrada):
     foto: FotoIn | None = None
     localizacao: LocalizacaoIn | None = None
     codigo_inicio: str = ""
-    sem_codigo: bool = False
-    justificativa: str | None = Field(None, max_length=500)
+    # Mantidos só para o app antigo receber um 422 claro (Termos 5.5), e não "campo extra".
+    sem_codigo: bool = Field(False, description="Retirado: `true` é recusado com 422.")
+    justificativa: str | None = Field(None, max_length=500, description="Sem uso no check-in.")
 
     def para_regra(self) -> ProvaCheckIn:
         return ProvaCheckIn(

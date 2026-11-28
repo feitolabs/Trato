@@ -188,6 +188,9 @@ class ConfigApi:
     ausencia_espera_minutos: int = 20
     ausencia_justificativa_horas: int = 24
     ausencia_retencao_max_bps: int = 3000
+    # Atraso do profissional (início da janela até a chegada) acima do qual o cliente cancela
+    # sem custo (Termos 5.10 e 19.4). Nunca mais que 30.
+    atraso_cancelamento_minutos: int = 30
     # Ligar depois que o app registrar a chegada: sem ela a ação antiga passa a ser recusada.
     ausencia_exigir_chegada: bool = False
     # Contestação da retenção (Termos 8.7): prazo do cliente e da resposta, em dias úteis.

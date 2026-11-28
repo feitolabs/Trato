@@ -124,6 +124,7 @@ class ConfigPostgres:
             ausencia_espera_minutos=max(20, p.get("ausencia_espera_minutos", 20)),
             ausencia_justificativa_horas=max(24, p.get("ausencia_justificativa_horas", 24)),
             ausencia_retencao_max_bps=min(3000, p.get("ausencia_retencao_max_bps", 3000)),
+            atraso_cancelamento_minutos=max(0, min(30, p.get("atraso_cancelamento_minutos", 30))),
             ausencia_exigir_chegada=bool(p.get("ausencia_exigir_chegada", False)),
             ausencia_contestacao_dias_uteis=max(5, p.get("ausencia_contestacao_dias_uteis", 5)),
             ausencia_revisao_dias_uteis=p.get("ausencia_revisao_dias_uteis", 10),

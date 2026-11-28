@@ -1279,3 +1279,7 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 27/11 19:5x: DB-SEG-RED-2 corrigido (arquivo; relato Banco 21/0 + regressao). Falta Backend ajustar 1 teste e nova conferencia.
 - 27/11 19:53: reducao de compensacao conferida pelo Mestre (assert contestacao_invalida; 22 testes Postgres ok). SCOUT-TERMOS-48B: 11 cumpre, 25 parcial, 2 nao, 5 Joao, 5 configurar; projecao 243 = 95/30/2/116.
 - 28/11 12:30: lote da manha no commit 18b2ae5 (6.9, reembolso pos-liberacao, guardas, expurgo desligado); Seguranca aprovou com ressalva (repasse); CI backend ainda nao validado. Detalhes: docs/estado-2026-11-28.md.
+- 28/11 16:2x: sem commit: 5.10 (cancelamento livre com chegada >30 min do inicio; test_ausencia_cliente 49 ok pelo Mestre), 23.5 aviso no reaceite (relato Flutter 96 ok), admin 409 ja coberto, 4.6/9.3/14.12/25.1 dependem de texto/dados/conta. Aberto: bloquear retencao do analista no atraso (enviada ao Backend); app ainda mostra Termos 1.1.
+- 28/11 16:3x: BE-510-ANALISTA (sem commit): sem retencao quando o profissional atrasa >30 min; Mestre rodou test_ausencia_cliente + test_fixseg = 80 ok. Admin conferindo o 409 no painel.
+- 28/11 16:35: PAUSA a pedido do Joao. ADM-ATRASO-409 interrompida. Nada commitado desde 6278f47.
+- 28/11 16:57: ADM-ATRASO-409 ok (sem mudanca no painel; teste novo 4/4 pelo Mestre). SCOUT: 1.2, 6.7, 14.8, 16.3 ainda faltam codigo (6.7 envolve dinheiro; 14.8/16.3 migration e decisao). Tudo sem commit desde 6278f47.

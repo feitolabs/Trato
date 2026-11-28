@@ -20,6 +20,7 @@ from trato.api.ausencia_base import (
     AusenciaOut,
     anexos_do_caso,
     caso_de,
+    chegada_atrasada,
     contestar_ate,
     do_pedido,
     justificativa_ate,
@@ -119,11 +120,15 @@ def abrir_justificativa(contexto: Contexto, item: Ausencia) -> None:
 
 def barrar_cancelamento(contexto: Contexto, pedido: Pedido, dentro_dos_7_dias: bool) -> None:
     """Fora do arrependimento, o cliente não troca a análise da ausência por um cancelamento
-    comum (7.6). Dentro dos 7 dias o direito é integral e passa."""
+    comum (7.6). Dentro dos 7 dias o direito é integral e passa.
+
+    Termos 5.10 e 19.4: chegada registrada mais de 30 minutos depois do INÍCIO da janela é
+    atraso, e o cliente cancela sem custo. Mensagem no chat não tira o direito, e nenhum atraso
+    conta como acordado (o sistema não registra esse acordo)."""
     if dentro_dos_7_dias:
         return
     item = do_pedido(contexto, pedido)
-    if item is not None and item.status in PENDENTES:
+    if item is not None and item.status in PENDENTES and not chegada_atrasada(contexto, item):
         raise HTTPException(
             409,
             "Há um registro de cliente ausente neste pedido em análise. Envie a sua "

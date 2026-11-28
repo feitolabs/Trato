@@ -1,9 +1,11 @@
-"""B5: Plano B no check-in e check-out sem código do cliente (sem liberar repasse sem aceite)."""
+"""Check-in exige o Código de Início (5.5); check-out sem código continua (5.7, sem liberar
+repasse sem aceite)."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from conftest import AGORA, CLIENTE, PROFISSIONAL, cab
 
 from trato.agendador import Agendador
@@ -13,11 +15,10 @@ from trato.agendador.trava import TravaEmMemoria
 from trato.notificacoes import ligar_ao_contexto
 from trato.notificacoes.canais import Canais, CanalApp
 from trato.notificacoes.config import ConfigNotificacoes
-from trato.notificacoes.eventos import Evento
 from trato.notificacoes.repositorio import RepositorioEmMemoria
 from trato.notificacoes.servico import ServicoNotificacoes
+from trato.pedidos.estados import CHECK_IN_SEM_CODIGO_RETIRADO, Janela
 from trato.pedidos.estados import Estado as E
-from trato.pedidos.estados import Janela
 from trato.rotinas.regras import ConfigRotinas
 
 
@@ -66,50 +67,44 @@ def _montar_agendador(amb):
 # --- Check-in sem código -------------------------------------------------------------------------
 
 
-def test_check_in_sem_codigo_exige_justificativa_foto_e_gps(amb):
-    _semear_agendado(amb)
-    # Sem justificativa -> 422
-    r_sem_just = amb.cliente.post(
-        "/v1/pedidos/ped-1/acoes/fazer_check_in",
-        json={"prova": {"foto": _foto(amb), "localizacao": _loc(), "sem_codigo": True}},
-        headers=cab("t-prof"),
-    )
-    assert r_sem_just.status_code == 422
-
-    # Sem foto/GPS -> 422
-    r_sem_gps = amb.cliente.post(
-        "/v1/pedidos/ped-1/acoes/fazer_check_in",
-        json={"prova": {"foto": _foto(amb), "sem_codigo": True, "justificativa": "Sem sinal"}},
-        headers=cab("t-prof"),
-    )
-    assert r_sem_gps.status_code == 422
-
-
-def test_check_in_sem_codigo_transiciona_e_notifica_cliente(amb):
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"sem_codigo": True, "justificativa": "Cliente pediu para iniciar com o porteiro."},
+        {"sem_codigo": True},
+        # nem com o código certo junto: o app não pode seguir marcando "sem código"
+        {"sem_codigo": True, "codigo_inicio": "1234", "justificativa": "Sem sinal"},
+    ],
+)
+def test_check_in_sem_codigo_e_recusado_com_erro_claro_e_nada_muda(amb, extra):
+    """Termos 5.5: o check-in exige o Código de Início. O app antigo recebe 422 com a saída."""
     _semear_agendado(amb)
     _, notif = _montar_agendador(amb)
+    lancamentos = amb.contexto.ledger.lancamentos("ped-1")
+    for _ in range(2):
+        r = amb.cliente.post(
+            "/v1/pedidos/ped-1/acoes/fazer_check_in",
+            json={"prova": {"foto": _foto(amb), "localizacao": _loc(), **extra}},
+            headers=cab("t-prof"),
+        )
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"] == CHECK_IN_SEM_CODIGO_RETIRADO
+    pedido = amb.contexto.pedidos.obter("ped-1")
+    assert pedido.estado is E.AGENDADO and pedido.check_in_em is None
+    assert amb.contexto.ledger.lancamentos("ped-1") == lancamentos
+    assert not notif.repo.listar(CLIENTE.id, False, 10)
+
+
+@pytest.mark.parametrize("codigo", ["", "0000"])
+def test_check_in_sem_o_codigo_certo_nao_comeca(amb, codigo):
+    _semear_agendado(amb)
     r = amb.cliente.post(
         "/v1/pedidos/ped-1/acoes/fazer_check_in",
-        json={
-            "prova": {
-                "foto": _foto(amb),
-                "localizacao": _loc(),
-                "sem_codigo": True,
-                "justificativa": "Cliente pediu para iniciar com o porteiro.",
-            }
-        },
+        json={"prova": {"foto": _foto(amb), "localizacao": _loc(), "codigo_inicio": codigo}},
         headers=cab("t-prof"),
     )
-    assert r.status_code == 200, r.text
-    assert r.json()["estado"] == "em_andamento"
-    eventos = amb.cliente.get("/v1/pedidos/ped-1/eventos", headers=cab("t-prof")).json()
-    assert eventos[-1]["acao"] == "fazer_check_in"
-    notas = [
-        n
-        for n in notif.repo.listar(CLIENTE.id, False, 10)
-        if n.tipo == Evento.CHECK_IN_SEM_CODIGO.value
-    ]
-    assert len(notas) == 1
+    assert r.status_code == 422, r.text
+    assert amb.contexto.pedidos.obter("ped-1").estado is E.AGENDADO
 
 
 # --- Check-out sem código ------------------------------------------------------------------------
