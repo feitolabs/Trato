@@ -34,6 +34,24 @@ class _ApiLenta extends ApiFake {
   }
 }
 
+/// Conta as leituras para provar que a tela relê depois de uma recusa.
+class _ApiContada extends ApiFake {
+  int listas = 0;
+  int retencoes = 0;
+
+  @override
+  Future<List<GuardaPedido>> listarGuardasPedido(String pedidoId) {
+    listas++;
+    return super.listarGuardasPedido(pedidoId);
+  }
+
+  @override
+  Future<RetencaoPedido> obterRetencaoPedido(String pedidoId) {
+    retencoes++;
+    return super.obterRetencaoPedido(pedidoId);
+  }
+}
+
 Future<void> clicar(WidgetTester tester, Finder alvo) async {
   await tester.ensureVisible(alvo);
   await tester.pump();
@@ -166,6 +184,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final abrindo in [true, false]) {
+    testWidgets('409 ao ${abrindo ? 'abrir' : 'encerrar'}: mostra o detail, preserva o motivo e relê', (tester) async {
+      const recusa = 'Recusa do banco (exemplo): a guarda mudou.';
+      final api = _ApiContada()..falhaGuarda = const ErroApi(recusa, status: 409);
+      await _consultar(tester, api);
+      if (abrindo) {
+        await _revisarAbertura(tester);
+      } else {
+        await clicar(tester, find.text('Encerrar guarda'));
+        await _escrever(tester, motivo);
+        await clicar(tester, noModal('Revisar'));
+      }
+      expect((api.listas, api.retencoes), (1, 1));
+      await clicar(tester, noModal(abrindo ? 'Confirmar abertura' : 'Confirmar encerramento'));
+      expect(find.descendant(of: modal(), matching: contem(recusa)), findsOneWidget);
+      expect(contem(kRepetirGuarda), findsNothing);
+      final campo = tester.widget<TextField>(find.descendant(of: modal(), matching: find.byType(TextField)));
+      expect(campo.controller!.text.trim(), motivo);
+      // A lista nova (do servidor) aparece assim que o modal fecha.
+      api.guardasPedido = [ApiFake.guardaDeExemplo(aberta: false)];
+      await clicar(tester, noModal('Cancelar'));
+      expect((api.listas, api.retencoes), (2, 2));
+      expect(find.text('Encerrar guarda'), findsNothing);
+      expect(api.chamadasGuarda, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  test('API: 409 traz o detail do servidor', () async {
+    final api = ApiAdminHttp(
+      urlApi: 'http://api.teste',
+      urlSupabase: 'http://supa.teste',
+      chaveAnonSupabase: 'anon',
+      cliente: MockClient((r) async {
+        if (r.url.path == '/auth/v1/token') return http.Response('{"access_token":"t"}', 200);
+        if (r.url.path == '/v1/admin/eu') return http.Response('{"id":"u","papel":"dpo"}', 200);
+        return http.Response.bytes(utf8.encode(jsonEncode({'detail': 'Recusa do banco: situação mudou.'})), 409);
+      }),
+    );
+    await api.entrar('a@teste.local', 'senha-de-teste');
+    final recusa409 = throwsA(isA<ErroApi>()
+        .having((e) => e.status, 'status', 409)
+        .having((e) => e.mensagem, 'mensagem', 'Recusa do banco: situação mudou.'));
+    await expectLater(api.abrirGuardaPedido('p1', tipo: 'processo', motivo: motivo), recusa409);
+    await expectLater(api.encerrarGuardaPedido('p1', 'g1', motivo: motivo), recusa409);
+  });
 
   testWidgets('toque duplo envia uma vez só', (tester) async {
     final api = _ApiLenta();

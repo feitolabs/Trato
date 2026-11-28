@@ -95,8 +95,15 @@ class Ambiente:
         pedido = replace(base, **campos)
         self.contexto.pedidos.salvar(pedido)
         if pedido.estado is not Estado.ABERTO:  # pedido aberto ainda não tem contrato
+            # o contrato é do orçamento e do profissional que o pedido diz ter aceitado
             self.contexto.contratos.salvar(
-                Contrato(pedido.id, "orc-1", PROFISSIONAL.id, 100_000, "pintura")
+                Contrato(
+                    pedido.id,
+                    pedido.orcamento_id or "orc-1",
+                    pedido.profissional_id or PROFISSIONAL.id,
+                    100_000,
+                    "pintura",
+                )
             )
         return pedido
 

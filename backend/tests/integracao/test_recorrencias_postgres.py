@@ -17,8 +17,17 @@ pytestmark = pytest.mark.integracao
 URL = "/v1/recorrencias"
 
 
+def _encerrar_series_alheias(c) -> None:
+    """O agendador conta TODAS as séries ativas e o banco é um só na sessão: as deixadas por
+    outros testes saem da conta antes deste."""
+    with c.local.admin() as con:
+        con.execute("set session_replication_role = replica")  # só para limpar o cenário
+        con.execute("update public.recorrencias set status = 'cancelada'")
+
+
 def test_recorrencia_completa_no_postgres(cenario):
     c = cenario
+    _encerrar_series_alheias(c)
     origem = _concluir(c)
     primeira = agora() + timedelta(hours=30)
     corpo = {

@@ -1278,3 +1278,4 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 27/11 19:50: Joao: "algo em paralelo?". Enviadas BE-PARCELAS e SCOUT-TERMOS-48B (alem de DB-SEG-RED-2).
 - 27/11 19:5x: DB-SEG-RED-2 corrigido (arquivo; relato Banco 21/0 + regressao). Falta Backend ajustar 1 teste e nova conferencia.
 - 27/11 19:53: reducao de compensacao conferida pelo Mestre (assert contestacao_invalida; 22 testes Postgres ok). SCOUT-TERMOS-48B: 11 cumpre, 25 parcial, 2 nao, 5 Joao, 5 configurar; projecao 243 = 95/30/2/116.
+- 28/11 12:30: lote da manha no commit 18b2ae5 (6.9, reembolso pos-liberacao, guardas, expurgo desligado); Seguranca aprovou com ressalva (repasse); CI backend ainda nao validado. Detalhes: docs/estado-2026-11-28.md.

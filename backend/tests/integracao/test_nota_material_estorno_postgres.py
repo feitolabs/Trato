@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import pytest
 
+from trato.financeiro.extrato_profissional import reais
 from trato.financeiro.ledger import (
     CUSTODIA,
     TAXA_TRATO,
@@ -309,6 +310,7 @@ def test_recusas_nao_movem_nada(amb, monkeypatch):
         )
     r = executar(c, pendente, quem="adm_b")
     assert (r.status_code, r.json()["codigo"]) == (403, "acima_da_alcada"), r.text
+    assert r.json()["detail"] == (f"Valor do estorno ({reais(V)}) acima da sua alçada (R$ 0,01).")
 
     servico = c.pagto[2]
     with monkeypatch.context() as m:  # o app não cobre o valor

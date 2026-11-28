@@ -73,21 +73,36 @@ def _exigir_pedido(contexto: Contexto, pedido_id: str) -> None:
 
 
 def _auditar(
-    admin: AdminContexto, operador: Operador, acao: str, g: GuardaPedido, motivo: str
+    admin: AdminContexto,
+    operador: Operador,
+    acao: str,
+    g: GuardaPedido,
+    motivo: str,
+    antes: dict[str, bool] | None = None,
 ) -> None:
     admin.auditoria.registrar(
         ator_id=operador.id,
         acao=f"retencao.guarda_pedido_{acao}",
         entidade="pedido_guardas",
         entidade_id=g.id,
-        antes={},
+        antes=antes or {},
         depois={"pedido_id": g.pedido_id, "tipo": g.tipo, "aberta": g.encerrada_em is None},
         motivo=motivo,
     )
 
 
-def _recusa_do_banco() -> HTTPException:
-    return HTTPException(403, "O banco só aceita DPO, jurídico, segurança ou administrador ativo.")
+# Começo da mensagem do gatilho `pedido_guardas_validar` quando o papel não serve.
+_RECUSA_DE_PAPEL = "Guarda de Pedido exige"
+
+
+def _recusa_do_banco(erro: RegraDoBanco) -> HTTPException:
+    """403 só para a recusa de papel; as demais regras são conflito com o estado gravado."""
+    mensagem = str(erro)
+    if mensagem.startswith(_RECUSA_DE_PAPEL):
+        return HTTPException(
+            403, "O banco só aceita DPO, jurídico, segurança ou administrador ativo."
+        )
+    return HTTPException(409, mensagem)
 
 
 @router.get(
@@ -127,8 +142,8 @@ def abrir_guarda(
             )
             if nova:
                 _auditar(admin, operador, "aberta", guarda, corpo.motivo)
-    except RegraDoBanco:
-        raise _recusa_do_banco() from None
+    except RegraDoBanco as erro:
+        raise _recusa_do_banco(erro) from None
     if not nova:
         response.status_code = 200
     return _saida(guarda)
@@ -155,9 +170,9 @@ def encerrar_guarda(
             if guarda is None:
                 raise HTTPException(404, "Guarda não encontrada neste pedido.")
             if encerrou:
-                _auditar(admin, operador, "encerrada", guarda, corpo.motivo)
-    except RegraDoBanco:
-        raise _recusa_do_banco() from None
+                _auditar(admin, operador, "encerrada", guarda, corpo.motivo, antes={"aberta": True})
+    except RegraDoBanco as erro:
+        raise _recusa_do_banco(erro) from None
     return _saida(guarda)
 
 

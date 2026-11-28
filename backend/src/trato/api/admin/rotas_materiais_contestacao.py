@@ -26,6 +26,7 @@ from trato.api.admin.papeis import PapelEquipe, Permissao
 from trato.api.ausencia_base import URL_SEGUNDOS, midia_do_pedido
 from trato.api.compensacoes import avisar_divida
 from trato.api.contexto import Contexto, obter_contexto
+from trato.financeiro.extrato_profissional import reais
 from trato.financeiro.ledger import LedgerErro
 from trato.persistencia.materiais_contestacao import ContestacaoNotaMaterial
 
@@ -408,8 +409,8 @@ def _executar_travado(
         raise _Recusada(
             403,
             "acima_da_alcada",
-            f"Valor do estorno ({plano.total_centavos} centavos) acima da sua alçada "
-            f"({alcada or 0} centavos).",
+            f"Valor do estorno ({reais(plano.total_centavos)}) acima da sua alçada "
+            f"({reais(alcada or 0)}).",
         )
     try:
         servico.gravar_estorno_material(contexto, pedido, plano, f"nota-material/{cont.id}")

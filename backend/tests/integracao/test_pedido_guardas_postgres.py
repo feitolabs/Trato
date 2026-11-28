@@ -8,6 +8,7 @@ import threading
 import uuid
 
 import pytest
+from psycopg import sql
 
 from trato.persistencia.pedido_guardas import PedidoGuardasPostgres
 
@@ -103,6 +104,13 @@ def test_abrir_repetir_consultar_e_encerrar(amb, quem):
     assert "guarda_pedido" not in get(c, quem, url(pid, "retencao")).json()["bloqueios"]
     assert auditorias(c, "retencao.guarda_pedido_aberta") == abertas + 1
     assert auditorias(c, "retencao.guarda_pedido_encerrada") == encerradas + 1
+    ((antes_aud, depois_aud),) = linhas(
+        c,
+        "select antes, depois from public.auditoria where acao = "
+        "'retencao.guarda_pedido_encerrada' and entidade_id = %s",
+        (guarda["id"],),
+    )
+    assert antes_aud == {"aberta": True} and depois_aud["aberta"] is False
     assert registros(c, pid) == antes  # nada apagado
 
 
@@ -141,3 +149,35 @@ def test_sem_permissao_entrada_invalida_e_pedido_errado(amb):
     r = post(c, "dpo", url(outro, f"guardas/{guarda['id']}/encerrar"), fechar)
     assert r.status_code == 404, r.text
     assert get(c, "dpo", url(pid)).json()[0]["aberta"] is True
+
+
+@pytest.mark.parametrize("papel_recusado", [True, False])
+def test_so_a_recusa_de_papel_do_banco_vira_403(amb, papel_recusado):
+    """O banco de verdade recusa: papel errado é 403; outra regra é 409 com a mensagem dela."""
+    c = amb
+    pid, _, _ = pago_e_agendado(c)
+    if papel_recusado:
+        texto = "Guarda de Pedido exige dpo, jurídico, segurança ou administrador ativo"
+    else:
+        texto = "Guarda deve nascer aberta"
+    with c.local.admin() as con:
+        con.execute(
+            sql.SQL(
+                "create function public.teste_recusa_guarda() returns trigger language plpgsql "
+                "as $f$ begin raise exception {} using errcode = 'check_violation'; end $f$"
+            ).format(sql.Literal(texto))
+        )
+        con.execute(
+            "create trigger a_teste_recusa before insert on public.pedido_guardas "
+            "for each row execute function public.teste_recusa_guarda()"
+        )
+    try:
+        r = post(c, "dpo", url(pid), {"tipo": "processo", "motivo": MOTIVO})
+        assert r.status_code == (403 if papel_recusado else 409), r.text
+        if not papel_recusado:
+            assert r.json()["detail"] == texto
+        assert get(c, "dpo", url(pid)).json() == []
+    finally:
+        with c.local.admin() as con:
+            con.execute("drop trigger a_teste_recusa on public.pedido_guardas")
+            con.execute("drop function public.teste_recusa_guarda()")
