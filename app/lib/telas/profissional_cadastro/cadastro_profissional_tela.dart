@@ -713,10 +713,19 @@ class _FormularioCadastroProfissionalState
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (_erroEnvio != null) ...[
-                  AvisoFaixa(
-                    texto: _erroEnvio!,
-                    tipo: TipoStatus.perigo,
-                    icone: Icons.error_outline,
+                  // Explicação longa do servidor em tela baixa: o aviso rola, os botões ficam.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+                    ),
+                    child: SingleChildScrollView(
+                      key: const Key('erro-envio-cadastro'),
+                      child: AvisoFaixa(
+                        texto: _erroEnvio!,
+                        tipo: TipoStatus.perigo,
+                        icone: Icons.error_outline,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: EspacosTrato.x3),
                 ],

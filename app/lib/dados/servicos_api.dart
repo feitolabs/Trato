@@ -740,10 +740,6 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
 
   @override
   Future<void> salvar(DadosCadastroProfissional dados) async {
-    final nomeTrim = dados.nome.trim();
-    if (nomeTrim.length >= 2) {
-      await _api.patch('/v1/me', corpo: {'nome': nomeTrim});
-    }
     final categoriasIds = [
       for (final c in dados.categorias) _resolverCategoriaId(c),
     ];
@@ -784,11 +780,18 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
     try {
       await _api.post('/v1/profissional/cadastro', corpo: corpo);
     } on ErroTrato catch (e) {
-      if (e.codigoHttp == 409 || e.mensagem.contains('já tem cadastro')) {
+      // 21.9: o 409 da trava do portfólio não é "já tem cadastro": o `detail` vai para a tela.
+      if (e.codigo != 'texto_portfolio_travado' &&
+          (e.codigoHttp == 409 || e.mensagem.contains('já tem cadastro'))) {
         await _api.patch('/v1/profissional/perfil', corpo: corpo);
       } else {
         rethrow;
       }
+    }
+    // O nome só vai depois que o cadastro foi aceito: numa recusa, nada é salvo.
+    final nomeTrim = dados.nome.trim();
+    if (nomeTrim.length >= 2) {
+      await _api.patch('/v1/me', corpo: {'nome': nomeTrim});
     }
   }
 }

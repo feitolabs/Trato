@@ -2729,6 +2729,19 @@ class PortfolioProfissional {
   final int urlExpiraEmSegundos;
 }
 
+/// Um par título/descrição que divide o mesmo `texto_id`.
+class VarianteTexto {
+  const VarianteTexto({this.titulo, this.descricao});
+  final String? titulo;
+  final String? descricao;
+
+  @override
+  bool operator ==(Object other) => other is VarianteTexto && other.titulo == titulo && other.descricao == descricao;
+
+  @override
+  int get hashCode => Object.hash(titulo, descricao);
+}
+
 /// Item de texto do portfólio visto pela moderação (Termos 21.9).
 class TextoPortfolio {
   const TextoPortfolio({
@@ -2740,14 +2753,26 @@ class TextoPortfolio {
     this.medidaId,
     this.removidoEm,
     this.aviso,
+    this.variantes = const [],
   });
 
   final String textoId;
 
+  /// Todos os pares com este id; a remoção vale para todos. Vazio se saiu do perfil.
+  final List<VarianteTexto> variantes;
+
+  /// O que a tela mostra: nunca esconde texto. Sem `variantes` (ou se ela não repetir o par
+  /// principal), o par de [titulo] e [descricao] entra primeiro.
+  List<VarianteTexto> get textos {
+    if (titulo == null && descricao == null) return variantes;
+    final principal = VarianteTexto(titulo: titulo, descricao: descricao);
+    return variantes.contains(principal) ? variantes : [principal, ...variantes];
+  }
+
   /// `visivel` ou `removido`.
   final String estado;
 
-  /// False: o profissional já apagou ou mudou o item; o texto fica só no [aviso].
+  /// False: o item não está mais no perfil; o texto fica só no [aviso].
   final bool noPerfil;
   final String? titulo;
   final String? descricao;

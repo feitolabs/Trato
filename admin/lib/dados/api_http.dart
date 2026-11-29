@@ -1024,6 +1024,10 @@ class ApiAdminHttp implements ApiAdmin {
           medidaId: t['medida_id'] as String?,
           removidoEm: t['removido_em'] == null ? null : _data(t['removido_em']),
           aviso: t['aviso'] as String?,
+          variantes: [
+            for (final v in ((t['variantes'] as List?) ?? const []).map(_mapa))
+              VarianteTexto(titulo: v['titulo'] as String?, descricao: v['descricao'] as String?),
+          ],
         ),
     ];
   }

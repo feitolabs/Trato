@@ -25,16 +25,17 @@ const kLinksVencidos = 'Os links das fotos venceram. Atualize para abrir de novo
 const kRepetirRemocao = 'A remoção pode ter sido gravada. Repetir é seguro: enquanto a foto estiver removida, o '
     'servidor não cria outra medida.';
 
-const kAvisoTextoVolta = 'A remoção vale para o texto exatamente como está. Se o profissional mudar 1 caractere, '
-    'o texto volta a aparecer e precisa ser removido de novo.';
+const kAvisoTextoTravado = 'Enquanto houver um texto removido em vigor, o profissional pode apagar, reordenar e '
+    'adicionar fotos, mas não pode criar nem alterar textos. Mudar maiúsculas, pontuação ou numeração não traz o '
+    'texto de volta.';
 
 const kEfeitoRemoverTexto = 'O item deixa de aparecer para outras pessoas. A conta, os pedidos e os valores não '
     'mudam. O profissional pode contestar.';
 
-const kEfeitoReverterRemocaoTexto = 'O texto volta a aparecer se continuar no portfólio sem mudanças. O '
+const kEfeitoReverterRemocaoTexto = 'O texto volta a aparecer se ainda estiver no portfólio. O '
     'profissional é avisado da reversão; o motivo abaixo é interno.';
 
-const kTextoForaDoPerfil = 'O profissional já apagou ou mudou este item. O texto removido está no aviso abaixo.';
+const kTextoForaDoPerfil = 'Este item não está mais no perfil. O texto removido está no aviso abaixo.';
 
 /// Frase da reversão de uma medida de remoção de conteúdo, conforme o que foi removido.
 String efeitoReverterRemocao(String? conteudoTipo) => switch (conteudoTipo) {
@@ -43,6 +44,25 @@ String efeitoReverterRemocao(String? conteudoTipo) => switch (conteudoTipo) {
       _ => 'O conteúdo removido pode voltar a aparecer. O profissional é avisado da reversão; o motivo abaixo é '
           'interno.',
     };
+
+String avisoDeVariantes(int quantas) =>
+    'Este item tem $quantas versões de texto. A remoção vale para todas as que aparecem abaixo.';
+
+/// Todos os pares de um item, numerados quando há mais de um.
+List<Widget> _linhasDoTexto(List<VarianteTexto> textos) => [
+      if (textos.length > 1) ...[
+        BannerInfo(avisoDeVariantes(textos.length), tom: Tom.alerta),
+        const SizedBox(height: EspacosTrato.x2),
+      ],
+      for (final (i, v) in textos.indexed) ...[
+        if (textos.length > 1) ...[
+          if (i > 0) const Divider(),
+          Text('Versão ${i + 1} de ${textos.length}', style: TipografiaTrato.corpoForte),
+        ],
+        Linha('Título', v.titulo?.isNotEmpty == true ? v.titulo! : 'Sem título'),
+        Linha('Descrição', v.descricao?.isNotEmpty == true ? v.descricao! : 'Sem descrição'),
+      ],
+    ];
 
 const kRepetirRemocaoTexto = 'A remoção pode ter sido gravada. Repetir é seguro: enquanto o texto estiver removido, '
     'o servidor não cria outra medida.';
@@ -314,11 +334,8 @@ class _SecaoTextosPortfolioState extends State<SecaoTextosPortfolio>
       construir: (_) => _ModalRemover(
         titulo: 'Remover texto do portfólio',
         consequencia: kEfeitoRemoverTexto,
-        aviso: kAvisoTextoVolta,
-        detalhes: [
-          Linha('Título', item.titulo ?? '—'),
-          Linha('Descrição', item.descricao?.isNotEmpty == true ? item.descricao! : 'Sem descrição'),
-        ],
+        aviso: kAvisoTextoTravado,
+        detalhes: _linhasDoTexto(item.textos),
         enviar: (api, motivo, nota) =>
             api.removerTextoPortfolio(widget.profissionalId, item.textoId, motivo: motivo, notaInterna: nota),
         removido: 'Texto removido do portfólio.',
@@ -373,8 +390,7 @@ class _SecaoTextosPortfolioState extends State<SecaoTextosPortfolio>
             ),
             const SizedBox(height: EspacosTrato.x2),
             if (!t.noPerfil) Text(kTextoForaDoPerfil, style: TipografiaTrato.legenda),
-            if (t.titulo case final titulo?) Linha('Título', titulo),
-            if (t.descricao case final descricao? when descricao.isNotEmpty) Linha('Descrição', descricao),
+            ..._linhasDoTexto(t.textos),
             if (t.removidoEm case final em?) Linha('Removido em', formatarData(em)),
             if (t.aviso case final aviso?) Linha('Aviso ao profissional', aviso),
             if (t.estado == 'visivel' || (removido && t.medidaId != null)) ...[
@@ -403,7 +419,7 @@ class _SecaoTextosPortfolioState extends State<SecaoTextosPortfolio>
       children: [
         Text('Textos do portfólio', style: TipografiaTrato.secao),
         const SizedBox(height: EspacosTrato.x2),
-        const BannerInfo(kAvisoTextoVolta, tom: Tom.alerta),
+        const BannerInfo(kAvisoTextoTravado, tom: Tom.alerta),
         const SizedBox(height: EspacosTrato.x2),
         if (_erroAcao case final erro?) ...[
           BannerInfo(erro, titulo: 'Não foi feito.', tom: Tom.erro),

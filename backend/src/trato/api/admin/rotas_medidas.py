@@ -476,6 +476,11 @@ def fotos_do_portfolio(
     )
 
 
+class VarianteTextoOut(BaseModel):
+    titulo: str
+    descricao: str | None = None
+
+
 class TextoPortfolioAdminOut(BaseModel):
     texto_id: str
     estado: Literal["visivel", "removido"]
@@ -485,6 +490,11 @@ class TextoPortfolioAdminOut(BaseModel):
     medida_id: str | None = Field(None, description="Só no removido: a medida a reverter.")
     removido_em: datetime | None = None
     aviso: str | None = Field(None, description="Só no removido: o aviso, com o texto removido.")
+    variantes: list[VarianteTextoOut] = Field(
+        default_factory=list,
+        description="TODOS os títulos e descrições do perfil com este `texto_id` (a remoção vale "
+        "para todos; mostrar todos). O primeiro repete `titulo`/`descricao`. Vazio se saiu.",
+    )
 
 
 class TextosPortfolioAdminOut(BaseModel):
@@ -492,13 +502,28 @@ class TextosPortfolioAdminOut(BaseModel):
     itens: list[TextoPortfolioAdminOut]
 
 
-def _efeito_texto(item: ItemPortfolio) -> str:
-    """Diz ao profissional QUAL item saiu e guarda o texto como prova (o item não tem id)."""
-    descricao = f' Descrição: "{item.descricao}".' if item.descricao else ""
+def _agrupar_por_id(itens) -> dict[str, list[ItemPortfolio]]:
+    """Itens diferentes podem ter o mesmo id (ex.: a mesma foto com outro título): quem remove
+    precisa ver todos, e o aviso citar o mesmo conjunto."""
+    grupos: dict[str, list[ItemPortfolio]] = {}
+    for item in itens:
+        grupo = grupos.setdefault(id_do_item(item), [])
+        if item not in grupo:
+            grupo.append(item)
+    return grupos
+
+
+def _efeito_texto(itens: list[ItemPortfolio]) -> str:
+    """Diz ao profissional O QUE saiu e guarda o texto como prova (o item não tem id)."""
+    citados = " ".join(
+        f'Título: "{i.titulo}".' + (f' Descrição: "{i.descricao}".' if i.descricao else "")
+        for i in itens
+    )
     return (
-        f'Item de texto removido do seu portfólio. Título: "{item.titulo}".{descricao} '
-        "Ele não aparece para outras pessoas. A conta, os pedidos e os valores não mudam. Se a "
-        "medida for revertida, ele volta a aparecer se continuar no seu portfólio."
+        f"Item de texto removido do seu portfólio. {citados} Não aparece para outras pessoas. A "
+        "conta, os pedidos e os valores não mudam. Se a medida for revertida, volta a aparecer o "
+        "que continuar no seu portfólio. Enquanto a remoção valer, você pode apagar, reordenar e "
+        "adicionar fotos ao portfólio, mas não criar nem alterar textos."
     )
 
 
@@ -547,17 +572,18 @@ def textos_do_portfolio(
     except ErroPersistencia:
         log.warning("textos do portfólio não lidos para o painel", exc_info=True)
         return _erro(503, "indisponivel", "Não foi possível ler o portfólio agora.")
-    atuais = {id_do_item(i): i for i in (perfil.portfolio if perfil else ())}
+    atuais = _agrupar_por_id(perfil.portfolio if perfil else ())
     itens = []
-    for texto_id, item in atuais.items():
+    for texto_id, grupo in atuais.items():
         medida = remocoes.pop(_chave(texto_id), None)
         itens.append(
             TextoPortfolioAdminOut(
                 texto_id=texto_id,
                 estado="removido" if medida else "visivel",
                 no_perfil=True,
-                titulo=item.titulo,
-                descricao=item.descricao,
+                titulo=grupo[0].titulo,
+                descricao=grupo[0].descricao,
+                variantes=[VarianteTextoOut(titulo=i.titulo, descricao=i.descricao) for i in grupo],
                 medida_id=medida.id if medida else None,
                 removido_em=medida.inicio_em if medida else None,
                 aviso=medida.efeito if medida else None,
@@ -584,7 +610,9 @@ def textos_do_portfolio(
     status_code=201,
     summary="Remover item de texto do portfólio por violação de direito (21.9)",
     description="Repetir para o mesmo texto ainda removido devolve 200 com a mesma medida, sem "
-    "novo aviso. O profissional contesta pela medida (20.5); revertida, o texto volta.",
+    "novo aviso. Vale para todos os itens com este id (`variantes`); o aviso cita todos. "
+    "Enquanto valer, o profissional não cria nem altera textos do portfólio (409 "
+    "`texto_portfolio_travado`). Ele contesta pela medida (20.5); revertida, o texto volta.",
 )
 def remover_texto_do_portfolio(
     profissional_id: str,
@@ -599,16 +627,16 @@ def remover_texto_do_portfolio(
     if erro is not None:
         return erro
     perfil = modulo.repo.obter(profissional_id)
-    item = next(
+    grupo = next(
         (
-            i
-            for i in (perfil.portfolio if perfil else ())
-            if _chave(id_do_item(i)) == _chave(texto_id)
+            g
+            for achado, g in _agrupar_por_id(perfil.portfolio if perfil else ()).items()
+            if _chave(achado) == _chave(texto_id)
         ),
         None,
     )
     with contexto.transacao():
-        if item is None:
+        if grupo is None:
             # repetição depois de o profissional apagar o item: a remoção já feita responde
             anterior = portfolio_removido.remocoes_vigentes(
                 contexto, profissional_id, portfolio_removido.CONTEUDO_TEXTO
@@ -625,12 +653,12 @@ def remover_texto_do_portfolio(
                     motivo=corpo.motivo,
                     clausulas=("21.9",),
                     inicio_em=contexto.agora(),
-                    efeito=_efeito_texto(item),
+                    efeito=_efeito_texto(grupo),
                     como_contestar=regras.COMO_CONTESTAR,
                     aplicada_por=operador.id,
                     nota_interna=corpo.nota_interna,
                     conteudo_tipo=portfolio_removido.CONTEUDO_TEXTO,
-                    conteudo_id=id_do_item(item),
+                    conteudo_id=id_do_item(grupo[0]),
                 ),
             )
         if nova:

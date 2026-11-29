@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import pytest
 from conftest import cab
+from test_mascara_foto_portfolio import envio
 from test_medidas import PAINEL, decide, preparar
 from test_profissional_upload import _aprovar, e2  # noqa: F401
 from test_termos_be2 import enviados, ouvir
@@ -203,6 +204,8 @@ def descricoes_para_os_outros(e2) -> list[str]:
 
 @pytest.mark.parametrize("ref", [REF_LIMPA, REF_MASCARADA])
 def test_apagar_reordenar_e_reenviar_nao_traz_o_removido_de_volta(cena, ref):
+    # com a trava, recolocar uma foto apagada exige que ela seja um envio de verdade do dono
+    envio(cena, REF_OUTRA[6:-1].replace("-", ""))
     gravado, *_ = enviar_como_o_app(cena, REF_OUTRA, ref)
     gravado = enviar_como_o_app(cena, REF_OUTRA, ref)[1]
     assert (gravado != ref) is (ref == REF_MASCARADA)  # a máscara mexe mesmo nesta referência

@@ -17,6 +17,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from trato.api.auth import PapelUsuario, Usuario
@@ -24,8 +25,11 @@ from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_a
 from trato.api.elogios import etiquetas_top
 from trato.api.maioridade import exigir_maioridade
 from trato.api.portfolio_removido import (
+    CONTEUDO_TEXTO,
+    cria_ou_altera_texto,
     fotos_removidas,
     ids_de_textos_removidos,
+    remocoes_vigentes,
     textos_visiveis,
 )
 from trato.api.repositorios_app import NIVEIS_VERIFICACAO, PerfilDetalhe
@@ -349,6 +353,44 @@ def _portfolio(
     )
 
 
+_TEXTO_TRAVADO = (
+    "Um texto do seu portfólio foi removido pela equipe. Enquanto a remoção valer, você pode "
+    "apagar, reordenar e adicionar fotos, mas não criar nem alterar textos. Veja o aviso nas "
+    "suas medidas, onde também dá para contestar. Nada foi salvo."
+)
+
+
+def _trava_de_texto(
+    request: Request,
+    contexto: Contexto,
+    usuario_id: str,
+    antes: tuple[ItemPortfolio, ...],
+    depois: tuple[ItemPortfolio, ...],
+) -> JSONResponse | None:
+    """21.9: com texto removido em vigor, não se cria nem se altera texto. Só quem traz texto
+    precisa da conferência; se ela falhar, o texto não entra."""
+    foto_propria = partial(_e_foto_do_proprio, request, usuario_id)
+    if not cria_ou_altera_texto(antes, depois, foto_propria):
+        return None
+    try:
+        removidos = remocoes_vigentes(contexto, usuario_id, CONTEUDO_TEXTO)
+    except Exception:  # noqa: BLE001 - na dúvida, não libera
+        _log_portfolio.warning("trava de texto do portfólio não conferida", exc_info=True)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Não foi possível conferir o portfólio agora. Nada foi salvo; "
+                "tente de novo.",
+                "codigo": "indisponivel",
+            },
+        )
+    if not removidos:
+        return None
+    return JSONResponse(
+        status_code=409, content={"detail": _TEXTO_TRAVADO, "codigo": "texto_portfolio_travado"}
+    )
+
+
 def _bio(modulo: Modulo, bio: str | None) -> str | None:
     return _texto(bio, "bio", modulo.config.bio_max_chars)
 
@@ -532,6 +574,9 @@ def cadastrar(
         atende_remoto=False,
     )
     _exigir_alguma_modalidade(perfil)
+    travado = _trava_de_texto(request, contexto, usuario.id, (), perfil.portfolio)
+    if travado is not None:
+        return travado
     modulo.repo.salvar(perfil)
     return _perfil_out(modulo, perfil)
 
@@ -611,6 +656,10 @@ def editar_perfil(
     if corpo.atende_remoto and not (novo.atende_presencial or novo.atende_remoto):
         novo = replace(novo, atende_presencial=atual.atende_presencial)  # o pedido foi ignorado
     _exigir_alguma_modalidade(novo)
+    if corpo.portfolio is not None:
+        travado = _trava_de_texto(request, contexto, usuario.id, atual.portfolio, novo.portfolio)
+        if travado is not None:
+            return travado
     modulo.repo.salvar(novo)
     return _perfil_out(modulo, novo)
 

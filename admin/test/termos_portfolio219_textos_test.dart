@@ -86,10 +86,11 @@ Future<void> _revisar(WidgetTester tester) async {
 
 void main() {
   for (final largura in [1400.0, 360.0]) {
-    testWidgets('mostra o texto, o estado e o aviso de 1 caractere em ${largura.toInt()} px', (tester) async {
+    testWidgets('mostra o texto, o estado e o aviso da trava em ${largura.toInt()} px', (tester) async {
       await _abrirFicha(tester, _fake(), largura: largura);
       await rolarListaAte(tester, find.text('Remover texto'));
-      expect(contem('mudar 1 caractere'), findsOneWidget);
+      expect(contem(kAvisoTextoTravado), findsOneWidget);
+      expect(contem('1 caractere'), findsNothing);
       expect(contem('Reforma de cozinha (exemplo)'), findsOneWidget);
       expect(find.text('Visível'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -111,13 +112,13 @@ void main() {
     final api = _fake();
     await _abrirFicha(tester, api);
     await _tocar(tester, find.text('Remover texto'));
-    expect(contemNoModal('mudar 1 caractere'), findsOneWidget);
+    expect(contemNoModal(kAvisoTextoTravado), findsOneWidget);
     await _escrever(tester, 'Motivo (o profissional lê)', ' curto    ');
     await _clicar(tester, noModal('Revisar'));
     expect(noModal('Confirmar remoção'), findsNothing);
     await _escrever(tester, 'Motivo (o profissional lê)', '  $motivo  ');
     await _clicar(tester, noModal('Revisar'));
-    expect(contemNoModal('mudar 1 caractere'), findsOneWidget);
+    expect(contemNoModal(kAvisoTextoTravado), findsOneWidget);
     expect(api.chamadasTexto, isEmpty);
     api.textosPortfolio = [ApiFake.textoDeExemplo(removido: true)];
     await _clicar(tester, noModal('Confirmar remoção'));
@@ -249,6 +250,117 @@ void main() {
     expect(contem('Reforma de cozinha'), findsNothing);
     expect(find.text('Esqueci a senha'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final largura in [360.0, 1400.0]) {
+    testWidgets('várias versões e texto longo: todas na lista e no modal, em ${largura.toInt()} px', (tester) async {
+      final longa = '${'Descrição muito longa do serviço feito na obra. ' * 60}FIM-DA-LONGA';
+      final semEspaco = 'x' * 400;
+      final api = _fake()
+        ..textosPortfolio = [
+          TextoPortfolio(
+            textoId: 'txt-1',
+            estado: 'visivel',
+            noPerfil: true,
+            titulo: 'Primeira versão (exemplo)',
+            descricao: longa,
+            variantes: [
+              VarianteTexto(titulo: 'Primeira versão (exemplo)', descricao: longa),
+              const VarianteTexto(titulo: 'SEGUNDA VERSÃO (exemplo)', descricao: 'Outra descrição.'),
+              VarianteTexto(titulo: 'Terceira $semEspaco', descricao: ''),
+            ],
+          ),
+        ];
+      await _abrirFicha(tester, api, largura: largura);
+      await rolarListaAte(tester, find.text('Remover texto'));
+
+      void confereTodas(Finder Function(String) achar) {
+        expect(achar(avisoDeVariantes(3)), findsOneWidget);
+        for (var i = 1; i <= 3; i++) {
+          expect(achar('Versão $i de 3'), findsOneWidget);
+        }
+        expect(achar('Primeira versão (exemplo)'), findsOneWidget, reason: 'o principal não se repete');
+        expect(achar('FIM-DA-LONGA'), findsOneWidget);
+        expect(achar('SEGUNDA VERSÃO (exemplo)'), findsOneWidget);
+        expect(achar('Outra descrição.'), findsOneWidget);
+        expect(achar('Terceira $semEspaco'), findsOneWidget);
+      }
+
+      confereTodas(contem);
+      expect(tester.takeException(), isNull);
+      await _tocar(tester, find.text('Remover texto'));
+      confereTodas(contemNoModal);
+      await _escrever(tester, 'Motivo (o profissional lê)', motivo);
+      await _clicar(tester, noModal('Revisar'));
+      confereTodas(contemNoModal);
+      expect(api.chamadasTexto, isEmpty);
+      expect(tester.takeException(), isNull);
+      await _clicar(tester, noModal('Confirmar remoção'));
+      expect(api.chamadasTexto, hasLength(1));
+      expect(api.chamadasTexto.single.$2, 'txt-1');
+    });
+  }
+
+  test('sem "variantes", ou sem o par principal nela, o texto não some', () {
+    const antigo = TextoPortfolio(textoId: 't', estado: 'visivel', noPerfil: true, titulo: 'A', descricao: 'a');
+    expect(antigo.textos, [const VarianteTexto(titulo: 'A', descricao: 'a')]);
+    const incompleta = TextoPortfolio(
+        textoId: 't', estado: 'visivel', noPerfil: true, titulo: 'A', descricao: 'a',
+        variantes: [VarianteTexto(titulo: 'B', descricao: 'b')]);
+    expect([for (final v in incompleta.textos) v.titulo], ['A', 'B']);
+    const fora = TextoPortfolio(textoId: 't', estado: 'removido', noPerfil: false);
+    expect(fora.textos, isEmpty);
+  });
+
+  test('API lê as variantes e aceita o campo ausente', () async {
+    var comCampo = true;
+    final api = ApiAdminHttp(
+      urlApi: 'http://api.teste',
+      urlSupabase: 'http://supa.teste',
+      chaveAnonSupabase: 'anon',
+      cliente: MockClient((r) async {
+        if (r.url.path == '/auth/v1/token') return http.Response('{"access_token":"t"}', 200);
+        if (r.url.path == '/v1/admin/eu') return http.Response('{"id":"u","papel":"mediador"}', 200);
+        return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'profissional_id': 'p1',
+              'itens': [
+                {
+                  'texto_id': 't1',
+                  'estado': 'visivel',
+                  'no_perfil': true,
+                  'titulo': 'A',
+                  'descricao': 'a',
+                  if (comCampo)
+                    'variantes': [
+                      {'titulo': 'A', 'descricao': 'a'},
+                      {'titulo': 'Á', 'descricao': null},
+                    ],
+                }
+              ],
+            })),
+            200);
+      }),
+    );
+    await api.entrar('a@teste.local', 'senha-de-teste');
+    expect([for (final v in (await api.listarTextosPortfolio('p1')).single.textos) v.titulo], ['A', 'Á']);
+    comCampo = false;
+    final sem = (await api.listarTextosPortfolio('p1')).single;
+    expect(sem.variantes, isEmpty);
+    expect(sem.textos.single.titulo, 'A');
+  });
+
+  test('o aviso descreve a trava aprovada, sem a regra antiga', () {
+    for (final trecho in [
+      'pode apagar, reordenar e adicionar fotos',
+      'não pode criar nem alterar textos',
+      'maiúsculas, pontuação ou numeração não traz o texto de volta',
+    ]) {
+      expect(kAvisoTextoTravado.toLowerCase(), contains(trecho));
+    }
+    for (final texto in [kAvisoTextoTravado, kEfeitoRemoverTexto, kEfeitoReverterRemocaoTexto, kTextoForaDoPerfil]) {
+      expect(texto, isNot(anyOf(contains('caractere'), contains('sem mudanças'), contains('mudou'))));
+    }
   });
 
   test('a frase da reversão segue o tipo de conteúdo', () {
