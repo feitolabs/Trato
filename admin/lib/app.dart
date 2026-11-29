@@ -26,11 +26,50 @@ class PainelApp extends StatefulWidget {
 
 class _PainelAppState extends State<PainelApp> {
   final _sessao = Sessao();
+  final _navegador = GlobalKey<NavigatorState>();
+  final _avisos = GlobalKey<ScaffoldMessengerState>();
+  bool _estavaLogado = false;
   late LinkRecuperacao? _link = widget.linkRecuperacao;
   String? _avisoLogin;
 
   @override
+  void initState() {
+    super.initState();
+    _sessao.addListener(_aoMudarSessao);
+    widget.api.aoPerderSessao = _aoRecusarOLogin;
+  }
+
+  @override
+  void didUpdateWidget(covariant PainelApp antigo) {
+    super.didUpdateWidget(antigo);
+    if (identical(antigo.api, widget.api)) return;
+    antigo.api.aoPerderSessao = null;
+    widget.api.aoPerderSessao = _aoRecusarOLogin;
+  }
+
+  /// O servidor recusou o login (401): mesma queda do "Sair", com o motivo na tela de login.
+  void _aoRecusarOLogin() {
+    if (!mounted || !_sessao.logado) return;
+    _avisoLogin = 'Sua sessão acabou. Entre de novo.';
+    _sessao.saiu();
+  }
+
+  /// A sessão caiu (sair ou inatividade): trocar a tela inicial não basta. Páginas empilhadas (o
+  /// detalhe no celular), modais, folhas, menus e avisos ficam por cima do login com dados.
+  void _aoMudarSessao() {
+    final caiu = _estavaLogado && !_sessao.logado;
+    _estavaLogado = _sessao.logado;
+    if (_sessao.logado) _avisoLogin = null; // o aviso do login anterior não volta depois
+    if (!caiu) return;
+    _navegador.currentState?.popUntil((rota) => rota.isFirst);
+    _avisos.currentState
+      ?..clearSnackBars()
+      ..removeCurrentSnackBar();
+  }
+
+  @override
   void dispose() {
+    widget.api.aoPerderSessao = null;
     _sessao.dispose();
     super.dispose();
   }
@@ -41,6 +80,8 @@ class _PainelAppState extends State<PainelApp> {
       api: widget.api,
       sessao: _sessao,
       child: MaterialApp(
+        navigatorKey: _navegador,
+        scaffoldMessengerKey: _avisos,
         title: 'Trato — Painel',
         debugShowCheckedModeBanner: false,
         theme: TemaTrato.claro,

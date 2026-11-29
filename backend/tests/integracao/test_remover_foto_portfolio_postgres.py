@@ -5,15 +5,30 @@ a reversão libera a foto."""
 
 from __future__ import annotations
 
+import random
 import uuid
+from dataclasses import replace
+from functools import partial
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from trato.api import medidas as regras
-from trato.api.portfolio_removido import fotos_removidas
+from trato.api.portfolio_removido import (
+    fotos_removidas,
+    ids_de_textos_removidos,
+    textos_visiveis,
+)
 from trato.persistencia.erros import BancoIndisponivel
 from trato.persistencia.medidas import Medida
+from trato.persistencia.profissionais import ProfissionaisPostgres
 from trato.persistencia.uploads import UploadsPostgres
+from trato.profissional.repositorio import (
+    ID_DO_ITEM_SQL,
+    FiltroBusca,
+    ItemPortfolio,
+    id_do_item,
+)
 
 from .test_disputa_painel_postgres import equipe  # noqa: F401 - fixture
 from .test_medidas_postgres import limpar
@@ -75,3 +90,118 @@ def test_lista_estrita_falha_quando_a_consulta_falha(pg):
     finally:
         with pg.local.admin() as con:
             con.execute("alter table public.upload_solicitacoes_fora rename to upload_solicitacoes")
+
+
+def test_texto_removido_sai_da_busca_no_banco(pg, equipe):
+    limpar(pg)
+    contexto = pg.pagto[1]
+    dono = pg.ids["profissional"]
+    repo = ProfissionaisPostgres(pg.banco)
+    sai = ItemPortfolio('Zzmosaico "raro" çãé', "Linha 1\nlinha 2 \ barra")
+    fica = ItemPortfolio("Zzsancaria", None)
+    antes = repo.obter(dono)
+    assert antes is not None
+    repo.salvar(replace(antes, status="aprovado", portfolio=(sai, fica)))
+
+    def acha(termo):
+        esconder = partial(ids_de_textos_removidos, contexto)  # como a rota preenche
+        achados, _ = repo.buscar(FiltroBusca(texto=termo, limite=50, itens_removidos=esconder))
+        return any(x.usuario_id.replace("-", "") == dono.replace("-", "") for x in achados)
+
+    try:
+        assert acha("zzmosaico") and acha("zzsancaria")
+        # o banco calcula o mesmo id que o Python, também com acento, aspas e quebra de linha
+        ids = linhas(
+            pg,
+            "select (" + ID_DO_ITEM_SQL + ")::text from public.perfis_profissional p, "  # noqa: S608
+            "jsonb_array_elements(p.portfolio) item where p.usuario_id = %s",
+            (dono,),
+        )
+        assert sorted(x for (x,) in ids) == sorted([id_do_item(sai), id_do_item(fica)])
+        medida, criada = regras.aplicar(
+            contexto,
+            replace(nova(pg, contexto, id_do_item(sai)), conteudo_tipo="portfolio_texto"),
+        )
+        assert criada
+        assert not acha("zzmosaico") and acha("zzsancaria")
+        assert textos_visiveis(contexto, dono, (sai, fica)) == [fica]
+        assert regras.reverter(contexto, medida, pg.ids["adm_a"])
+        assert acha("zzmosaico") and textos_visiveis(contexto, dono, (sai, fica)) == [sai, fica]
+    finally:
+        repo.salvar(antes)
+        limpar(pg)
+
+
+PEDACOS = (
+    "a", "B", "z", "9", " ", "  ", "\t", "\n", ".", "!", "?", "-", "_", "%", "'", '"', "\\", "[",
+    "]", "(", "ç", "Ã", "é", "É", "é", "ß", "ẞ", "ﬁ", "½", "²", "ª", "º", "×", "÷", "Ø",
+    "ø", "Æ", "Œ", "Ł", "Đ", "İ", "ſ", "K", "Ａ", "１", "П", "п", "Σ", "ς", "漢", "ひ",
+    "ا", "✨", "★", "→", "“", "”", "…", " ", "​", " ", "　", "️",
+    "﻿", "\U0001f600", "[contato oculto]", "[Foto:", "Foto:",
+)  # fmt: skip
+
+
+def amostras() -> list[ItemPortfolio]:
+    sorte = random.Random(219)  # noqa: S311 - só para repetir sempre as mesmas amostras
+
+    def texto() -> str:
+        return "".join(sorte.choice(PEDACOS) for _ in range(sorte.randint(0, 12)))
+
+    itens = [ItemPortfolio(p, p) for p in PEDACOS]
+    itens += [ItemPortfolio(texto(), texto() or None) for _ in range(1500)]
+    itens += [ItemPortfolio(texto(), f"[Foto:{texto()}]") for _ in range(700)]
+    itens += [
+        ItemPortfolio("", None),
+        ItemPortfolio("Trabalho 1", "[Foto:0f0b40d7bb[contato oculto]f6ee7d35837f51]"),
+        ItemPortfolio("T", "[Foto:[contato oculto]]"),
+        ItemPortfolio("T", "[Foto:abc]\n"),
+        ItemPortfolio("T", "[foto:abc]"),
+    ]
+    return itens
+
+
+def test_o_id_do_item_e_igual_no_python_e_no_banco(pg):
+    itens = amostras()
+    dados = Jsonb([{"titulo": i.titulo, "descricao": i.descricao} for i in itens])
+    achados = linhas(
+        pg,
+        "select (" + ID_DO_ITEM_SQL + ")::text "  # noqa: S608
+        "from jsonb_array_elements(%s) with ordinality as e(item, n) order by n",
+        (dados,),
+    )
+    diferentes = [
+        (i, no_banco)
+        for i, (no_banco,) in zip(itens, achados, strict=True)
+        if no_banco != id_do_item(i)
+    ]
+    assert diferentes[:5] == []
+
+
+def test_busca_no_banco_ignora_o_removido_depois_de_renumerar(pg, equipe):
+    limpar(pg)
+    contexto = pg.pagto[1]
+    dono = pg.ids["profissional"]
+    repo = ProfissionaisPostgres(pg.banco)
+    antes = repo.obter(dono)
+    ref = "[Foto:zzrefabc[contato oculto]ff01]"
+    repo.salvar(
+        replace(antes, status="aprovado", portfolio=(ItemPortfolio("Trabalho 7 zzsete", ref),))
+    )
+
+    def acha(termo):
+        esconder = partial(ids_de_textos_removidos, contexto)
+        achados, _ = repo.buscar(FiltroBusca(texto=termo, limite=50, itens_removidos=esconder))
+        return any(x.usuario_id.replace("-", "") == dono.replace("-", "") for x in achados)
+
+    try:
+        assert acha("zzsete")
+        item = repo.obter(dono).portfolio[0]
+        regras.aplicar(
+            contexto,
+            replace(nova(pg, contexto, id_do_item(item)), conteudo_tipo="portfolio_texto"),
+        )
+        repo.salvar(replace(repo.obter(dono), portfolio=(ItemPortfolio("Trabalho 1 zzum", ref),)))
+        assert not acha("zzum") and not acha("zzrefabc")
+    finally:
+        repo.salvar(antes)
+        limpar(pg)

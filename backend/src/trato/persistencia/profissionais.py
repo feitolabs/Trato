@@ -19,6 +19,7 @@ from trato.persistencia.conexao import Banco
 from trato.profissional.nota import MINIMO_PADRAO, SQL_PUBLICADA, nota_visivel
 from trato.profissional.ranking import pontuacao
 from trato.profissional.repositorio import (
+    ID_DO_ITEM_SQL,
     CategoriaPublica,
     CidadePublica,
     ContaRecebimento,
@@ -362,6 +363,21 @@ class ProfissionaisPostgres:
                     (usuario, r_cidade_uuid, r.bairro),
                 )
 
+    def _sem_textos_removidos(self) -> str:
+        """21.9: texto removido não faz o perfil aparecer. Sem a tabela, nada foi removido."""
+        with self._banco.transacao() as con:
+            linha = con.execute(
+                "select to_regclass('public.medidas_conta') is not null as tem"
+            ).fetchone()
+        if not (linha and linha.get("tem")):
+            return ""
+        return (
+            " and not exists (select 1 from public.medidas_conta m "  # noqa: S608
+            "where m.usuario_id = p.usuario_id and m.tipo = 'remocao_conteudo' "
+            "and m.revertida_em is null and m.conteudo_tipo = 'portfolio_texto' "
+            "and m.conteudo_id = " + ID_DO_ITEM_SQL + ")"
+        )
+
     def buscar(
         self, filtro: FiltroBusca, detalhe: Callable[[str], Any] | None = None
     ) -> tuple[list[ResultadoBusca], int]:
@@ -410,6 +426,8 @@ class ProfissionaisPostgres:
             onde.append(clausula_regiao)
             params += [cidade, cidade, bairro_norm, bairro_norm]
         sem_cid_nome = _sem_acento_sql("cid.nome")
+        # a rota pede com `itens_removidos`; aqui o filtro é em SQL, sem chamar a função
+        sem_removidos = self._sem_textos_removidos() if tokens and filtro.itens_removidos else ""
         for tok in tokens:
             like = f"%{tok}%"
             clausula_tok = (
@@ -424,7 +442,13 @@ class ProfissionaisPostgres:
                 "and (" + sem_cat_nome + " like %s or " + sem_cat_slug + " like %s)) "
                 "or exists (select 1 from jsonb_array_elements("
                 "coalesce(p.portfolio, '[]'::jsonb)) item "
-                "where " + sem_item_titulo + " like %s or " + sem_item_desc + " like %s) "
+                "where ("
+                + sem_item_titulo
+                + " like %s or "
+                + sem_item_desc
+                + " like %s)"
+                + sem_removidos
+                + ") "
                 "or exists (select 1 from public.profissional_regioes r "
                 "join public.cidades cid on cid.id = r.cidade_id and cid.ativa "
                 "where r.profissional_id = p.usuario_id "

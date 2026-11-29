@@ -6,8 +6,10 @@ ainda não existe; sem ele ligado, as rotas respondem 503.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -60,6 +62,81 @@ class JanelaSemanal:
 class ItemPortfolio:
     titulo: str
     descricao: str | None = None
+
+
+# Regra da chave: a mesma, caractere por caractere, no Python e no Postgres. Só mudam caixa as
+# letras listadas (o `lower` do banco depende do idioma dele); letras de outros alfabetos ficam.
+_ACENTOS_SOLTOS = r"[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯]"
+# tudo o que não é letra nem número: ASCII, pontuação, símbolos, invisíveis e emojis
+_NEM_LETRA_NEM_NUMERO = (
+    r"[\u0001-/:-@[-`{-¿×÷ -⯿"
+    r"　-〿︀-︟︰-﹯﻿\U0001F000-\U0001FFFF\U000E0000-\U000E007F]"
+)
+_MAIUSCULAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZØÆŒŁĐ"
+_MINUSCULAS = "abcdefghijklmnopqrstuvwxyzøæœłđ"
+# a referência de foto que o app grava na descrição; a máscara de contato pode ter posto um
+# "[...]" no meio do id, por isso o miolo aceita colchetes
+_REF_DE_FOTO = r"^\[Foto:(.*)\]$"
+_TRECHO_ENTRE_COLCHETES = r"\[[^\]]*\]"
+
+
+def _so_letras_e_numeros(texto: str) -> str:
+    solto = re.sub(_ACENTOS_SOLTOS, "", unicodedata.normalize("NFKD", texto))
+    solto = solto.replace("ß", "ss").replace("ẞ", "ss")
+    solto = solto.translate(str.maketrans(_MAIUSCULAS, _MINUSCULAS))
+    return re.sub(_NEM_LETRA_NEM_NUMERO, "", solto)
+
+
+def _parte(texto: str) -> str:
+    """Só sinais (nada sobra): vale o texto exato, para itens diferentes não virarem um só."""
+    return _so_letras_e_numeros(texto) or (f"={texto}" if texto else "")
+
+
+def _chave_do_item(item: ItemPortfolio) -> str:
+    descricao = item.descricao or ""
+    # fullmatch: o `$` do Python aceitaria uma quebra de linha sobrando; o do banco, não
+    foto = re.fullmatch(_REF_DE_FOTO, descricao, re.DOTALL)
+    # o app renumera os títulos ("Trabalho 3") ao apagar ou reordenar: com foto, vale só ela
+    if foto and _so_letras_e_numeros(re.sub(_TRECHO_ENTRE_COLCHETES, "", foto[1])):
+        return "foto:" + _so_letras_e_numeros(foto[1])
+    return f"texto:{_parte(item.titulo)}\x1f{_parte(descricao)}"
+
+
+def id_do_item(item: ItemPortfolio) -> str:
+    """Id do item de texto, que não tem um próprio, em formato de UUID. Com referência de foto
+    na descrição, sai só dela; senão, do título e da descrição sem acento, caixa, espaço ou
+    pontuação. A busca no Postgres calcula o mesmo em SQL (`ID_DO_ITEM_SQL`)."""
+    base = _chave_do_item(item).encode()
+    return str(uuid.UUID(hashlib.md5(base, usedforsecurity=False).hexdigest()))
+
+
+def _so_letras_e_numeros_sql(expr: str) -> str:
+    sem_acento = f"regexp_replace(normalize({expr}, NFKD), '{_ACENTOS_SOLTOS}', '', 'g')"
+    sem_eszett = f"replace(replace({sem_acento}, 'ß', 'ss'), 'ẞ', 'ss')"
+    minusculo = f"translate({sem_eszett}, '{_MAIUSCULAS}', '{_MINUSCULAS}')"
+    return f"regexp_replace({minusculo}, '{_NEM_LETRA_NEM_NUMERO}', '', 'g')"
+
+
+def _parte_sql(expr: str) -> str:
+    return (
+        f"coalesce(nullif({_so_letras_e_numeros_sql(expr)}, ''), "
+        f"case when {expr} <> '' then '=' || {expr} else '' end)"
+    )
+
+
+def _id_do_item_sql() -> str:
+    titulo, descricao = "coalesce(item->>'titulo', '')", "coalesce(item->>'descricao', '')"
+    miolo = f"substring({descricao} from '{_REF_DE_FOTO}')"
+    sem_colchetes = f"regexp_replace({miolo}, '{_TRECHO_ENTRE_COLCHETES}', '', 'g')"
+    return (
+        f"md5(case when {_so_letras_e_numeros_sql(sem_colchetes)} <> '' "
+        f"then 'foto:' || {_so_letras_e_numeros_sql(miolo)} "
+        f"else 'texto:' || {_parte_sql(titulo)} || chr(31) || {_parte_sql(descricao)} end)::uuid"
+    )
+
+
+# o mesmo cálculo de `id_do_item`, sobre um elemento `item` de `perfis_profissional.portfolio`
+ID_DO_ITEM_SQL = _id_do_item_sql()
 
 
 @dataclass(frozen=True)
@@ -135,6 +212,9 @@ class FiltroBusca:
     ranking: ConfigRanking = field(default_factory=ConfigRanking)
     # Termos 12.3: abaixo disto a nota não aparece, não filtra e não ordena.
     nota_minimo_avaliacoes: int = MINIMO_PADRAO
+    # ids dos textos de portfólio removidos do profissional (21.9). Preenchido, a busca ignora
+    # esses textos (a memória chama a função; o Postgres filtra em SQL)
+    itens_removidos: Callable[[str], set[str]] | None = None
 
 
 @dataclass(frozen=True)
@@ -200,7 +280,12 @@ def _correspondencia_texto(
         return 0
     nome_pub = normalizar_busca(nome_publico_busca(nome))
     bio = normalizar_busca(p.bio or "")
-    portfolio = " ".join(normalizar_busca(f"{i.titulo} {i.descricao or ''}") for i in p.portfolio)
+    removidos = filtro.itens_removidos(p.usuario_id) if filtro.itens_removidos else set()
+    portfolio = " ".join(
+        normalizar_busca(f"{i.titulo} {i.descricao or ''}")
+        for i in p.portfolio
+        if id_do_item(i) not in removidos  # 21.9: o removido não faz o perfil aparecer
+    )
     bairros = " ".join(normalizar_busca(r.bairro or "") for r in p.regioes)
     cat_casa = bool(filtro.categorias_texto & set(p.categorias))
     cid_casa = any(r.cidade_id in filtro.cidades_texto for r in p.regioes)

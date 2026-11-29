@@ -38,7 +38,13 @@ class ApiAdminHttp implements ApiAdmin {
   final Duration tempoLimite;
 
   String? _token;
+
+  /// O token de uma sessão já aberta no painel (o login terminou). Só a recusa dele derruba a sessão.
+  String? _tokenDaSessao;
   int? _ultimoRegistro;
+
+  @override
+  void Function()? aoPerderSessao;
 
   @override
   int? get ultimoRegistroAuditoria => _ultimoRegistro;
@@ -87,7 +93,7 @@ class ApiAdminHttp implements ApiAdmin {
             json = null;
           }
         }
-        return _Resposta(r.statusCode, json);
+        return _Resposta(r.statusCode, json, cabecalhos['Authorization']);
       } on TimeoutException {
         if (tentativa < limiteTentativas) {
           await Future<void>.delayed(Duration(milliseconds: 250 * tentativa));
@@ -134,7 +140,7 @@ class ApiAdminHttp implements ApiAdmin {
     final maximo = bruto is int ? bruto : null;
     switch (r.status) {
       case 401:
-        _token = null;
+        _recusouOLogin(r.autorizacao);
         return const ErroApi('Sua sessão acabou. Entre de novo.', sessao: true);
       case 403:
         return ErroApi(texto ?? 'Seu papel não pode fazer isso.', proibido: true, status: 403, codigo: codigo);
@@ -156,6 +162,20 @@ class ApiAdminHttp implements ApiAdmin {
       default:
         return ErroApi(texto ?? 'Algo deu errado no servidor (${r.status}).');
     }
+  }
+
+  /// 401 numa chamada autenticada. Resposta atrasada de um login antigo não mexe no atual; entre
+  /// várias respostas ao mesmo tempo, só a primeira encontra o token e avisa.
+  void _recusouOLogin(String? autorizacao) {
+    final token = _token;
+    if (token == null || autorizacao != 'Bearer $token') return;
+    final eraSessao = _tokenDaSessao == token;
+    _token = null;
+    if (!eraSessao) return; // ainda no login: a tela de login mostra o erro
+    _tokenDaSessao = null;
+    _idsDocumentos.clear();
+    // Depois que quem chamou tratar o erro: assim nenhum aviso dele sobra por cima do login.
+    Timer.run(() => aoPerderSessao?.call());
   }
 
   // ---------- leitura de JSON ----------
@@ -186,18 +206,21 @@ class ApiAdminHttp implements ApiAdmin {
       throw const ErroApi('E-mail ou senha incorretos.');
     }
     _token = token;
+    _tokenDaSessao = null;
     try {
       // Rota que o backend ainda precisa expor: ver docs/painel-admin.md ("GET /v1/admin/eu").
       final eu = _mapa(await _chamar('GET', '/v1/admin/eu'));
       final papel = Papel.doCodigo(eu['papel'] as String? ?? '');
       if (papel == null) throw const ErroApi('Esta conta não tem papel na equipe.', proibido: true);
-      return UsuarioEquipe(
+      final usuario = UsuarioEquipe(
         id: eu['id'] as String,
         nome: (eu['nome'] as String?) ?? papel.rotulo,
         email: (eu['email'] as String?) ?? email.trim(),
         papel: papel,
         alcadaCentavos: _int(eu['alcada_centavos']),
       );
+      _tokenDaSessao = token;
+      return usuario;
     } catch (_) {
       _token = null;
       rethrow;
@@ -251,6 +274,7 @@ class ApiAdminHttp implements ApiAdmin {
   @override
   Future<void> sair() async {
     _token = null;
+    _tokenDaSessao = null;
     _idsDocumentos.clear();
   }
 
@@ -981,11 +1005,40 @@ class ApiAdminHttp implements ApiAdmin {
   }
 
   @override
-  Future<bool> removerFotoPortfolio(String uploadId, {required String motivo, String? notaInterna}) async {
+  Future<bool> removerFotoPortfolio(String uploadId, {required String motivo, String? notaInterna}) =>
+      _removerDoPortfolio('$_portfolio/${Uri.encodeComponent(uploadId)}/remover', motivo, notaInterna);
+
+  static String _textos(String profissionalId) => '$_portfolio/${Uri.encodeComponent(profissionalId)}/textos';
+
+  @override
+  Future<List<TextoPortfolio>> listarTextosPortfolio(String profissionalId) async {
+    final r = _mapa(await _chamar('GET', _textos(profissionalId)));
+    return [
+      for (final t in (r['itens'] as List).map(_mapa))
+        TextoPortfolio(
+          textoId: t['texto_id'] as String,
+          estado: t['estado'] as String,
+          noPerfil: t['no_perfil'] as bool,
+          titulo: t['titulo'] as String?,
+          descricao: t['descricao'] as String?,
+          medidaId: t['medida_id'] as String?,
+          removidoEm: t['removido_em'] == null ? null : _data(t['removido_em']),
+          aviso: t['aviso'] as String?,
+        ),
+    ];
+  }
+
+  @override
+  Future<bool> removerTextoPortfolio(String profissionalId, String textoId,
+          {required String motivo, String? notaInterna}) =>
+      _removerDoPortfolio(
+          '${_textos(profissionalId)}/${Uri.encodeComponent(textoId)}/remover', motivo, notaInterna);
+
+  /// 201 é remoção nova; 200 é o que já estava removido.
+  Future<bool> _removerDoPortfolio(String caminho, String motivo, String? notaInterna) async {
     final token = _token;
     if (token == null) throw const ErroApi('Entre de novo para continuar.', sessao: true);
-    // 201 é remoção nova; 200 é a foto que já estava removida.
-    final r = await _enviar('POST', _uri('$_portfolio/${Uri.encodeComponent(uploadId)}/remover'),
+    final r = await _enviar('POST', _uri(caminho),
         cabecalhos: {'Authorization': 'Bearer $token'},
         corpo: {'motivo': motivo, 'nota_interna': ?notaInterna});
     if (!r.ok) throw _erro(r);
@@ -1557,6 +1610,7 @@ class ApiAdminHttp implements ApiAdmin {
       semFalta: m['sem_falta'] is bool ? m['sem_falta'] as bool : null,
       impedirNovaConta: m['impedir_nova_conta'] == true,
       pedidos: _resumoPedidos(m),
+      conteudoTipo: m['conteudo_tipo'] as String?,
       contestacao: c == null
           ? null
           : ContestacaoMedida(
@@ -3414,7 +3468,7 @@ class ApiAdminHttp implements ApiAdmin {
         } on FormatException {
           json = null;
         }
-        throw _erro(_Resposta(r.statusCode, json));
+        throw _erro(_Resposta(r.statusCode, json, 'Bearer $token'));
       }
       final tipo = r.headers['content-type'] ?? 'application/octet-stream';
       salvarArquivo(r.bodyBytes, nomeArquivo, tipo);
@@ -3457,8 +3511,11 @@ class ApiAdminHttp implements ApiAdmin {
 }
 
 class _Resposta {
-  const _Resposta(this.status, this.json);
+  const _Resposta(this.status, this.json, [this.autorizacao]);
   final int status;
+
+  /// O `Authorization` que foi no pedido: diz de qual login é a resposta.
+  final String? autorizacao;
   final Object? json;
   bool get ok => status >= 200 && status < 300;
 }

@@ -8,6 +8,10 @@ abstract interface class ApiAdmin {
   /// O aviso de sucesso mostra esse número.
   int? get ultimoRegistroAuditoria;
 
+  /// Chamado uma única vez quando o servidor recusa (401) o login de uma sessão que já estava
+  /// aberta. Não vale para 403, para o login em andamento nem para resposta de um login antigo.
+  abstract void Function()? aoPerderSessao;
+
   Future<UsuarioEquipe> entrar(String email, String senha);
   Future<void> sair();
 
@@ -192,6 +196,12 @@ abstract interface class ApiAdmin {
 
   /// Motivo (10 a 2000) é lido pelo profissional. True: já estava removida (200), nada novo.
   Future<bool> removerFotoPortfolio(String uploadId, {required String motivo, String? notaInterna});
+
+  Future<List<TextoPortfolio>> listarTextosPortfolio(String profissionalId);
+
+  /// True: já estava removido (200), nada novo.
+  Future<bool> removerTextoPortfolio(String profissionalId, String textoId,
+      {required String motivo, String? notaInterna});
 
   /// Guarda de retenção do pedido (Termos 14.8 e 16.3). Permissão `pedido_guardas_gerenciar`.
   /// Guardas vêm da mais nova para a mais antiga. `repetida`: já havia uma aberta igual (200).

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../componentes/base.dart';
+import '../dados/api_admin.dart';
 import '../dados/modelos.dart';
 import '../nucleo/escopo.dart';
 import '../nucleo/formato.dart';
@@ -23,6 +24,28 @@ const kLinksVencidos = 'Os links das fotos venceram. Atualize para abrir de novo
 
 const kRepetirRemocao = 'A remoção pode ter sido gravada. Repetir é seguro: enquanto a foto estiver removida, o '
     'servidor não cria outra medida.';
+
+const kAvisoTextoVolta = 'A remoção vale para o texto exatamente como está. Se o profissional mudar 1 caractere, '
+    'o texto volta a aparecer e precisa ser removido de novo.';
+
+const kEfeitoRemoverTexto = 'O item deixa de aparecer para outras pessoas. A conta, os pedidos e os valores não '
+    'mudam. O profissional pode contestar.';
+
+const kEfeitoReverterRemocaoTexto = 'O texto volta a aparecer se continuar no portfólio sem mudanças. O '
+    'profissional é avisado da reversão; o motivo abaixo é interno.';
+
+const kTextoForaDoPerfil = 'O profissional já apagou ou mudou este item. O texto removido está no aviso abaixo.';
+
+/// Frase da reversão de uma medida de remoção de conteúdo, conforme o que foi removido.
+String efeitoReverterRemocao(String? conteudoTipo) => switch (conteudoTipo) {
+      'portfolio_foto' => kEfeitoReverterRemocaoFoto,
+      'portfolio_texto' => kEfeitoReverterRemocaoTexto,
+      _ => 'O conteúdo removido pode voltar a aparecer. O profissional é avisado da reversão; o motivo abaixo é '
+          'interno.',
+    };
+
+const kRepetirRemocaoTexto = 'A remoção pode ter sido gravada. Repetir é seguro: enquanto o texto estiver removido, '
+    'o servidor não cria outra medida.';
 
 const _kMaximo = 2000;
 
@@ -97,7 +120,16 @@ class _SecaoPortfolioState extends State<SecaoPortfolio> with SomeComASessao, Au
     await mostrarModal<void>(
       context,
       largura: 560,
-      construir: (_) => _ModalRemoverFoto(foto: foto, aoEnviar: () => enviou = true),
+      construir: (_) => _ModalRemover(
+        titulo: 'Remover foto do portfólio',
+        consequencia: kEfeitoRemoverFoto,
+        detalhes: [Linha('Foto enviada em', formatarData(foto.enviadaEm))],
+        enviar: (api, motivo, nota) => api.removerFotoPortfolio(foto.uploadId, motivo: motivo, notaInterna: nota),
+        removido: 'Foto removida do portfólio.',
+        jaRemovido: 'Esta foto já estava removida. Nada novo foi criado.',
+        repetir: kRepetirRemocao,
+        aoEnviar: () => enviou = true,
+      ),
     );
     // Com ou sem sucesso, relê: o servidor é quem sabe o estado da foto.
     if (enviou && mounted) await _carregar();
@@ -219,21 +251,227 @@ class _SecaoPortfolioState extends State<SecaoPortfolio> with SomeComASessao, Au
   }
 }
 
-class _ModalRemoverFoto extends StatefulWidget {
-  const _ModalRemoverFoto({required this.foto, required this.aoEnviar});
-  final FotoPortfolio foto;
+/// Itens de texto do portfólio (Termos 21.9), com o mesmo padrão das fotos.
+class SecaoTextosPortfolio extends StatefulWidget {
+  const SecaoTextosPortfolio({super.key, required this.profissionalId});
+  final String profissionalId;
+
+  @override
+  State<SecaoTextosPortfolio> createState() => _SecaoTextosPortfolioState();
+}
+
+class _SecaoTextosPortfolioState extends State<SecaoTextosPortfolio>
+    with SomeComASessao, AutomaticKeepAliveClientMixin {
+  List<TextoPortfolio>? _itens;
+  bool _revertendo = false;
+  String? _erro;
+  String? _erroAcao;
+  bool _iniciou = false;
+  int _leitura = 0;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void limparSigiloso() => _itens = null;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_iniciou) return;
+    _iniciou = true;
+    _carregar();
+  }
+
+  @override
+  void dispose() {
+    limparSigiloso();
+    super.dispose();
+  }
+
+  Future<void> _carregar() async {
+    final leitura = ++_leitura;
+    setState(() {
+      _itens = null;
+      _erro = null;
+    });
+    try {
+      final r = await context.api.listarTextosPortfolio(widget.profissionalId);
+      // A sessão caiu enquanto carregava: o texto é descartado.
+      if (!mounted || leitura != _leitura || !context.sessao.logado) return;
+      setState(() => _itens = r);
+    } catch (e) {
+      if (mounted && leitura == _leitura) setState(() => _erro = _mensagem(e));
+    }
+  }
+
+  Future<void> _remover(TextoPortfolio item) async {
+    var enviou = false;
+    setState(() => _erroAcao = null);
+    await mostrarModal<void>(
+      context,
+      largura: 560,
+      construir: (_) => _ModalRemover(
+        titulo: 'Remover texto do portfólio',
+        consequencia: kEfeitoRemoverTexto,
+        aviso: kAvisoTextoVolta,
+        detalhes: [
+          Linha('Título', item.titulo ?? '—'),
+          Linha('Descrição', item.descricao?.isNotEmpty == true ? item.descricao! : 'Sem descrição'),
+        ],
+        enviar: (api, motivo, nota) =>
+            api.removerTextoPortfolio(widget.profissionalId, item.textoId, motivo: motivo, notaInterna: nota),
+        removido: 'Texto removido do portfólio.',
+        jaRemovido: 'Este texto já estava removido. Nada novo foi criado.',
+        repetir: kRepetirRemocaoTexto,
+        aoEnviar: () => enviou = true,
+      ),
+    );
+    if (enviou && mounted) await _carregar();
+  }
+
+  Future<void> _reverter(String medidaId) async {
+    if (_revertendo) return;
+    final motivo = await pedirMotivo(
+      context,
+      titulo: 'Reverter a remoção?',
+      descricao: kEfeitoReverterRemocaoTexto,
+      rotuloConfirmar: 'Reverter medida',
+    );
+    if (motivo == null || !mounted || _revertendo) return;
+    final api = context.api;
+    setState(() {
+      _revertendo = true;
+      _erroAcao = null;
+    });
+    try {
+      await api.reverterMedida(medidaId, motivo: motivo);
+      if (mounted) mostrarAviso(context, 'Medida revertida.');
+    } catch (e) {
+      if (mounted) setState(() => _erroAcao = _mensagem(e));
+    }
+    if (!mounted) return;
+    await _carregar();
+    if (mounted) setState(() => _revertendo = false);
+  }
+
+  Widget _item(TextoPortfolio t, int numero) {
+    final removido = t.estado == 'removido';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: EspacosTrato.intervaloCartoes),
+      child: CartaoSecao(
+        titulo: 'Texto $numero',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ChipEstado(
+                switch (t.estado) { 'visivel' => 'Visível', 'removido' => 'Removido', final outro => outro },
+                tom: removido ? Tom.erro : Tom.ok,
+              ),
+            ),
+            const SizedBox(height: EspacosTrato.x2),
+            if (!t.noPerfil) Text(kTextoForaDoPerfil, style: TipografiaTrato.legenda),
+            if (t.titulo case final titulo?) Linha('Título', titulo),
+            if (t.descricao case final descricao? when descricao.isNotEmpty) Linha('Descrição', descricao),
+            if (t.removidoEm case final em?) Linha('Removido em', formatarData(em)),
+            if (t.aviso case final aviso?) Linha('Aviso ao profissional', aviso),
+            if (t.estado == 'visivel' || (removido && t.medidaId != null)) ...[
+              const SizedBox(height: EspacosTrato.x2),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: removido
+                    ? BotaoTrato.secundario('Reverter remoção do texto',
+                        aoPressionar: _revertendo ? null : () => _reverter(t.medidaId!))
+                    : BotaoTrato.destrutivo('Remover texto',
+                        aoPressionar: _revertendo ? null : () => _remover(t)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final itens = _itens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Textos do portfólio', style: TipografiaTrato.secao),
+        const SizedBox(height: EspacosTrato.x2),
+        const BannerInfo(kAvisoTextoVolta, tom: Tom.alerta),
+        const SizedBox(height: EspacosTrato.x2),
+        if (_erroAcao case final erro?) ...[
+          BannerInfo(erro, titulo: 'Não foi feito.', tom: Tom.erro),
+          const SizedBox(height: EspacosTrato.x2),
+        ],
+        if (_erro case final erro?) ...[
+          BannerInfo(erro, titulo: 'Não foi possível carregar os textos.', tom: Tom.erro),
+          const SizedBox(height: EspacosTrato.x2),
+          Align(alignment: Alignment.centerLeft, child: BotaoTrato.secundario('Tentar novamente', aoPressionar: _carregar)),
+        ] else if (itens == null)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: EspacosTrato.x4),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          Align(alignment: Alignment.centerLeft, child: BotaoTrato.secundario('Atualizar textos', aoPressionar: _carregar)),
+          const SizedBox(height: EspacosTrato.x3),
+          if (itens.isEmpty)
+            Text('Nenhum item de texto no portfólio.', style: TipografiaTrato.corpo.copyWith(color: CoresTrato.textoMudo))
+          else
+            for (final (i, t) in itens.indexed) _item(t, i + 1),
+        ],
+      ],
+    );
+  }
+}
+
+/// Remoção de foto ou de texto: motivo, nota interna, revisão e confirmação.
+class _ModalRemover extends StatefulWidget {
+  const _ModalRemover({
+    required this.titulo,
+    required this.consequencia,
+    required this.detalhes,
+    required this.enviar,
+    required this.removido,
+    required this.jaRemovido,
+    required this.repetir,
+    required this.aoEnviar,
+    this.aviso,
+  });
+  final String titulo;
+  final String consequencia;
+  final List<Widget> detalhes;
+
+  /// True: já estava removido.
+  final Future<bool> Function(ApiAdmin api, String motivo, String? notaInterna) enviar;
+  final String removido;
+  final String jaRemovido;
+  final String repetir;
+  final String? aviso;
   final VoidCallback aoEnviar;
 
   @override
-  State<_ModalRemoverFoto> createState() => _ModalRemoverFotoState();
+  State<_ModalRemover> createState() => _ModalRemoverState();
 }
 
-class _ModalRemoverFotoState extends State<_ModalRemoverFoto> {
+class _ModalRemoverState extends State<_ModalRemover> with SomeComASessao {
   final _motivo = TextEditingController();
   final _nota = TextEditingController();
   bool _revisando = false;
   bool _enviando = false;
   String? _erro;
+
+  @override
+  void limparSigiloso() {
+    _motivo.clear();
+    _nota.clear();
+  }
 
   @override
   void dispose() {
@@ -256,18 +494,16 @@ class _ModalRemoverFotoState extends State<_ModalRemoverFoto> {
     widget.aoEnviar();
     final nota = _nota.text.trim();
     try {
-      final jaRemovida = await context.api.removerFotoPortfolio(widget.foto.uploadId,
-          motivo: _motivo.text.trim(), notaInterna: nota.isEmpty ? null : nota);
+      final repetida = await widget.enviar(context.api, _motivo.text.trim(), nota.isEmpty ? null : nota);
       if (!mounted) return;
-      mostrarAviso(context,
-          jaRemovida ? 'Esta foto já estava removida. Nada novo foi criado.' : 'Foto removida do portfólio.');
+      mostrarAviso(context, repetida ? widget.jaRemovido : widget.removido);
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       // Sem código HTTP: a resposta se perdeu ou o servidor falhou no meio.
       final semResposta = e is! ErroApi || (e.status == null && !e.proibido && !e.sessao);
       setState(() {
-        _erro = semResposta ? '${_mensagem(e)} $kRepetirRemocao' : _mensagem(e);
+        _erro = semResposta ? '${_mensagem(e)} ${widget.repetir}' : _mensagem(e);
         _enviando = false;
         _revisando = false;
       });
@@ -292,14 +528,18 @@ class _ModalRemoverFotoState extends State<_ModalRemoverFoto> {
     return PopScope(
       canPop: !_enviando,
       child: CorpoModal(
-        titulo: _revisando ? 'Confirmar a remoção?' : 'Remover foto do portfólio',
-        consequencia: kEfeitoRemoverFoto,
+        titulo: _revisando ? 'Confirmar a remoção?' : widget.titulo,
+        consequencia: widget.consequencia,
         filhos: [
           if (_erro != null) ...[
             BannerInfo(_erro!, titulo: 'Não foi feito.', tom: Tom.erro),
             const SizedBox(height: EspacosTrato.x3),
           ],
-          Linha('Foto enviada em', formatarData(widget.foto.enviadaEm)),
+          if (widget.aviso case final aviso?) ...[
+            BannerInfo(aviso, tom: Tom.alerta),
+            const SizedBox(height: EspacosTrato.x3),
+          ],
+          ...widget.detalhes,
           if (_revisando) ...[
             Linha('Motivo (o profissional lê)', _motivo.text.trim()),
             Linha('Nota interna', nota.isEmpty ? 'Nenhuma' : nota),

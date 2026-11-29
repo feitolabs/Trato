@@ -680,7 +680,11 @@ class Medida {
     this.infracaoGrave = false,
     this.impedirNovaConta = false,
     this.pedidos,
+    this.conteudoTipo,
   });
+
+  /// Só na remoção de conteúdo (21.9): `portfolio_foto` ou `portfolio_texto`.
+  final String? conteudoTipo;
 
   /// Null = o servidor não mandou os campos. Só vale em suspensão ou encerramento em vigor.
   final ResumoPedidos? pedidos;
@@ -2723,6 +2727,33 @@ class PortfolioProfissional {
   final List<FotoPortfolio> fotos;
   final bool temMais;
   final int urlExpiraEmSegundos;
+}
+
+/// Item de texto do portfólio visto pela moderação (Termos 21.9).
+class TextoPortfolio {
+  const TextoPortfolio({
+    required this.textoId,
+    required this.estado,
+    required this.noPerfil,
+    this.titulo,
+    this.descricao,
+    this.medidaId,
+    this.removidoEm,
+    this.aviso,
+  });
+
+  final String textoId;
+
+  /// `visivel` ou `removido`.
+  final String estado;
+
+  /// False: o profissional já apagou ou mudou o item; o texto fica só no [aviso].
+  final bool noPerfil;
+  final String? titulo;
+  final String? descricao;
+  final String? medidaId;
+  final DateTime? removidoEm;
+  final String? aviso;
 }
 
 /// Guarda de retenção de um pedido (Termos 14.8 e 16.3).

@@ -28,6 +28,7 @@ from trato.api.contexto import Contexto, obter_contexto
 from trato.persistencia.erros import ErroPersistencia
 from trato.persistencia.medidas import ABERTAS, Medida
 from trato.persistencia.retorno_conta import hmacs_de_identificadores
+from trato.profissional.repositorio import ItemPortfolio, id_do_item
 
 router = APIRouter(prefix="/v1/admin/medidas", tags=["admin: medidas de conta"])
 URL_SEGUNDOS = 300  # link assinado curto
@@ -141,7 +142,9 @@ class MedidaAdminOut(regras.MedidaOut):
     sem_falta: bool | None = None
     motivo_fraude: bool = False
     limite_retencao_centavos: int | None = None
-    conteudo_tipo: str | None = Field(None, description="`portfolio_foto` na remoção (21.9).")
+    conteudo_tipo: str | None = Field(
+        None, description="`portfolio_foto` ou `portfolio_texto` na remoção (21.9)."
+    )
     conteudo_id: str | None = None
     # 20.6: só em suspensão ou encerramento já em vigor.
     pedidos_futuros_cancelados: int = 0
@@ -471,6 +474,177 @@ def fotos_do_portfolio(
         tem_mais=len(envios) > limite,
         url_expira_em_segundos=URL_SEGUNDOS,
     )
+
+
+class TextoPortfolioAdminOut(BaseModel):
+    texto_id: str
+    estado: Literal["visivel", "removido"]
+    no_perfil: bool = Field(description="False: o profissional já apagou ou mudou o item.")
+    titulo: str | None = None
+    descricao: str | None = None
+    medida_id: str | None = Field(None, description="Só no removido: a medida a reverter.")
+    removido_em: datetime | None = None
+    aviso: str | None = Field(None, description="Só no removido: o aviso, com o texto removido.")
+
+
+class TextosPortfolioAdminOut(BaseModel):
+    profissional_id: str
+    itens: list[TextoPortfolioAdminOut]
+
+
+def _efeito_texto(item: ItemPortfolio) -> str:
+    """Diz ao profissional QUAL item saiu e guarda o texto como prova (o item não tem id)."""
+    descricao = f' Descrição: "{item.descricao}".' if item.descricao else ""
+    return (
+        f'Item de texto removido do seu portfólio. Título: "{item.titulo}".{descricao} '
+        "Ele não aparece para outras pessoas. A conta, os pedidos e os valores não mudam. Se a "
+        "medida for revertida, ele volta a aparecer se continuar no seu portfólio."
+    )
+
+
+def _alvo_do_portfolio(
+    profissional_id: str,
+    request: Request,
+    operador: Operador,
+    admin: AdminContexto,
+    contexto: Contexto,
+):
+    """As travas das rotas de texto. Devolve (resposta de erro, módulo de profissionais)."""
+    if not contexto.medidas.disponivel():
+        return _indisponivel(), None
+    modulo = getattr(request.app.state, "modulo_profissional", None)
+    if modulo is None:
+        return _erro(503, "indisponivel", "O cadastro de profissionais não está disponível."), None
+    if _chave(profissional_id) == _chave(operador.id):
+        return _erro(403, "propria_conta", "Ninguém aplica medida na própria conta."), None
+    proteger_conta_da_equipe(admin, operador, profissional_id)
+    if contexto.usuarios.detalhe(profissional_id) is None:
+        return _erro(404, "usuario_nao_encontrado", "Usuário não encontrado."), None
+    return None, modulo
+
+
+@router.get(
+    "/portfolio/{profissional_id}/textos",
+    response_model=TextosPortfolioAdminOut,
+    summary="Itens de texto do portfólio, visíveis e removidos (21.9)",
+)
+def textos_do_portfolio(
+    profissional_id: str,
+    request: Request,
+    response: Response,
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    erro, modulo = _alvo_do_portfolio(profissional_id, request, operador, admin, contexto)
+    if erro is not None:
+        return erro
+    try:  # lista vazia diria que não há texto: falha de leitura é 503
+        perfil = modulo.repo.obter(profissional_id)
+        remocoes = portfolio_removido.remocoes_vigentes(
+            contexto, profissional_id, portfolio_removido.CONTEUDO_TEXTO
+        )
+    except ErroPersistencia:
+        log.warning("textos do portfólio não lidos para o painel", exc_info=True)
+        return _erro(503, "indisponivel", "Não foi possível ler o portfólio agora.")
+    atuais = {id_do_item(i): i for i in (perfil.portfolio if perfil else ())}
+    itens = []
+    for texto_id, item in atuais.items():
+        medida = remocoes.pop(_chave(texto_id), None)
+        itens.append(
+            TextoPortfolioAdminOut(
+                texto_id=texto_id,
+                estado="removido" if medida else "visivel",
+                no_perfil=True,
+                titulo=item.titulo,
+                descricao=item.descricao,
+                medida_id=medida.id if medida else None,
+                removido_em=medida.inicio_em if medida else None,
+                aviso=medida.efeito if medida else None,
+            )
+        )
+    for chave, medida in remocoes.items():  # removidos que já saíram do perfil
+        itens.append(
+            TextoPortfolioAdminOut(
+                texto_id=str(uuid.UUID(chave)),
+                estado="removido",
+                no_perfil=False,
+                medida_id=medida.id,
+                removido_em=medida.inicio_em,
+                aviso=medida.efeito,
+            )
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return TextosPortfolioAdminOut(profissional_id=profissional_id, itens=itens)
+
+
+@router.post(
+    "/portfolio/{profissional_id}/textos/{texto_id}/remover",
+    response_model=MedidaAdminOut,
+    status_code=201,
+    summary="Remover item de texto do portfólio por violação de direito (21.9)",
+    description="Repetir para o mesmo texto ainda removido devolve 200 com a mesma medida, sem "
+    "novo aviso. O profissional contesta pela medida (20.5); revertida, o texto volta.",
+)
+def remover_texto_do_portfolio(
+    profissional_id: str,
+    texto_id: str,
+    corpo: RemoverFotoIn,
+    request: Request,
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    erro, modulo = _alvo_do_portfolio(profissional_id, request, operador, admin, contexto)
+    if erro is not None:
+        return erro
+    perfil = modulo.repo.obter(profissional_id)
+    item = next(
+        (
+            i
+            for i in (perfil.portfolio if perfil else ())
+            if _chave(id_do_item(i)) == _chave(texto_id)
+        ),
+        None,
+    )
+    with contexto.transacao():
+        if item is None:
+            # repetição depois de o profissional apagar o item: a remoção já feita responde
+            anterior = portfolio_removido.remocoes_vigentes(
+                contexto, profissional_id, portfolio_removido.CONTEUDO_TEXTO
+            ).get(_chave(texto_id))
+            if anterior is None:
+                return _erro(404, "texto_nao_encontrado", "Item de texto não encontrado.")
+            medida, nova = anterior, False
+        else:
+            medida, nova = regras.aplicar(
+                contexto,
+                Medida(
+                    usuario_id=profissional_id,
+                    tipo=portfolio_removido.TIPO_MEDIDA,
+                    motivo=corpo.motivo,
+                    clausulas=("21.9",),
+                    inicio_em=contexto.agora(),
+                    efeito=_efeito_texto(item),
+                    como_contestar=regras.COMO_CONTESTAR,
+                    aplicada_por=operador.id,
+                    nota_interna=corpo.nota_interna,
+                    conteudo_tipo=portfolio_removido.CONTEUDO_TEXTO,
+                    conteudo_id=id_do_item(item),
+                ),
+            )
+        if nova:
+            _auditar(
+                admin,
+                operador,
+                "aplicada",
+                medida,
+                corpo.motivo[:500],
+                conteudo_tipo=medida.conteudo_tipo,
+                conteudo_id=medida.conteudo_id,
+            )
+    saida = _out(contexto, admin, medida)
+    return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
 
 
 @router.get("", response_model=Pagina[MedidaAdminOut], summary="Medidas aplicadas")

@@ -554,6 +554,8 @@ class _DetalheUsuarioState extends State<_DetalheUsuario> {
             if (d.tipo == 'Profissional' && context.pode(Permissao.medidasAplicar)) ...[
               const SizedBox(height: EspacosTrato.x5),
               SecaoPortfolio(key: ValueKey('portfolio-${d.id}'), profissionalId: d.id),
+              const SizedBox(height: EspacosTrato.x5),
+              SecaoTextosPortfolio(key: ValueKey('textos-${d.id}'), profissionalId: d.id),
             ],
             if (d.historico.isNotEmpty) ...[
               const SizedBox(height: EspacosTrato.x5),

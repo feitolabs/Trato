@@ -217,7 +217,7 @@ class _DetalheAusenciaState extends State<DetalheAusencia> {
         await WidgetsBinding.instance.endOfFrame;
         if (mounted) {
           setState(() => _enviando = false);
-        } else if (raiz.mounted) {
+        } else if (raiz.mounted && raiz.sessao.logado) {
           mostrarAviso(raiz, texto, detalhe: detalhe, erro: falhou);
         }
       }

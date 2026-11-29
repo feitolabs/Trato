@@ -1294,3 +1294,5 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 28/11 23:0x: 8234784 CI falhou so no Backend 2/4 (1 teste, banco de teste compartilhado). Corrigido local (banco proprio do arquivo) + BE-219-SEG. Relato Backend: parte 2 = 1007 ok sem a BE-219-SEG. Sem commit; aguardando OK de envio.
 - 29/11 00:1x: f4fbbbb enviado; CI run 46217756083: tudo ok menos Backend 4/4 (1 falha, test_liberacao_automatica_postgres, 856 ok). Enviada BE-CI-F4FBBBB.
 - 29/11 11:4x: OK local ate 13:00. BE-CI-F4FBBBB: correcao so no teste (prazo em dias uteis); Mestre rodou o arquivo: 7 ok. Sem commit sobre f4fbbbb. Pedidos relatorio e BE-219-TEXTOS.
+- 29/11 12:0x: 28d4143 CI verde (46273883755). Sem commit: BE-219-TEXTOS + ADM-219-TEXTOS + teste dos dias da semana. Aberto: mudar 1 caractere faz o texto voltar; mediador sem acesso a ficha.
+- 29/11 12:4x: sem commit sobre 28d4143: 219 textos+chave, mascara [Foto:id], admin sessao (queda, mestre-detalhe, 401). Mestre: analyze ok, flutter 38 e pytest 77 ok. Aberto: trava de edicao (decisao Joao), aviso com texto em e-mail/push, mediador, fotos ja quebradas no banco.

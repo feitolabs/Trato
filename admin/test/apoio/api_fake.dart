@@ -7,6 +7,9 @@ import 'package:trato_admin/dados/modelos.dart';
 /// Login: o papel vem do começo do e-mail (`financeiro@teste.local` -> papel `financeiro`) e a senha
 /// só precisa ter 8 caracteres ou mais. Não há senha real em lugar nenhum do painel.
 class ApiFake implements ApiAdmin {
+  @override
+  void Function()? aoPerderSessao;
+
   ApiFake({
     this.atraso = Duration.zero,
     this.erro = false,
@@ -932,6 +935,43 @@ class ApiFake implements ApiAdmin {
     await Future<void>.delayed(atraso);
     if (falhaRemoverFoto != null) throw falhaRemoverFoto!;
     return fotoJaRemovida;
+  }
+
+  // ---------- textos do portfólio ----------
+
+  static TextoPortfolio textoDeExemplo({bool removido = false, bool noPerfil = true}) => TextoPortfolio(
+        textoId: 'txt-1',
+        estado: removido ? 'removido' : 'visivel',
+        noPerfil: noPerfil,
+        titulo: noPerfil ? 'Reforma de cozinha (exemplo)' : null,
+        descricao: noPerfil ? 'Troca de piso e pintura (exemplo).' : null,
+        medidaId: removido ? 'med-texto' : null,
+        removidoEm: removido ? DateTime(2026, 11, 29, 10) : null,
+        aviso: removido ? 'Item de texto removido do seu portfólio. Título: "Reforma de cozinha (exemplo)".' : null,
+      );
+
+  List<TextoPortfolio> textosPortfolio = [];
+  final List<(String, String, Map<String, Object?>)> chamadasTexto = [];
+  int leiturasTexto = 0;
+  Object? falhaListaTextos;
+  Object? falhaRemoverTexto;
+  bool textoJaRemovido = false;
+
+  @override
+  Future<List<TextoPortfolio>> listarTextosPortfolio(String profissionalId) async {
+    leiturasTexto++;
+    await Future<void>.delayed(atraso);
+    if (falhaListaTextos != null) throw falhaListaTextos!;
+    return textosPortfolio;
+  }
+
+  @override
+  Future<bool> removerTextoPortfolio(String profissionalId, String textoId,
+      {required String motivo, String? notaInterna}) async {
+    chamadasTexto.add((profissionalId, textoId, {'motivo': motivo, 'nota': notaInterna}));
+    await Future<void>.delayed(atraso);
+    if (falhaRemoverTexto != null) throw falhaRemoverTexto!;
+    return textoJaRemovido;
   }
 
   // ---------- guarda de retenção ----------

@@ -7,9 +7,12 @@ endereço; o nome sai abreviado). O texto livre passa pelo mascaramento de conta
 
 from __future__ import annotations
 
+import logging
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -20,7 +23,11 @@ from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
 from trato.api.elogios import etiquetas_top
 from trato.api.maioridade import exigir_maioridade
-from trato.api.portfolio_removido import fotos_removidas
+from trato.api.portfolio_removido import (
+    fotos_removidas,
+    ids_de_textos_removidos,
+    textos_visiveis,
+)
 from trato.api.repositorios_app import NIVEIS_VERIFICACAO, PerfilDetalhe
 from trato.api.resposta_real import responde_em_faixa
 from trato.garantias.config import garantia_minima_do_slug
@@ -44,6 +51,7 @@ from trato.seguranca.config import obter_config_seguranca
 from trato.seguranca.cpf import cpf_valido, normalizar_cpf
 from trato.seguranca.texto_livre import limpar_texto
 
+_log_portfolio = logging.getLogger("trato.portfolio")
 router = APIRouter(prefix="/v1", tags=["profissional"])
 
 _pessoa = exigir_papel(PapelUsuario.CLIENTE, PapelUsuario.PROFISSIONAL)
@@ -280,11 +288,63 @@ def _disponibilidade(modulo: Modulo, itens: list[JanelaIO]) -> tuple[JanelaSeman
     return tuple(JanelaSemanal(j.dia_semana, j.inicio, j.fim) for j in itens)
 
 
-def _portfolio(modulo: Modulo, itens: list[PortfolioIO]) -> tuple[ItemPortfolio, ...]:
+# só os formatos de um id do servidor (32 dígitos ou UUID com hífens nas posições certas)
+_REF_DE_ENVIO = re.compile(
+    r"\[Foto:([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]"
+)
+
+
+def _e_foto_do_proprio(request: Request, usuario_id: str, descricao: str) -> bool:
+    """A descrição é exatamente `[Foto:id]` de um envio de portfólio concluído desta pessoa?
+    Na dúvida (sem o serviço, falha ao ler), não: o texto segue para a máscara."""
+    achado = _REF_DE_ENVIO.fullmatch(descricao)
+    servico = getattr(request.app.state, "servico_uploads", None)
+    if achado is None or servico is None:
+        return False
+    ref = achado[1].replace("-", "")
+    try:
+        envio = servico.repo.solicitacao(ref)
+        return (
+            envio is not None
+            and envio.id.replace("-", "") == ref
+            and envio.destino == "portfolio"
+            and envio.status == "concluida"
+            and str(envio.dono_id).replace("-", "") == usuario_id.replace("-", "")
+        )
+    except Exception:  # noqa: BLE001 - sem conferir, não libera
+        _log_portfolio.warning("referência de foto não conferida", exc_info=True)
+        return False
+
+
+def _portfolio(
+    modulo: Modulo,
+    itens: list[PortfolioIO],
+    gravados: tuple[ItemPortfolio, ...] = (),
+    foto_propria: Callable[[str], bool] = lambda _: False,
+) -> tuple[ItemPortfolio, ...]:
+    """Texto que o perfil já tem, reenviado igual, não passa de novo pela máscara: ela esconderia
+    mais um trecho a cada vez e o item deixaria de ser reconhecido como removido (21.9)."""
     if len(itens) > modulo.config.portfolio_max:
         raise HTTPException(422, f"No máximo {modulo.config.portfolio_max} itens no portfólio.")
+    titulos = {g.titulo for g in gravados}
+    descricoes = {g.descricao for g in gravados if g.descricao}
+
+    def limpo(valor: str | None, campo: str, maximo: int, ja_tem: set[str]) -> str | None:
+        return valor if valor in ja_tem else _texto(valor, campo, maximo)
+
+    def descricao(valor: str | None) -> str | None:
+        limpa = limpo(valor, "descrição", 600, descricoes)
+        # Se o perfil já tem a versão mascarada desta referência, ela fica: dado gravado não se
+        # conserta aqui, e o id do item (21.9) não pode mudar num reenvio.
+        if limpa != valor and limpa not in descricoes and foto_propria(valor or ""):
+            return valor
+        return limpa
+
     return tuple(
-        ItemPortfolio(_texto(i.titulo, "título", 120) or "", _texto(i.descricao, "descrição", 600))
+        ItemPortfolio(
+            limpo(i.titulo, "título", 120, titulos) or "",
+            descricao(i.descricao),
+        )
         for i in itens
     )
 
@@ -446,6 +506,7 @@ def _perfil_out(modulo: Modulo, p: PerfilProfissional) -> PerfilProfissionalOut:
 )
 def cadastrar(
     corpo: CadastroIn,
+    request: Request,
     usuario: Usuario = Depends(_pessoa),
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
@@ -459,7 +520,11 @@ def cadastrar(
         categorias=_categorias(modulo, corpo.categorias),
         regioes=_regioes(modulo, corpo.regioes),
         disponibilidade=_disponibilidade(modulo, corpo.disponibilidade),
-        portfolio=_portfolio(modulo, corpo.portfolio),
+        portfolio=_portfolio(
+            modulo,
+            corpo.portfolio,
+            foto_propria=partial(_e_foto_do_proprio, request, usuario.id),
+        ),
         criado_em=contexto.agora(),
         # Termos 3.7: `atende_remoto` é ignorado (app antigo que só marcava remoto continua
         # cadastrando, como presencial).
@@ -498,6 +563,7 @@ def meu_perfil_profissional(
 )
 def editar_perfil(
     corpo: PerfilEditarIn,
+    request: Request,
     usuario: Usuario = Depends(_pessoa),
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
@@ -525,7 +591,12 @@ def editar_perfil(
         disponibilidade=_disponibilidade(modulo, corpo.disponibilidade)
         if corpo.disponibilidade is not None
         else atual.disponibilidade,
-        portfolio=_portfolio(modulo, corpo.portfolio)
+        portfolio=_portfolio(
+            modulo,
+            corpo.portfolio,
+            atual.portfolio,
+            partial(_e_foto_do_proprio, request, usuario.id),
+        )
         if corpo.portfolio is not None
         else atual.portfolio,
         atende_presencial=atual.atende_presencial
@@ -777,6 +848,7 @@ def buscar_profissionais(
         return vazio
     tokens_texto = [t for t in _normalizar(q or "").split() if t]
     filtro = FiltroBusca(
+        itens_removidos=partial(ids_de_textos_removidos, contexto),
         categoria_ids=frozenset(categorias) if categorias is not None else None,
         cidade_id=cidade_id,
         bairro=bairro,
@@ -830,6 +902,16 @@ def buscar_profissionais(
     )
 
 
+def _textos_para_os_outros(contexto: Contexto, perfil: PerfilProfissional) -> list[PortfolioIO]:
+    """21.9: sem os removidos. Se não der para saber o que foi removido, nenhum texto sai."""
+    try:
+        itens = textos_visiveis(contexto, perfil.usuario_id, perfil.portfolio)
+    except Exception:  # noqa: BLE001 - o resto do perfil continua
+        _log_portfolio.warning("textos do portfólio não conferidos", exc_info=True)
+        return []
+    return [PortfolioIO(**vars(i)) for i in itens]
+
+
 @router.get(
     "/profissionais/{profissional_id}",
     response_model=PerfilPublicoOut,
@@ -841,6 +923,7 @@ def buscar_profissionais(
 )
 def perfil_publico(
     profissional_id: str,
+    resposta: Response,
     _: Usuario = Depends(usuario_atual),
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
@@ -854,6 +937,9 @@ def perfil_publico(
     recebidas = getattr(contexto.avaliacoes, "recebidas", None)
     avaliacoes = recebidas(profissional_id) if recebidas else ()
     base = _perfil_out(modulo, perfil)
+    textos = _textos_para_os_outros(contexto, perfil)
+    if textos:  # 21.9: texto removido não pode continuar saindo de um cache
+        resposta.headers["Cache-Control"] = "no-store"
     nomes = {
         c.id: f"{c.nome}/{c.uf}" if c.uf else c.nome for c in modulo.catalogo.cidades_publicas()
     }
@@ -905,7 +991,7 @@ def perfil_publico(
         categorias=base.categorias,
         regioes=base.regioes,
         disponibilidade=base.disponibilidade,
-        portfolio=base.portfolio,
+        portfolio=textos,
         avaliacoes=[
             _avaliacao_out(a) for a in avaliacoes if a.direcao == "cliente_para_profissional"
         ],

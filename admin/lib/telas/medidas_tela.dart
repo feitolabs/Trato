@@ -8,7 +8,7 @@ import '../tema/tema.dart';
 import 'atendimento_modais.dart' show confirmarAtendimento;
 import 'campos_trava.dart';
 import 'medidas_modais.dart';
-import 'portfolio_profissional.dart' show kEfeitoReverterRemocaoFoto;
+import 'portfolio_profissional.dart' show efeitoReverterRemocao;
 import 'provas_modal.dart';
 import 'resumo_pedidos.dart';
 
@@ -239,7 +239,7 @@ class _DetalheMedidaState extends State<_DetalheMedida> {
       context,
       titulo: 'Reverter a medida?',
       descricao: widget.medida.tipo == 'remocao_conteudo'
-          ? kEfeitoReverterRemocaoFoto
+          ? efeitoReverterRemocao(widget.medida.conteudoTipo)
           : widget.medida.agendada
           ? 'Cancela o encerramento agendado: ele não chega a começar e a conta não muda agora. O usuário é avisado '
               'da reversão; o motivo abaixo é interno.'
