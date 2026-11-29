@@ -67,9 +67,9 @@ def saldos(c, pid, prof):
 
 @pytest.mark.parametrize("pago", [VALOR_ORCAMENTO, RESTA])
 def test_liquidacao_apos_reembolso_direto_nao_lanca_o_que_nao_existe(amb, pago):
-    """O registro de repasse é imutável e ainda diz o valor antigo: nem o valor dele (acima do
-    saldo) nem o saldo do livro (diferente do registro) são lançados. Vai para revisão, com
-    2xx, e o reenvio não muda nada."""
+    """Termos 6.7: o reembolso já substituiu o repasse. Um aviso sobre o ANTIGO, com o valor
+    dele ou com o restante, não lança nada: vai para revisão, com 2xx, e o reenvio não muda
+    nada. O aviso sobre o NOVO libera exatamente o restante."""
     c = amb
     contexto = c.pagto[1]
     pid, prof, cobranca, repasse = cenario_parcial(c)
@@ -89,7 +89,27 @@ def test_liquidacao_apos_reembolso_direto_nao_lanca_o_que_nao_existe(amb, pago):
         assert r.status_code == 200, r.text
     assert contexto.ledger.lancamentos(pid) == antes
     assert saldos(c, pid, prof) == (RESTA, LIBERADO)
-    (depois,) = contexto.repasses.do_pedido(pid)
-    assert depois.status == "agendado" and depois.lancamento_id is None
+    antigo, novo = contexto.repasses.do_pedido(pid)
+    assert (antigo.id, antigo.status, antigo.lancamento_id) == (repasse.id, "estornado", None)
+    assert antigo.valor_liquido_centavos == VALOR_ORCAMENTO  # o registro não muda de valor
+    assert (novo.status, novo.valor_liquido_centavos) == ("agendado", RESTA)
     revisoes = [m for e, m in contexto.eventos_webhook.em_revisao() if e.evento_id == evento]
-    assert len(revisoes) == 1 and repasse.id in revisoes[0]
+    assert len(revisoes) == 1 and repasse.id in revisoes[0] and "substituído" in revisoes[0]
+
+    certo = f"evt_{uuid.uuid4().hex}"
+    for _ in range(2):
+        r = webhook(
+            c,
+            TipoEvento.LIQUIDACAO,
+            cobranca,
+            evento_id=certo,
+            repasse_id=novo.id,
+            objeto_id=f"po_{certo}",
+            valor_centavos=RESTA,
+        )
+        assert r.status_code == 200, r.text
+    assert saldos(c, pid, prof) == (0, LIBERADO + RESTA)
+    assert [(x.status, x.valor_liquido_centavos) for x in contexto.repasses.do_pedido(pid)] == [
+        ("estornado", VALOR_ORCAMENTO),
+        ("liberado", RESTA),
+    ]

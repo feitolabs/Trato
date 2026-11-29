@@ -12,6 +12,7 @@ import 'campos_ao_usuario.dart';
 import 'campos_trava.dart';
 import 'medidas_modais.dart';
 import 'resumo_pedidos.dart';
+import 'portfolio_profissional.dart';
 import 'selo_profissional.dart';
 
 /// F7.4 — busca de usuários e pedidos, suporte, categorias e cidades. Cada aba depende do papel.
@@ -549,6 +550,10 @@ class _DetalheUsuarioState extends State<_DetalheUsuario> {
                 aoDiagnosticar: _diagnosticar,
                 diagnostico: _diagnostico,
               ),
+            ],
+            if (d.tipo == 'Profissional' && context.pode(Permissao.medidasAplicar)) ...[
+              const SizedBox(height: EspacosTrato.x5),
+              SecaoPortfolio(key: ValueKey('portfolio-${d.id}'), profissionalId: d.id),
             ],
             if (d.historico.isNotEmpty) ...[
               const SizedBox(height: EspacosTrato.x5),

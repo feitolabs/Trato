@@ -42,7 +42,7 @@ from trato.api.moedas import (
     reservar_desconto,
     situacao_reserva,
 )
-from trato.api.repositorios import Contrato, EventoWebhook
+from trato.api.repositorios import Contrato, EventoWebhook, Repasse
 from trato.api.validade import (
     OrcamentoVencido,
     momento_da_confirmacao,
@@ -71,7 +71,7 @@ from trato.financeiro.ledger import (
     repartir_custodia,
     separar_custo_parcelamento,
 )
-from trato.financeiro.repasses import repasse_dos_lancamentos
+from trato.financeiro.repasses import repasse_dos_lancamentos, tirou_do_a_liberar
 from trato.notificacoes.eventos import Evento
 from trato.pagamentos.cupons import confirmar_uso_cupom
 from trato.pagamentos.custo import MeioPagamento
@@ -798,7 +798,9 @@ class ServicoPagamento:
                 ),
             )
             if novos:
-                contexto.ledger.lancar_varios(novos)
+                with contexto.transacao(), contexto.repasses.sob_trava(pedido.id):
+                    contexto.ledger.lancar_varios(novos)
+                    self._ajustar_repasses(contexto, pedido.id, pedido.profissional_id, novos)
         except LedgerErro as erro:
             contexto.eventos_webhook.marcar_revisao(bruto, f"{motivo}; não foi lançado: {erro}")
             return
@@ -858,6 +860,34 @@ class ServicoPagamento:
         if repasse is None:
             contexto.eventos_webhook.marcar_revisao(bruto, "liquidação sem repasse correspondente")
             return
+        # Conferir, lançar, ligar a transferência e marcar: uma transação, com o pedido e o
+        # contrato travados (a ordem dos outros fluxos), e o repasse RELIDO lá dentro. Sem isso
+        # um reembolso poderia substituí-lo no meio.
+        travar = getattr(contexto.pedidos, "travar", None)
+        with contexto.transacao():
+            if travar is not None:
+                travar(repasse.pedido_id)
+            with repasses.sob_trava(repasse.pedido_id):
+                atual = repasses.obter(repasse.id)
+                if atual is None or atual.provedor_transferencia_id not in (
+                    None,
+                    evento.objeto_id,
+                ):
+                    contexto.eventos_webhook.marcar_revisao(
+                        bruto, "liquidação sem repasse correspondente"
+                    )
+                    return
+                self._liquidar_travado(atual, evento, contexto, bruto)
+
+    def _liquidar_travado(
+        self, repasse: Repasse, evento: EventoProvedor, contexto: Contexto, bruto: EventoWebhook
+    ) -> None:
+        repasses = contexto.repasses
+        if repasse.status == "estornado":
+            contexto.eventos_webhook.marcar_revisao(
+                bruto, f"liquidação do repasse {repasse.id}, substituído após reembolso"
+            )
+            return
         if evento.valor_centavos != repasse.valor_liquido_centavos:
             contexto.eventos_webhook.marcar_revisao(
                 bruto,
@@ -866,6 +896,11 @@ class ServicoPagamento:
             )
             return
         if repasse.status == "liberado":
+            return
+        if repasse.status != "agendado":
+            contexto.eventos_webhook.marcar_revisao(
+                bruto, f"liquidação do repasse {repasse.id} com status {repasse.status}"
+            )
             return
         pedido = contexto.pedidos.obter(repasse.pedido_id)
         if pedido is None or pedido.profissional_id != repasse.profissional_id:
@@ -884,6 +919,7 @@ class ServicoPagamento:
                 bruto, f"repasse liberado com relato de segurança aberto no pedido {pedido.id}"
             )
         agora = contexto.agora()
+        gravados: Sequence = ()
         try:
             novos = self._planejar(
                 contexto,
@@ -898,6 +934,8 @@ class ServicoPagamento:
                     bruto.evento_id,
                 ),
             )
+            if novos:
+                gravados = contexto.ledger.lancar_varios(novos)
         except LedgerErro as erro:
             # Ex.: parte do valor já voltou ao cliente ou já foi liberada, e o registro de
             # repasse (imutável) ainda diz o valor antigo. Nada é lançado; 2xx, sem reenvio.
@@ -905,7 +943,6 @@ class ServicoPagamento:
                 bruto, f"repasse {repasse.id} não foi lançado: {erro}"
             )
             return
-        gravados = contexto.ledger.lancar_varios(novos) if novos else ()
         if contexto.compensacoes.listar(
             profissional_id=repasse.profissional_id, status="aberta", limite=1
         )[1]:
@@ -1005,7 +1042,14 @@ class ServicoPagamento:
                 ),
             )
             if novos:
-                contexto.ledger.lancar_varios(novos)
+                with contexto.transacao(), contexto.repasses.sob_trava(pedido_id):
+                    contexto.ledger.lancar_varios(novos)
+                    self._ajustar_repasses(
+                        contexto,
+                        pedido_id,
+                        pedido.profissional_id if pedido is not None else None,
+                        novos,
+                    )
             if no_ledger != valor:
                 contexto.eventos_webhook.marcar_revisao(
                     bruto, f"{motivo}; no ledger entraram {no_ledger} centavos"
@@ -1173,6 +1217,7 @@ class ServicoPagamento:
             repartir=pedido.estado is Estado.CONCLUIDO,
             gatilho="decisao_disputa",
             incluir_custo=com_custo,
+            disputa_encerrando=disputa.aberta_em,
         )
 
     def aplicar_dinheiro(
@@ -1185,6 +1230,7 @@ class ServicoPagamento:
         repartir: bool,
         gatilho: str = "decisao_disputa",
         incluir_custo: bool = False,
+        disputa_encerrando: datetime | None = None,
     ) -> None:
         """Devolve `devolver_ao_cliente` ao cliente e/ou reparte o que resta na custódia.
 
@@ -1202,7 +1248,14 @@ class ServicoPagamento:
         )
         if not ja_feito:
             self._registrar_intencao(
-                contexto, pedido, chave, devolver_ao_cliente, repartir, gatilho, incluir_custo
+                contexto,
+                pedido,
+                chave,
+                devolver_ao_cliente,
+                repartir,
+                gatilho,
+                incluir_custo,
+                disputa_encerrando,
             )
         contexto.depois_do_commit(lambda: self.reenviar_estornos(pedido.id))
 
@@ -1215,6 +1268,7 @@ class ServicoPagamento:
         repartir: bool,
         gatilho: str,
         incluir_custo: bool = False,
+        disputa_encerrando: datetime | None = None,
     ) -> None:
         agora = contexto.agora()
         profissional = pedido.profissional_id or ""
@@ -1247,7 +1301,7 @@ class ServicoPagamento:
 
         novos = self._planejar(contexto, pedido.id, operacao)
         ordens = self._ordens_de_estorno(pedido.id, devolver_ao_cliente, chave, agora)
-        with contexto.transacao():
+        with contexto.transacao(), contexto.repasses.sob_trava(pedido.id):
             if novos:
                 contexto.ledger.lancar_varios(novos)  # a intenção entra no ledger primeiro
             for cobranca, ordem in ordens:
@@ -1260,6 +1314,10 @@ class ServicoPagamento:
                 )
                 if repasse is not None:
                     contexto.repasses.criar(repasse)
+            # depois do repasse novo: o antigo não pode continuar somando o que já voltou
+            self._ajustar_repasses(
+                contexto, pedido.id, pedido.profissional_id, novos, disputa_encerrando
+            )
 
     # --- material contestado (Termos 6.9) ---------------------------------------------------
 
@@ -1308,6 +1366,20 @@ class ServicoPagamento:
             return None
         return PlanoEstornoMaterial(retido, reconhecido - retido, custo_total, tuple(partes))
 
+    @staticmethod
+    def _ajustar_repasses(
+        contexto: Contexto,
+        pedido_id: str,
+        profissional_id: str | None,
+        novos,
+        disputa_encerrando: datetime | None = None,
+    ) -> None:
+        """Termos 6.7: reembolso que reduz o 'a liberar' ajusta o repasse agendado. Chamar na
+        transação do lançamento, depois dele."""
+        if profissional_id and tirou_do_a_liberar(novos):
+            resta = contexto.ledger.saldos_pedido(pedido_id, profissional_id).a_liberar
+            contexto.repasses.reduzir(pedido_id, resta, disputa_encerrando)
+
     def gravar_estorno_material(
         self,
         contexto: Contexto,
@@ -1332,9 +1404,10 @@ class ServicoPagamento:
                 agora,
             ),
         )
-        with contexto.transacao():
+        with contexto.transacao(), contexto.repasses.sob_trava(pedido.id):
             if novos:
                 contexto.ledger.lancar_varios(novos)
+                self._ajustar_repasses(contexto, pedido.id, pedido.profissional_id, novos)
             for cobranca_id, valor in plano.partes:
                 cobranca = self.cobrancas.obter(cobranca_id)
                 if cobranca is None:

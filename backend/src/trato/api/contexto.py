@@ -289,6 +289,10 @@ class Contexto:
             self.apos_transicao.append(gancho_checkout_sem_codigo)
         if isinstance(self.checkout_sem_codigo, CheckoutSemCodigoEmMemoria):
             self.checkout_sem_codigo.pedidos = self.pedidos
+        from trato.api.memoria import RepassesEmMemoria  # evita ciclo
+
+        if isinstance(self.repasses, RepassesEmMemoria):
+            self.repasses.disputas = self.disputas
         if isinstance(self.disputa_pedidos_info, DisputaPedidosInfoEmMemoria):
             self.disputa_pedidos_info.disputas = self.disputas
         # A versão em memória das exclusividades usa o livro de moedas e os pedidos daqui.

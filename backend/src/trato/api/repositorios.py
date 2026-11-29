@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -324,6 +325,14 @@ class RepositorioRepasses(Protocol):
         """`agendado` -> `liberado`. Já liberado (ou congelado): `ConflitoDeEstado`."""
 
     def congelar(self, repasse_id: str, disputa_id: str) -> None: ...
+
+    def sob_trava(self, pedido_id: str) -> AbstractContextManager[None]:
+        """Trava dos repasses do pedido até o fim da transação."""
+
+    def reduzir(
+        self, pedido_id: str, a_liberar_centavos: int, encerrando: datetime | None = None
+    ) -> Repasse | None:
+        """Substitui os repasses não transferidos que passam do que resta 'a liberar' (6.7)."""
 
 
 class RepositorioDisputas(Protocol):

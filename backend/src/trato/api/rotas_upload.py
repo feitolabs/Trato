@@ -22,6 +22,7 @@ from trato.api.contexto import (
     obter_contexto,
     usuario_ou_bloqueado,
 )
+from trato.api.portfolio_removido import fotos_removidas
 from trato.api.repositorios_app import TIPOS_DOCUMENTO
 from trato.api.visibilidade import pedido_visivel_ao_profissional
 from trato.pedidos.estados import Estado, Pedido
@@ -221,6 +222,7 @@ def foto_do_portfolio(
     upload_id: str,
     usuario: Usuario = Depends(_usuario),
     servico: ServicoUploads = Depends(obter_servico),
+    contexto: Contexto = Depends(obter_contexto),
 ) -> FotoDePerfilOut:
     sol = servico.repo.solicitacao(upload_id)
     if (
@@ -229,6 +231,8 @@ def foto_do_portfolio(
         or sol.status != "concluida"
         or str(sol.dono_id).replace("-", "") != str(usuario_id).replace("-", "")
     ):
+        return FotoDePerfilOut(url=None)
+    if sol.id.replace("-", "") in fotos_removidas(contexto, usuario_id):  # 21.9
         return FotoDePerfilOut(url=None)
     try:
         url = servico.armazenamento.url_leitura(sol.bucket, sol.caminho, URL_LEITURA_SEGUNDOS)

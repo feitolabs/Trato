@@ -225,7 +225,7 @@ class _SecaoAusenciaState extends State<SecaoAusencia> {
 }
 
 /// O registro completo. No lado do cliente, com o prazo aberto, tem o envio da justificativa.
-class AusenciaTela extends StatelessWidget {
+class AusenciaTela extends StatefulWidget {
   const AusenciaTela({
     super.key,
     required this.carregar,
@@ -250,18 +250,33 @@ class AusenciaTela extends StatelessWidget {
   final VoidCallback? aoEnviar;
 
   @override
+  State<AusenciaTela> createState() => _AusenciaTelaState();
+}
+
+class _AusenciaTelaState extends State<AusenciaTela> {
+  /// Caso levado à equipe só com a chegada: não houve "cliente ausente".
+  var _soAChegada = false;
+
+  Future<CasoAusencia?> _carregar() async {
+    final caso = await widget.carregar();
+    final soAChegada = caso?.soAChegada ?? false;
+    if (mounted && soAChegada != _soAChegada) setState(() => _soAChegada = soAChegada);
+    return caso;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MolduraTelaComum(
-      titulo: 'Cliente ausente',
+      titulo: _soAChegada ? 'Análise da equipe' : 'Cliente ausente',
       child: CarregadorTela<CasoAusencia?>(
-        carregar: carregar,
+        carregar: _carregar,
         construir: (context, caso, _) => caso == null
             ? const EstadoVazio(
                 icone: Icons.event_available_outlined,
                 titulo: 'Nenhum registro',
                 texto: 'Este pedido não tem registro de cliente ausente.',
               )
-            : _CorpoAusencia(tela: this, inicial: caso),
+            : _CorpoAusencia(tela: widget, inicial: caso),
       ),
     );
   }

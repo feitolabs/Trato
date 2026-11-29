@@ -10,7 +10,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from trato.api.repositorios import Repasse
-from trato.financeiro.ledger import Lancamento, TipoLancamento, eh_custo_parcelamento
+from trato.financeiro.ledger import (
+    Lancamento,
+    TipoConta,
+    TipoLancamento,
+    eh_custo_parcelamento,
+)
 
 
 def repasse_dos_lancamentos(
@@ -38,3 +43,10 @@ def repasse_dos_lancamentos(
         gatilho=gatilho,
         chave=chave,
     )
+
+
+def tirou_do_a_liberar(lancamentos: Iterable[Lancamento]) -> bool:
+    """Algum lançamento da operação saiu do 'a liberar' (devolução, ou retenção estornada e
+    relançada). Olhar só o saldo final não basta: a mesma operação pode devolver uma parte e
+    repartir custódia nova. Quem ajusta confere o estado e só reduz o que passa do saldo."""
+    return any(item.debito.tipo is TipoConta.A_LIBERAR for item in lancamentos)

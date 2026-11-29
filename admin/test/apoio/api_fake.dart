@@ -896,6 +896,44 @@ class ApiFake implements ApiAdmin {
     return anexosMaterial;
   }
 
+  // ---------- fotos de portfólio ----------
+
+  static FotoPortfolio fotoDeExemplo(
+          {String id = 'foto-1', bool removida = false, String? url = 'https://exemplo.supabase.co/ver/foto-1'}) =>
+      FotoPortfolio(
+        uploadId: id,
+        estado: removida ? 'removida' : 'visivel',
+        url: url,
+        tipoConteudo: 'image/jpeg',
+        enviadaEm: DateTime(2026, 11, 20, 10),
+        medidaId: removida ? 'med-foto' : null,
+        removidaEm: removida ? DateTime(2026, 11, 28, 10) : null,
+      );
+
+  List<FotoPortfolio> fotosPortfolio = [fotoDeExemplo()];
+  bool portfolioTemMais = false;
+  final List<(String, Map<String, Object?>)> chamadasPortfolio = [];
+  int leiturasPortfolio = 0;
+  Object? falhaListaPortfolio;
+  Object? falhaRemoverFoto;
+  bool fotoJaRemovida = false;
+
+  @override
+  Future<PortfolioProfissional> listarPortfolio(String profissionalId, {int limite = 100}) async {
+    leiturasPortfolio++;
+    await Future<void>.delayed(atraso);
+    if (falhaListaPortfolio != null) throw falhaListaPortfolio!;
+    return PortfolioProfissional(fotos: fotosPortfolio, temMais: portfolioTemMais, urlExpiraEmSegundos: 300);
+  }
+
+  @override
+  Future<bool> removerFotoPortfolio(String uploadId, {required String motivo, String? notaInterna}) async {
+    chamadasPortfolio.add((uploadId, {'motivo': motivo, 'nota': notaInterna}));
+    await Future<void>.delayed(atraso);
+    if (falhaRemoverFoto != null) throw falhaRemoverFoto!;
+    return fotoJaRemovida;
+  }
+
   // ---------- guarda de retenção ----------
 
   static GuardaPedido guardaDeExemplo({String id = 'g-1', bool aberta = true}) => GuardaPedido(

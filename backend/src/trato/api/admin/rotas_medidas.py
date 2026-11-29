@@ -4,16 +4,17 @@ suporte, segurança e administrador."""
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+import uuid
+from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from trato.api import medidas as regras
 from trato.api import medidas_anexos as provas
-from trato.api import pedidos_conta
+from trato.api import pedidos_conta, portfolio_removido
 from trato.api.admin.contexto import (
     AdminContexto,
     Operador,
@@ -64,6 +65,13 @@ class AplicarIn(BaseModel):
     limite_retencao_centavos: StrictInt | None = Field(
         None, gt=0, le=10**12, description="Obrigatório com fraude: o prejuízo apurado."
     )
+
+
+class RemoverFotoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    motivo: str = Field(min_length=10, max_length=2000, description="O profissional lê.")
+    nota_interna: str | None = Field(None, max_length=2000, description="Só no painel.")
 
 
 class ReverterIn(BaseModel):
@@ -132,6 +140,8 @@ class MedidaAdminOut(regras.MedidaOut):
     sem_falta: bool | None = None
     motivo_fraude: bool = False
     limite_retencao_centavos: int | None = None
+    conteudo_tipo: str | None = Field(None, description="`portfolio_foto` na remoção (21.9).")
+    conteudo_id: str | None = None
     # 20.6: só em suspensão ou encerramento já em vigor.
     pedidos_futuros_cancelados: int = 0
     pedidos_em_andamento: int = 0
@@ -195,6 +205,8 @@ def _out(
         sem_falta=m.sem_falta,
         motivo_fraude=m.motivo_fraude,
         limite_retencao_centavos=m.limite_retencao_centavos,
+        conteudo_tipo=m.conteudo_tipo,
+        conteudo_id=m.conteudo_id,
     )
 
 
@@ -309,6 +321,151 @@ def aplicar(
             )
     saida = _out(contexto, admin, medida)
     return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
+
+
+EFEITO_REMOCAO_FOTO = (
+    "A foto saiu do seu portfólio e não aparece para ninguém. A conta, os pedidos e os valores "
+    "não mudam. Se a medida for revertida, a foto volta."
+)
+
+
+@router.post(
+    "/portfolio/{upload_id}/remover",
+    response_model=MedidaAdminOut,
+    status_code=201,
+    summary="Remover foto de portfólio por direito autoral ou de imagem (21.9)",
+    description="Repetir para a mesma foto ainda removida devolve 200 com a mesma medida, sem "
+    "novo aviso. O profissional contesta pela medida (20.5); revertida, a foto volta.",
+)
+def remover_foto_do_portfolio(
+    upload_id: str,
+    corpo: RemoverFotoIn,
+    request: Request,
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    if not contexto.medidas.disponivel():
+        return _indisponivel()
+    servico = getattr(request.app.state, "servico_uploads", None)
+    if servico is None:
+        return _erro(503, "indisponivel", "O serviço de arquivos não está disponível.")
+    envio = servico.repo.solicitacao(upload_id)
+    if envio is None or envio.destino != "portfolio" or envio.status != "concluida":
+        return _erro(404, "foto_nao_encontrada", "Foto de portfólio não encontrada.")
+    dono = str(envio.dono_id)
+    detalhe = contexto.usuarios.detalhe(dono)
+    if detalhe is None:  # o repositório de envios guarda o id sem hífen
+        dono = str(uuid.UUID(dono)) if len(dono.replace("-", "")) == 32 else dono
+        detalhe = contexto.usuarios.detalhe(dono)
+    if detalhe is None:
+        return _erro(404, "usuario_nao_encontrado", "Usuário não encontrado.")
+    if _chave(dono) == _chave(operador.id):
+        return _erro(403, "propria_conta", "Ninguém aplica medida na própria conta.")
+    proteger_conta_da_equipe(admin, operador, dono)
+    with contexto.transacao():
+        medida, nova = regras.aplicar(
+            contexto,
+            Medida(
+                usuario_id=dono,
+                tipo=portfolio_removido.TIPO_MEDIDA,
+                motivo=corpo.motivo,
+                clausulas=("21.9",),
+                inicio_em=contexto.agora(),
+                efeito=EFEITO_REMOCAO_FOTO,
+                como_contestar=regras.COMO_CONTESTAR,
+                aplicada_por=operador.id,
+                nota_interna=corpo.nota_interna,
+                conteudo_tipo=portfolio_removido.CONTEUDO_FOTO,
+                conteudo_id=envio.id,
+            ),
+        )
+        if nova:
+            _auditar(
+                admin,
+                operador,
+                "aplicada",
+                medida,
+                corpo.motivo[:500],
+                conteudo_tipo=medida.conteudo_tipo,
+                conteudo_id=medida.conteudo_id,
+            )
+    saida = _out(contexto, admin, medida)
+    return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
+
+
+class FotoPortfolioAdminOut(BaseModel):
+    upload_id: str
+    estado: Literal["visivel", "removida"]
+    url: str | None = Field(description="Link assinado curto; nulo se o arquivo não abriu agora.")
+    content_type: str
+    enviada_em: datetime
+    medida_id: str | None = Field(None, description="Só na removida: a medida a reverter.")
+    removida_em: datetime | None = None
+
+
+class PortfolioAdminOut(BaseModel):
+    profissional_id: str
+    fotos: list[FotoPortfolioAdminOut]
+    tem_mais: bool = Field(description="Há fotos mais antigas além do `limite`.")
+    url_expira_em_segundos: int
+
+
+@router.get(
+    "/portfolio/{profissional_id}",
+    response_model=PortfolioAdminOut,
+    summary="Fotos de portfólio de um profissional, visíveis e removidas (21.9)",
+)
+def fotos_do_portfolio(
+    profissional_id: str,
+    request: Request,
+    response: Response,
+    limite: int = Query(100, ge=1, le=200),
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    if not contexto.medidas.disponivel():
+        return _indisponivel()  # sem saber o que foi removido, não se diz o estado
+    servico = getattr(request.app.state, "servico_uploads", None)
+    if servico is None:
+        return _erro(503, "indisponivel", "O serviço de arquivos não está disponível.")
+    if _chave(profissional_id) == _chave(operador.id):
+        return _erro(403, "propria_conta", "Ninguém aplica medida na própria conta.")
+    proteger_conta_da_equipe(admin, operador, profissional_id)
+    if contexto.usuarios.detalhe(profissional_id) is None:
+        return _erro(404, "usuario_nao_encontrado", "Usuário não encontrado.")
+    remocoes = portfolio_removido.remocoes_vigentes(contexto, profissional_id)
+    envios = servico.repo.portfolio_do_dono(profissional_id, limite + 1)
+
+    def url(envio) -> str | None:  # type: ignore[no-untyped-def]
+        try:
+            return servico.armazenamento.url_leitura(envio.bucket, envio.caminho, URL_SEGUNDOS)
+        except Exception:  # noqa: BLE001 - sem o log do erro: pode citar o caminho
+            log.warning("foto de portfólio sem link: %s", envio.id)
+            return None
+
+    fotos = []
+    for envio in envios[:limite]:
+        medida = remocoes.get(_chave(envio.id))
+        fotos.append(
+            FotoPortfolioAdminOut(
+                upload_id=envio.id,
+                estado="removida" if medida else "visivel",
+                url=url(envio),
+                content_type=envio.content_type,
+                enviada_em=envio.criada_em,
+                medida_id=medida.id if medida else None,
+                removida_em=medida.inicio_em if medida else None,
+            )
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return PortfolioAdminOut(
+        profissional_id=profissional_id,
+        fotos=fotos,
+        tem_mais=len(envios) > limite,
+        url_expira_em_segundos=URL_SEGUNDOS,
+    )
 
 
 @router.get("", response_model=Pagina[MedidaAdminOut], summary="Medidas aplicadas")

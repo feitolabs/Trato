@@ -2691,6 +2691,40 @@ class ContestacaoMaterial {
   bool atrasada(DateTime agora) => pendenteDeDecisao && agora.isAfter(responderAte);
 }
 
+/// Foto de portfólio vista pela moderação (Termos 21.9).
+class FotoPortfolio {
+  const FotoPortfolio({
+    required this.uploadId,
+    required this.estado,
+    required this.tipoConteudo,
+    required this.enviadaEm,
+    this.url,
+    this.medidaId,
+    this.removidaEm,
+  });
+
+  final String uploadId;
+
+  /// `visivel` ou `removida`.
+  final String estado;
+
+  /// Link curto; nulo quando o arquivo não abriu.
+  final String? url;
+  final String tipoConteudo;
+  final DateTime enviadaEm;
+
+  /// Só na removida: a medida a reverter.
+  final String? medidaId;
+  final DateTime? removidaEm;
+}
+
+class PortfolioProfissional {
+  const PortfolioProfissional({required this.fotos, required this.temMais, required this.urlExpiraEmSegundos});
+  final List<FotoPortfolio> fotos;
+  final bool temMais;
+  final int urlExpiraEmSegundos;
+}
+
 /// Guarda de retenção de um pedido (Termos 14.8 e 16.3).
 class GuardaPedido {
   const GuardaPedido({

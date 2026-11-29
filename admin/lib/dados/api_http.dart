@@ -954,6 +954,44 @@ class ApiAdminHttp implements ApiAdmin {
     );
   }
 
+  // ---------- fotos de portfólio (Termos 21.9) ----------
+
+  static const _portfolio = '/v1/admin/medidas/portfolio';
+
+  @override
+  Future<PortfolioProfissional> listarPortfolio(String profissionalId, {int limite = 100}) async {
+    final r = _mapa(await _chamar('GET', '$_portfolio/${Uri.encodeComponent(profissionalId)}',
+        consulta: {'limite': '$limite'}));
+    return PortfolioProfissional(
+      fotos: [
+        for (final f in (r['fotos'] as List).map(_mapa))
+          FotoPortfolio(
+            uploadId: f['upload_id'] as String,
+            estado: f['estado'] as String,
+            url: f['url'] as String?,
+            tipoConteudo: f['content_type'] as String,
+            enviadaEm: _data(f['enviada_em']),
+            medidaId: f['medida_id'] as String?,
+            removidaEm: f['removida_em'] == null ? null : _data(f['removida_em']),
+          ),
+      ],
+      temMais: r['tem_mais'] as bool,
+      urlExpiraEmSegundos: r['url_expira_em_segundos'] as int,
+    );
+  }
+
+  @override
+  Future<bool> removerFotoPortfolio(String uploadId, {required String motivo, String? notaInterna}) async {
+    final token = _token;
+    if (token == null) throw const ErroApi('Entre de novo para continuar.', sessao: true);
+    // 201 é remoção nova; 200 é a foto que já estava removida.
+    final r = await _enviar('POST', _uri('$_portfolio/${Uri.encodeComponent(uploadId)}/remover'),
+        cabecalhos: {'Authorization': 'Bearer $token'},
+        corpo: {'motivo': motivo, 'nota_interna': ?notaInterna});
+    if (!r.ok) throw _erro(r);
+    return r.status == 200;
+  }
+
   // ---------- guarda de retenção do pedido (Termos 14.8 e 16.3) ----------
 
   static String _doPedido(String id) => '/v1/admin/pedidos/${Uri.encodeComponent(id)}';

@@ -13,9 +13,15 @@ import 'package:trato/dados/repositorios_api.dart';
 import 'package:trato/dados/sessao.dart';
 import 'package:trato/telas/ausencia/ausencia_tela.dart';
 import 'package:trato/telas/ausencia/modelos.dart';
+import 'package:trato/telas/desistencia/desistir_tela.dart';
+import 'package:trato/telas/desistencia/modelos.dart';
+import 'package:trato/telas/fluxo/rotas.dart';
+import 'package:trato/telas/pedidos/modelos.dart';
 import 'package:trato/telas/profissional/check_in_tela.dart';
 import 'package:trato/tema/tema.dart';
 
+import 'apoio/exemplos/dados/repositorios_fake.dart';
+import 'apoio/exemplos/demo.dart';
 import 'apoio/exemplos/telas/profissional/servico_check_in_fake.dart';
 import 'apoio/fontes.dart';
 
@@ -49,6 +55,44 @@ class _Servico extends ServicoCheckInFake implements ServicoChegadaAusencia {
     tentativas++;
     caso = _doServidor('em_analise');
     throw const ErroTrato(TipoErro.recusado, _detalhe, codigoHttp: 409);
+  }
+}
+
+/// Pedido agendado do cliente, com o caso na equipe só com a chegada.
+class _Pedidos extends RepositorioPedidosFake {
+  _Pedidos({this.situacao});
+
+  final SituacaoDesistencia? situacao;
+  final cancelamentos = <(String, String)>[];
+  final desistencias = <String>[];
+
+  @override
+  Future<PedidoEmExecucao> acompanhar(String pedidoId) async => const PedidoEmExecucao(
+        numero: '#AB12',
+        titulo: 'Visita marcada',
+        etapas: [
+          EtapaLinhaDoTempo(titulo: 'Contratado', detalhe: '', estado: EstadoEtapa.atual),
+        ],
+        fotos: [],
+        estadoApi: 'agendado',
+        // Como o repositório real em um pedido agendado.
+        podeVerConclusao: false,
+      );
+
+  @override
+  Future<CasoAusencia?> casoDeAusencia(String pedidoId) async => _doServidor('em_analise');
+
+  @override
+  Future<SituacaoDesistencia?> situacaoDesistencia(String pedidoId) async => situacao;
+
+  @override
+  Future<void> cancelar(String pedidoId, String motivo) async =>
+      cancelamentos.add((pedidoId, motivo));
+
+  @override
+  Future<RegistroDesistencia> desistir(String pedidoId, String motivo) async {
+    desistencias.add(pedidoId);
+    return const RegistroDesistencia(protocolo: 'D-1', situacao: 'reembolso_integral');
   }
 }
 
@@ -134,6 +178,8 @@ void main() {
         capturarFoto: () async => null,
       )));
       await t.pumpAndSettle();
+      expect(find.text('Análise da equipe'), findsOneWidget);
+      expect(find.text('Cliente ausente'), findsNothing);
       expect(find.text('Em análise pela equipe'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       expect(find.byKey(const Key('enviar-justificativa')), findsNothing);
@@ -161,6 +207,97 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('barra da tela: troca só sem registro, antes e depois da análise', (t) async {
+    _janela(t);
+    const em = '2026-11-28T17:21:00Z';
+    for (final (status, registrada, titulo) in [
+      ('em_analise', null, 'Análise da equipe'),
+      ('justificativa_recusada', null, 'Análise da equipe'),
+      ('em_analise', em, 'Cliente ausente'),
+      ('justificativa_recusada', em, 'Cliente ausente'),
+      ('aguardando_espera', null, 'Cliente ausente'),
+    ]) {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_app(AusenciaTela(
+        carregar: () async => _doServidor(status, registradaEm: registrada),
+        profissional: false,
+      )));
+      await t.pumpAndSettle();
+      expect(find.text(titulo), findsOneWidget, reason: '$status $registrada');
+      expect(
+        find.text(titulo == 'Cliente ausente' ? 'Análise da equipe' : 'Cliente ausente'),
+        findsNothing,
+        reason: '$status $registrada',
+      );
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  group('cliente com o caso em análise sem registro ainda cancela (rota real do pedido)', () {
+    Future<void> abrirPedido(WidgetTester t, _Pedidos repo) async {
+      _janela(t);
+      final antes = RotasTrato.repos;
+      addTearDown(() => RotasTrato.repos = antes);
+      RotasTrato.repos = repositoriosDemo(pedidos: repo);
+      await t.pumpWidget(_app(Builder(
+        builder: (c) => Scaffold(
+          body: TextButton(
+            onPressed: () => RotasTrato.abrirServico(c, 'ped-1'),
+            child: const Text('abrir'),
+          ),
+        ),
+      )));
+      await t.tap(find.text('abrir'));
+      await t.pumpAndSettle();
+      // O cartão do caso está no pedido.
+      await t.scrollUntilVisible(find.text('Em análise pela equipe'), 100,
+          scrollable: find.byType(Scrollable).first);
+    }
+
+    Future<void> verETocar(WidgetTester t, Finder alvo) async {
+      await t.scrollUntilVisible(alvo, 150, scrollable: find.byType(Scrollable).first);
+      await _tocar(t, alvo);
+    }
+
+    testWidgets('sem desistência no servidor: "Cancelar pedido" envia o motivo', (t) async {
+      final repo = _Pedidos();
+      await abrirPedido(t, repo);
+      await verETocar(t, find.text('Cancelar pedido'));
+      expect(find.text('Cancelar o pedido?'), findsOneWidget);
+      await t.enterText(
+        find.widgetWithText(TextField, 'Motivo do cancelamento'),
+        'Não vou poder receber',
+      );
+      await t.tap(find.widgetWithText(TextButton, 'Cancelar pedido').last);
+      await t.pumpAndSettle();
+      expect(repo.cancelamentos, [('ped-1', 'Não vou poder receber')]);
+      expect(find.text('Pedido cancelado'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('servidor deixa desistir: "Desistir do pedido" confirma', (t) async {
+      final repo = _Pedidos(
+        situacao: const SituacaoDesistencia(
+          efeito: EfeitoDesistencia.reembolsoIntegral,
+          podeDesistir: true,
+        ),
+      );
+      await abrirPedido(t, repo);
+      await verETocar(t, find.byKey(const ValueKey('desistir-do-pedido')));
+      expect(find.byType(DesistirTela), findsOneWidget);
+      final confirmar = find.byKey(const Key('confirmar-desistencia'));
+      await t.scrollUntilVisible(confirmar, 150,
+          scrollable: find
+              .descendant(of: find.byType(DesistirTela), matching: find.byType(Scrollable))
+              .first);
+      await _tocar(t, confirmar);
+      expect(repo.desistencias, ['ped-1']);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
 
   test('títulos: sem registro não há justificativa; com registro nada muda', () {
     String titulo(CasoAusencia c) => tituloAusencia(c, profissional: false);

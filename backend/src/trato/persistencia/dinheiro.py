@@ -7,9 +7,11 @@ Todos usam `Banco.transacao()`, que é reentrante: dentro da transação de uma 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
+from uuid import uuid4
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -807,7 +809,7 @@ class RepassesPostgres:
         with self._banco.transacao() as con:
             con.execute(
                 "update public.repasses set provedor_transferencia_id = %s "
-                "where id = %s and provedor_transferencia_id is null",
+                "where id = %s and provedor_transferencia_id is null and status = 'agendado'",
                 (provedor_transferencia_id, repasse_id),
             )
 
@@ -821,6 +823,98 @@ class RepassesPostgres:
             ).rowcount
         if not alterou:
             raise ConflitoDeEstado("Este repasse não está mais agendado.")
+
+    @contextmanager
+    def sob_trava(self, pedido_id: str) -> Iterator[None]:
+        """Transação com o contrato travado (a mesma trava do livro): quem lê o repasse aqui
+        dentro não o vê ser substituído no meio, e vice-versa."""
+        pid = como_uuid(pedido_id)
+        with self._banco.transacao() as con:
+            if pid is not None:
+                con.execute(
+                    "select id from public.contratos where pedido_id = %s order by id for update",
+                    (pid,),
+                )
+            yield
+
+    def reduzir(
+        self, pedido_id: str, a_liberar_centavos: int, encerrando: datetime | None = None
+    ) -> Repasse | None:
+        """Termos 6.7: os repasses ainda não transferidos passam a somar no máximo o que o
+        livro ainda tem 'a liberar'. Se somam mais, viram `estornado` e nasce um só com o
+        restante (zero: nenhum). Os valores são imutáveis no banco. Chamar na transação do
+        lançamento. Devolve o novo, se nasceu; repetir não faz nada.
+
+        O novo só continua congelado se a disputa que congelou segue aberta. `encerrando`
+        (`aberta_em` da disputa sendo decidida, que o banco ainda mostra aberta) não conta."""
+        pid = como_uuid(pedido_id)
+        if pid is None:
+            return None
+        with self._banco.transacao() as con:
+            # A trava do contrato (a mesma do livro) enfileira duas reduções: a segunda já lê
+            # o repasse novo.
+            con.execute(
+                "select id from public.contratos where pedido_id = %s order by id for update",
+                (pid,),
+            )
+            linhas = con.execute(
+                "select r.id, r.contrato_id, r.etapa_id, r.profissional_id, "
+                "r.valor_liquido_centavos, r.gatilho, r.status, r.liberar_em, "
+                "r.provedor_transferencia_id, r.congelado_por_disputa_id, "
+                "exists (select 1 from public.disputas d where d.id = r.congelado_por_disputa_id "
+                "and (d.status in ('acordo', 'decidida', 'cancelada') "
+                "or d.aberta_em = %s::timestamptz)) as disputa_encerrada "
+                "from public.repasses r join public.contratos c on c.id = r.contrato_id "
+                "where c.pedido_id = %s and r.status in ('agendado', 'congelado') "
+                "order by r.criado_em, r.id for update of r",
+                (encerrando, pid),
+            ).fetchall()
+            # Com transferência pedida ao parceiro: não se toca, e o valor dele já está tomado.
+            abertos = [x for x in linhas if x["provedor_transferencia_id"] is None]
+            tomado = sum(
+                int(x["valor_liquido_centavos"])
+                for x in linhas
+                if x["provedor_transferencia_id"] is not None
+            )
+            resta = max(0, a_liberar_centavos - tomado)
+            if sum(int(x["valor_liquido_centavos"]) for x in abertos) <= resta:
+                return None
+            con.execute(
+                "update public.repasses set status = 'estornado' where id = any(%s)",
+                ([x["id"] for x in abertos],),
+            )
+            if resta == 0:
+                return None
+            ultimo = abertos[-1]
+            congelado = next(
+                (
+                    x
+                    for x in reversed(abertos)
+                    if x["status"] == "congelado" and not x["disputa_encerrada"]
+                ),
+                None,
+            )
+            novo = str(uuid4())
+            con.execute(
+                "insert into public.repasses (id, contrato_id, etapa_id, profissional_id, "
+                "valor_bruto_centavos, taxa_centavos, valor_liquido_centavos, gatilho, status, "
+                "liberar_em, congelado_por_disputa_id, chave_idempotencia) "
+                "values (%s, %s, %s, %s, %s, 0, %s, %s, %s, %s, %s, %s)",
+                (
+                    novo,
+                    ultimo["contrato_id"],
+                    ultimo["etapa_id"],
+                    ultimo["profissional_id"],
+                    resta,
+                    resta,
+                    ultimo["gatilho"],
+                    "congelado" if congelado else "agendado",
+                    ultimo["liberar_em"],
+                    congelado["congelado_por_disputa_id"] if congelado else None,
+                    f"reducao/{ultimo['id']}",
+                ),
+            )
+        return self.obter(novo)
 
     def congelar(self, repasse_id: str, disputa_id: str) -> None:
         with self._banco.transacao() as con:

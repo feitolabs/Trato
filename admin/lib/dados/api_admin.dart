@@ -187,6 +187,12 @@ abstract interface class ApiAdmin {
   /// Links curtos da foto da nota e das provas. O acesso é auditado com o motivo (10 a 2000).
   Future<List<AnexoMaterial>> abrirAnexosContestacaoMaterial(String contestacaoId, {required String motivo});
 
+  /// Fotos de portfólio (Termos 21.9). Permissão `medidas_aplicar`. Desfazer é [reverterMedida].
+  Future<PortfolioProfissional> listarPortfolio(String profissionalId, {int limite = 100});
+
+  /// Motivo (10 a 2000) é lido pelo profissional. True: já estava removida (200), nada novo.
+  Future<bool> removerFotoPortfolio(String uploadId, {required String motivo, String? notaInterna});
+
   /// Guarda de retenção do pedido (Termos 14.8 e 16.3). Permissão `pedido_guardas_gerenciar`.
   /// Guardas vêm da mais nova para a mais antiga. `repetida`: já havia uma aberta igual (200).
   Future<List<GuardaPedido>> listarGuardasPedido(String pedidoId);

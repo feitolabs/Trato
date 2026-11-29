@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import threading
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -654,7 +655,15 @@ class ConfigEmMemoria:
 class RepassesEmMemoria:
     def __init__(self) -> None:
         self._itens: dict[str, Repasse] = {}
-        self._trava = threading.Lock()
+        self._trava = threading.RLock()
+        # O contexto liga: para saber se a disputa que congelou ainda está aberta.
+        self.disputas: Any = None
+
+    @contextmanager
+    def sob_trava(self, pedido_id: str) -> Iterator[None]:
+        """Como a trava do contrato no banco."""
+        with self._trava:
+            yield
 
     def criar(self, repasse: Repasse) -> Repasse:
         with self._trava:
@@ -686,7 +695,7 @@ class RepassesEmMemoria:
     def vincular_transferencia(self, repasse_id: str, provedor_transferencia_id: str) -> None:
         with self._trava:
             r = self._itens[repasse_id]
-            if r.provedor_transferencia_id is None:
+            if r.provedor_transferencia_id is None and r.status == "agendado":
                 self._itens[repasse_id] = replace(
                     r, provedor_transferencia_id=provedor_transferencia_id
                 )
@@ -701,6 +710,47 @@ class RepassesEmMemoria:
             self._itens[repasse_id] = replace(
                 r, status="liberado", lancamento_id=lancamento_id, liberado_em=em
             )
+
+    def reduzir(
+        self, pedido_id: str, a_liberar_centavos: int, encerrando: datetime | None = None
+    ) -> Repasse | None:
+        """Como no banco (`RepassesPostgres.reduzir`)."""
+        with self._trava:
+            vivos = [
+                r
+                for r in self._itens.values()
+                if r.pedido_id == pedido_id and r.status in ("agendado", "congelado")
+            ]
+            abertos = [r for r in vivos if r.provedor_transferencia_id is None]
+            tomado = sum(
+                r.valor_liquido_centavos for r in vivos if r.provedor_transferencia_id is not None
+            )
+            resta = max(0, a_liberar_centavos - tomado)
+            if sum(r.valor_liquido_centavos for r in abertos) <= resta:
+                return None
+            for r in abertos:
+                self._itens[r.id] = replace(r, status="estornado")
+            if resta == 0:
+                return None
+            ultimo = abertos[-1]
+            disputa = self.disputas.obter(pedido_id) if self.disputas is not None else None
+            # só solta quando se SABE que a disputa acabou (ou é a que está sendo decidida)
+            solta = disputa is not None and (disputa.encerrada or disputa.aberta_em == encerrando)
+            novo = Repasse(
+                pedido_id=pedido_id,
+                profissional_id=ultimo.profissional_id,
+                valor_bruto_centavos=resta,
+                taxa_centavos=0,
+                valor_liquido_centavos=resta,
+                gatilho=ultimo.gatilho,
+                chave=f"reducao/{ultimo.id}",
+                status="congelado"
+                if not solta and any(r.status == "congelado" for r in abertos)
+                else "agendado",
+                liberar_em=ultimo.liberar_em,
+            )
+            self._itens[novo.id] = novo
+            return novo
 
     def congelar(self, repasse_id: str, disputa_id: str) -> None:
         with self._trava:

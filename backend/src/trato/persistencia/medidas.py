@@ -64,6 +64,9 @@ class Medida:
     limite_retencao_centavos: int | None = None
     protocolo: str | None = None
     id: str | None = None
+    # 21.9: o conteúdo removido (`remocao_conteudo`). Os dois juntos ou nenhum.
+    conteudo_tipo: str | None = None
+    conteudo_id: str | None = None
     # 13.10: só em encerramento. `None`: ninguém informou (linha anterior ao campo ou painel
     # antigo, ou banco sem a coluna); a leitura favorece o usuário.
     sem_falta: bool | None = None
@@ -202,6 +205,16 @@ class MedidasEmMemoria:
     def criar(self, medida: Medida) -> tuple[Medida, bool]:
         with self._trava:
             for m in self._itens.values():
+                if medida.conteudo_id is not None:
+                    # a repetição é do CONTEÚDO: mesmo motivo em outro conteúdo é outra medida
+                    if (
+                        m.revertida_em is None
+                        and m.usuario_id == medida.usuario_id
+                        and (m.conteudo_tipo, m.conteudo_id)
+                        == (medida.conteudo_tipo, medida.conteudo_id)
+                    ):
+                        return m, False
+                    continue
                 if (
                     (m.usuario_id, m.tipo, m.motivo, m.motivo_fraude, m.limite_retencao_centavos)
                     == (
@@ -331,7 +344,8 @@ class MedidasEmMemoria:
 _COLUNAS = (
     "id, protocolo, usuario_id, tipo, motivo_usuario, nota_interna, clausulas, inicio_em, "
     "fim_em, efeito_pedidos_valores, como_contestar, detalhe_adiado, justificativa_adiamento, "
-    "avisado_em, contestavel_ate, origem, aplicada_por, revertida_em, revertida_por"
+    "avisado_em, contestavel_ate, origem, aplicada_por, revertida_em, revertida_por, "
+    "conteudo_tipo, conteudo_id"
 )
 _MUTAVEIS = frozenset({"fim_em", "revertida_em", "revertida_por", "sem_falta"})
 # Marca, na trilha, o encerramento cuja resposta "sem falta?" foi NÃO (a coluna nasce falsa nas
@@ -371,6 +385,8 @@ def _medida(x: dict[str, Any]) -> Medida:
         motivo_fraude=bool(x.get("motivo_fraude", False)),
         limite_retencao_centavos=x.get("limite_retencao_centavos"),
         sem_falta=x.get("sem_falta"),
+        conteudo_tipo=x.get("conteudo_tipo"),
+        conteudo_id=_id(x.get("conteudo_id")),
         protocolo=x["protocolo"],
         id=str(x["id"]),
     )
@@ -580,6 +596,14 @@ class MedidasPostgres:
                 (uid, medida.tipo, medida.motivo, *valores, medida.inicio_em,
                  medida.inicio_em - JANELA_REPETIDA),
             ).fetchone()  # fmt: skip
+            if medida.conteudo_id is not None:
+                # a repetição é do CONTEÚDO: mesmo motivo em outro conteúdo é outra medida
+                repetida = con.execute(
+                    f"select {colunas} from public.medidas_conta where usuario_id = %s and "
+                    "tipo = %s and conteudo_tipo = %s and conteudo_id = %s "
+                    "and revertida_em is null limit 1",
+                    (uid, medida.tipo, medida.conteudo_tipo, como_uuid(medida.conteudo_id)),
+                ).fetchone()
             if repetida is not None:
                 return self._ler(con, repetida), False
             novos = {
@@ -600,6 +624,9 @@ class MedidasPostgres:
                 "aplicada_por": quem,
                 "criado_em": medida.inicio_em,
             }
+            if medida.conteudo_id is not None:
+                novos["conteudo_tipo"] = medida.conteudo_tipo
+                novos["conteudo_id"] = como_uuid(medida.conteudo_id)
             devolver = colunas
             tem_209 = con.execute(
                 "select 1 from information_schema.columns where table_schema = 'public' "

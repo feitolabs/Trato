@@ -20,6 +20,7 @@ from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
 from trato.api.elogios import etiquetas_top
 from trato.api.maioridade import exigir_maioridade
+from trato.api.portfolio_removido import fotos_removidas
 from trato.api.repositorios_app import NIVEIS_VERIFICACAO, PerfilDetalhe
 from trato.api.resposta_real import responde_em_faixa
 from trato.garantias.config import garantia_minima_do_slug
@@ -975,7 +976,7 @@ def _foto_publica(request: Request, profissional_id: str) -> str | None:
         return None
 
 
-def _portfolio_publico(request: Request, profissional_id: str) -> list[str]:
+def _portfolio_publico(request: Request, contexto: Contexto, profissional_id: str) -> list[str]:
     """URLs curtas das fotos que o profissional já enviou ao portfólio (mais novas primeiro)."""
     servico = getattr(request.app.state, "servico_uploads", None)
     listar = getattr(getattr(servico, "repo", None), "portfolio_do_dono", None)
@@ -989,7 +990,12 @@ def _portfolio_publico(request: Request, profissional_id: str) -> list[str]:
             return None
 
     try:
-        urls = [url_ou_none(sol) for sol in listar(profissional_id, MAX_PORTFOLIO_PUBLICO)]
+        removidas = fotos_removidas(contexto, profissional_id)  # 21.9; falhou: nenhuma foto
+        urls = [
+            url_ou_none(sol)
+            for sol in listar(profissional_id, MAX_PORTFOLIO_PUBLICO + len(removidas))
+            if sol.id.replace("-", "") not in removidas
+        ]
     except Exception:  # noqa: BLE001 - sem portfólio, o site mostra só o resto
         return []
     return [u for u in urls if u][:MAX_PORTFOLIO_PUBLICO]
@@ -1073,6 +1079,6 @@ def perfil_publico_site(
             )
         ),
         sobre=perfil.bio or None,
-        portfolio=_portfolio_publico(request, profissional_id),
+        portfolio=_portfolio_publico(request, contexto, profissional_id),
         avaliacoes_recentes=_avaliacoes_publicas(contexto, profissional_id),
     )
