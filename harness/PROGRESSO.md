@@ -1292,3 +1292,5 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 28/11 20:4x: BE-67-SEG (33 testes de repasse ok pelo Mestre), BE-219 + BE-219-LISTA, DB-BUCKET-AVATAR ok. Em andamento: ADM-219, BE-62. Aberto: sem descongelar repasse; transferencia Stripe. Sem commit sobre 70baa65.
 - 28/11 21:0x: ADM-219 entregue (relato Admin 418 ok); mediador sem usuarios_buscar nao chega a ficha. BE-62 bloqueada: confirmar com a Stripe parcelamento em BRL; nao cadastrar custo_parcelamento_*. Sem commit.
 - 28/11 23:0x: 8234784 CI falhou so no Backend 2/4 (1 teste, banco de teste compartilhado). Corrigido local (banco proprio do arquivo) + BE-219-SEG. Relato Backend: parte 2 = 1007 ok sem a BE-219-SEG. Sem commit; aguardando OK de envio.
+- 29/11 00:1x: f4fbbbb enviado; CI run 46217756083: tudo ok menos Backend 4/4 (1 falha, test_liberacao_automatica_postgres, 856 ok). Enviada BE-CI-F4FBBBB.
+- 29/11 11:4x: OK local ate 13:00. BE-CI-F4FBBBB: correcao so no teste (prazo em dias uteis); Mestre rodou o arquivo: 7 ok. Sem commit sobre f4fbbbb. Pedidos relatorio e BE-219-TEXTOS.

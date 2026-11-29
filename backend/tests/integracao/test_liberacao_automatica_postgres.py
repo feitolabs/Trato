@@ -4,7 +4,7 @@ banco) libera, compensa, não repete e respeita o que está em aberto."""
 from __future__ import annotations
 
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
@@ -13,9 +13,11 @@ from trato.agendador import Agendador
 from trato.agendador.executor import FonteContexto, ids_ativos_postgres
 from trato.agendador.registro import RegistroPostgres
 from trato.agendador.trava import TravaEmMemoria
+from trato.api.contestacao_disputa import decisao_da_disputa
 from trato.api.liberacao import relato_de_seguranca
 from trato.financeiro.contestacoes import Contestacao, StatusContestacao
 from trato.financeiro.ledger import a_liberar
+from trato.financeiro.periodo import BRASILIA
 
 from .test_ausencia_cliente_postgres import _no_passado, _post, justificar, painel, registrado
 from .test_compensacao_postgres import (  # noqa: F401 - `avisos` é fixture
@@ -87,8 +89,8 @@ def publicado(equipe):  # noqa: F811
     return c
 
 
-def agendador(c, pid, depois=DEPOIS) -> Agendador:
-    """Só o pedido do teste (o banco é dividido com os outros módulos)."""
+def agendador(c, pid, depois=DEPOIS, em: datetime | None = None) -> Agendador:
+    """Só o pedido do teste (o banco é dividido com os outros módulos). `em` fixa o instante."""
     contexto = c.pagto[1]
     assert pid in ids_ativos_postgres(c.banco)()  # a consulta real o enxerga
     return Agendador(
@@ -96,7 +98,7 @@ def agendador(c, pid, depois=DEPOIS) -> Agendador:
         executor(c),
         RegistroPostgres(c.banco),
         TravaEmMemoria(),  # travas separadas: as duas instâncias disputam de verdade
-        lambda: datetime.now(UTC) + depois,
+        lambda: em or datetime.now(UTC) + depois,
     )
 
 
@@ -203,12 +205,23 @@ def test_decisao_contestada_segura_ate_a_resposta(publicado):
 
 def test_decisao_nao_contestada_segura_ate_o_fim_do_prazo(publicado):
     c = publicado
+    antes = datetime.now(UTC)
     pid = decidida(c)
-    # 6 dias: o prazo de liberação (5) venceu, o de contestar (5 dias úteis) ainda não
-    assert agendador(c, pid, timedelta(days=6)).rodar_uma_vez().falhas == 0
+    # O prazo é em dias ÚTEIS (8.7): quantos dias corridos ele dura depende do dia da semana,
+    # então os instantes saem do prazo real da decisão, nunca de "daqui a N dias".
+    contexto = c.pagto[1]
+    ate = decisao_da_disputa(contexto, contexto.pedidos.obter(pid)).contestar_ate
+    dia, fim = antes.astimezone(BRASILIA).date(), ate.astimezone(BRASILIA)
+    corridos = [dia + timedelta(days=n) for n in range(1, (fim.date() - dia).days + 1)]
+    feriados = contexto.config.carregar().disputas.feriados
+    assert sum(d.weekday() < 5 and d not in feriados for d in corridos) == 5
+    assert fim.timetz().replace(tzinfo=None) == time.max
+    # o prazo de liberação (5 dias corridos) já venceu: só o de contestar segura
+    assert ate > datetime.now(UTC) + timedelta(days=5)
+    assert agendador(c, pid, em=ate).rodar_uma_vez().falhas == 0  # o último instante é do prazo
     assert repasses(c, pid) == 0 and marcadas(c, pid) == 0
-    assert agendador(c, pid, timedelta(days=15)).rodar_uma_vez().falhas == 0
-    assert repasses(c, pid) == 1
+    assert agendador(c, pid, em=ate + timedelta(seconds=1)).rodar_uma_vez().falhas == 0
+    assert repasses(c, pid) == 1 and marcadas(c, pid) == 1
 
 
 def test_acordo_fecha_o_registro_no_banco_e_libera(publicado):
