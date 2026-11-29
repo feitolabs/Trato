@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -114,10 +116,10 @@ def _semear(con, ids: dict[str, str]) -> tuple[str, str, str]:
     return str(categoria), str(cidade), str(pergunta)
 
 
-@pytest.fixture(scope="session")
-def cenario(tmp_path_factory) -> Cenario:
+def montar_cenario(pasta: Path) -> Iterator[Cenario]:
+    """Banco, app e usuários novos em `pasta`; fecha tudo ao terminar."""
     try:
-        local = BancoLocal(tmp_path_factory.mktemp("pg"))
+        local = BancoLocal(pasta)
     except Exception as erro:  # noqa: BLE001 - qualquer falha ao subir o Postgres = pular
         pytest.skip(f"Postgres local indisponível: {erro}")
     ids = {
@@ -141,3 +143,10 @@ def cenario(tmp_path_factory) -> Cenario:
     yield Cenario(local, banco, contexto, cliente, segredo_jwt, ids, categoria, cidade, pergunta)
     banco.fechar()
     local.fechar()
+
+
+@pytest.fixture(scope="session")
+def cenario(tmp_path_factory) -> Iterator[Cenario]:
+    """O banco que os arquivos de integração dividem. Quem precisa de um só seu redefine
+    `cenario` no próprio arquivo com `montar_cenario` (escopo de módulo)."""
+    yield from montar_cenario(tmp_path_factory.mktemp("pg"))

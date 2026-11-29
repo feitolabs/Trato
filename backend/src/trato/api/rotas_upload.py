@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from trato.api.auth import PapelUsuario, Usuario
@@ -220,10 +220,12 @@ def foto_de_perfil(
 def foto_do_portfolio(
     usuario_id: str,
     upload_id: str,
+    response: Response,
     usuario: Usuario = Depends(_usuario),
     servico: ServicoUploads = Depends(obter_servico),
     contexto: Contexto = Depends(obter_contexto),
 ) -> FotoDePerfilOut:
+    response.headers["Cache-Control"] = "no-store"  # URL assinada; a foto pode sair (21.9)
     sol = servico.repo.solicitacao(upload_id)
     if (
         sol is None

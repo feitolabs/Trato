@@ -6,6 +6,8 @@ imagem, com aviso, contestação e volta se a medida for revertida."""
 from __future__ import annotations
 
 import threading
+import uuid
+from dataclasses import replace
 
 import pytest
 from conftest import cab
@@ -13,7 +15,10 @@ from test_medidas import PAINEL, decide, preparar
 from test_profissional_upload import JPEG_COM_EXIF, URL_PUBLICA, _aprovar, e2  # noqa: F401
 from test_termos_be2 import enviados, ouvir
 
+from trato.api import rotas_profissional_cadastro as rotas_cadastro
 from trato.api.admin.repositorios import FiltroAuditoria
+from trato.persistencia.erros import BancoIndisponivel
+from trato.persistencia.uploads import UploadsPostgres
 
 MOTIVO = "A foto é de outro profissional, que comprovou a autoria."
 MINHAS = "/v1/me/medidas"
@@ -152,7 +157,7 @@ def test_falha_ao_ler_as_remocoes_nao_mostra_foto_no_perfil_publico(cena, monkey
     def falha(*_args, **_kwargs):
         raise RuntimeError("banco fora")
 
-    monkeypatch.setattr(cena.amb.contexto.medidas, "listar", falha)
+    monkeypatch.setattr(cena.amb.contexto.medidas, "remocoes_de_conteudo", falha)
     assert publicas(cena) == []
 
 
@@ -221,3 +226,86 @@ def test_lista_de_usuario_inexistente(cena):
 def test_lista_tem_as_mesmas_travas_de_conta_da_remocao(cena, dono):
     r = listar(cena, dono=dono)
     assert r.status_code == 403, r.text
+
+
+# --- ressalvas da Segurança --------------------------------------------------------------------
+
+
+def test_banco_fora_do_ar_na_lista_e_503_e_o_perfil_publico_nao_muda(cena, monkeypatch):
+    foto(cena)
+    repo = cena.amb.cliente.app.state.servico_uploads.repo
+    original = repo.portfolio_do_dono
+
+    def so_o_estrito_falha(dono, limite, estrito=False):
+        if estrito:
+            raise BancoIndisponivel("fora do ar")
+        return original(dono, limite)
+
+    monkeypatch.setattr(repo, "portfolio_do_dono", so_o_estrito_falha)
+    r = listar(cena)
+    assert (r.status_code, r.json()["codigo"]) == (503, "indisponivel"), r.text
+    assert "fotos" not in r.json() and len(publicas(cena)) == 1
+
+
+def test_falha_ao_ler_as_remocoes_na_lista_e_503(cena, monkeypatch):
+    foto(cena)
+
+    def falha(*_):
+        raise BancoIndisponivel("fora do ar")
+
+    monkeypatch.setattr(cena.amb.contexto.medidas, "remocoes_de_conteudo", falha)
+    r = listar(cena)
+    assert (r.status_code, r.json()["codigo"]) == (503, "indisponivel"), r.text
+
+
+class _BancoQuebrado:
+    def transacao(self):
+        raise BancoIndisponivel("fora do ar")
+
+
+def test_repositorio_estrito_nao_troca_falha_por_lista_vazia():
+    repo = UploadsPostgres(_BancoQuebrado())
+    dono = str(uuid.uuid4())
+    assert repo.portfolio_do_dono(dono, 10) == []  # o perfil público segue como antes
+    with pytest.raises(BancoIndisponivel):
+        repo.portfolio_do_dono(dono, 10, estrito=True)
+
+
+def pedir_link(e2, upload_id):
+    return e2.amb.cliente.get(
+        f"/v1/usuarios/pro-1/portfolio/{upload_id}/foto", headers=cab("t-cliente")
+    )
+
+
+def test_quem_entrega_url_assinada_nao_deixa_guardar_em_cache(cena):
+    sem_foto = cena.amb.cliente.get(URL_PUBLICA.format("pro-1"))
+    assert sem_foto.json()["portfolio"] == [] and sem_foto.json()["foto_url"] is None
+    assert sem_foto.headers["cache-control"] == "public, max-age=60"  # sem URL, como antes
+    uma = foto(cena)
+    perfil = cena.amb.cliente.get(URL_PUBLICA.format("pro-1"))
+    assert perfil.json()["portfolio"] and perfil.headers["cache-control"] == "no-store"
+    assert pedir_link(cena, uma).headers["cache-control"] == "no-store"
+    assert remover(cena, uma).status_code == 201
+    sumiu = pedir_link(cena, uma)  # a resposta sem URL também não fica guardada
+    assert sumiu.json()["url"] is None and sumiu.headers["cache-control"] == "no-store"
+
+
+def test_so_a_foto_de_perfil_assinada_ja_impede_o_cache(cena, monkeypatch):
+    monkeypatch.setattr(rotas_cadastro, "_foto_publica", lambda *_: "https://assinada.invalid/x")
+    r = cena.amb.cliente.get(URL_PUBLICA.format("pro-1"))
+    assert r.json()["portfolio"] == [] and r.headers["cache-control"] == "no-store"
+
+
+def test_remocao_antiga_nao_reaparece_depois_de_muitas_revertidas(cena):
+    antiga = foto(cena)
+    assert remover(cena, antiga).status_code == 201
+    medidas = cena.amb.contexto.medidas
+    (base,), _ = medidas.listar(usuario_id="pro-1", tipo="remocao_conteudo")
+    for _ in range(501):  # mais que o antigo limite de 500, todas mais novas e revertidas
+        nova, criada = medidas.criar(replace(base, id=None, conteudo_id=uuid.uuid4().hex))
+        assert criada and medidas.mudar(nova.id, {"revertida_em": cena.amb.contexto.agora()})
+    assert publicas(cena) == [] and link(cena, antiga) is None
+    assert [f["estado"] for f in listar(cena).json()["fotos"]] == ["removida"]
+    assert [m.conteudo_id for m in medidas.remocoes_de_conteudo("pro-1", "portfolio_foto")] == [
+        antiga
+    ]

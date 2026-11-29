@@ -117,6 +117,9 @@ class RepositorioMedidas(Protocol):
         deslocamento: int = 0,
     ) -> tuple[list[Medida], int]: ...
 
+    def remocoes_de_conteudo(self, usuario_id: str, conteudo_tipo: str) -> list[Medida]:
+        """Todas as remoções NÃO revertidas deste tipo de conteúdo, sem limite."""
+
     def terminadas(self, agora: datetime) -> list[Medida]: ...
 
     def mudar(self, medida_id: str, campos: dict[str, Any]) -> bool: ...
@@ -260,6 +263,16 @@ class MedidasEmMemoria:
 
         achadas = [m for m in reversed(list(self._itens.values())) if serve(m)]
         return achadas[deslocamento : deslocamento + limite], len(achadas)
+
+    def remocoes_de_conteudo(self, usuario_id: str, conteudo_tipo: str) -> list[Medida]:
+        return [
+            m
+            for m in self._itens.values()
+            if m.usuario_id == usuario_id
+            and m.tipo == "remocao_conteudo"
+            and m.revertida_em is None
+            and m.conteudo_tipo == conteudo_tipo
+        ]
 
     def terminadas(self, agora: datetime) -> list[Medida]:
         return [
@@ -712,6 +725,21 @@ class MedidasPostgres:
                 [*valores, limite, deslocamento],
             ).fetchall()
             return [self._ler(con, x) for x in linhas], int(total)
+
+    def remocoes_de_conteudo(self, usuario_id: str, conteudo_tipo: str) -> list[Medida]:
+        uid = como_uuid(usuario_id)
+        if uid is None:
+            return []
+        with self._banco.transacao() as con:
+            if not self._tem(con):
+                return []
+            linhas = con.execute(
+                f"select {self._colunas(con)} from public.medidas_conta "
+                "where usuario_id = %s and tipo = 'remocao_conteudo' "
+                "and revertida_em is null and conteudo_tipo = %s",
+                (uid, conteudo_tipo),
+            ).fetchall()
+            return [self._ler(con, x) for x in linhas]
 
     def terminadas(self, agora: datetime) -> list[Medida]:
         with self._banco.transacao() as con:

@@ -1055,11 +1055,14 @@ def perfil_publico_site(
         c.id: f"{c.nome}/{c.uf}" if c.uf else c.nome for c in modulo.catalogo.cidades_publicas()
     }
     nomes_categorias = {c.id: c.nome for c in modulo.catalogo.categorias_publicas()}
-    resposta.headers["Cache-Control"] = CACHE_PUBLICO
+    foto_url = _foto_publica(request, profissional_id)
+    portfolio = _portfolio_publico(request, contexto, profissional_id)
+    # Com URL assinada não se guarda em cache: foto removida (21.9) não pode continuar saindo.
+    resposta.headers["Cache-Control"] = "no-store" if foto_url or portfolio else CACHE_PUBLICO
     return PerfilSitePublicoOut(
         id=profissional_id,
         nome=_nome_abreviado(detalhe.nome),
-        foto_url=_foto_publica(request, profissional_id),
+        foto_url=foto_url,
         categorias=[nomes_categorias[c] for c in perfil.categorias if c in nomes_categorias],
         nota_media=nota_visivel(
             detalhe.nota_publica,
@@ -1079,6 +1082,6 @@ def perfil_publico_site(
             )
         ),
         sobre=perfil.bio or None,
-        portfolio=_portfolio_publico(request, contexto, profissional_id),
+        portfolio=portfolio,
         avaliacoes_recentes=_avaliacoes_publicas(contexto, profissional_id),
     )

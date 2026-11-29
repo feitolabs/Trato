@@ -1291,3 +1291,4 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 28/11 20:0x: sem commit sobre 70baa65: BE-67 repasse reduzido (19 testes novos/alterado ok pelo Mestre; SEG-67 pedida; aberto: parte liberada sem transferencia), APP-TITULO-ANALISE. BE-219 iniciada.
 - 28/11 20:4x: BE-67-SEG (33 testes de repasse ok pelo Mestre), BE-219 + BE-219-LISTA, DB-BUCKET-AVATAR ok. Em andamento: ADM-219, BE-62. Aberto: sem descongelar repasse; transferencia Stripe. Sem commit sobre 70baa65.
 - 28/11 21:0x: ADM-219 entregue (relato Admin 418 ok); mediador sem usuarios_buscar nao chega a ficha. BE-62 bloqueada: confirmar com a Stripe parcelamento em BRL; nao cadastrar custo_parcelamento_*. Sem commit.
+- 28/11 23:0x: 8234784 CI falhou so no Backend 2/4 (1 teste, banco de teste compartilhado). Corrigido local (banco proprio do arquivo) + BE-219-SEG. Relato Backend: parte 2 = 1007 ok sem a BE-219-SEG. Sem commit; aguardando OK de envio.

@@ -23,12 +23,8 @@ def remocoes_vigentes(contexto: Contexto, profissional_id: str) -> dict[str, Med
     foi removido; falha ao ler sobe para quem chama, que não deve mostrar a foto."""
     if not contexto.medidas.disponivel():
         return {}
-    medidas, _ = contexto.medidas.listar(usuario_id=profissional_id, tipo=TIPO_MEDIDA, limite=500)
-    return {
-        str(m.conteudo_id).replace("-", ""): m
-        for m in medidas
-        if m.revertida_em is None and m.conteudo_tipo == CONTEUDO_FOTO and m.conteudo_id
-    }
+    medidas = contexto.medidas.remocoes_de_conteudo(profissional_id, CONTEUDO_FOTO)
+    return {str(m.conteudo_id).replace("-", ""): m for m in medidas if m.conteudo_id}
 
 
 def fotos_removidas(contexto: Contexto, profissional_id: str) -> set[str]:

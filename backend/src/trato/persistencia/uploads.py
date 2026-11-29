@@ -11,6 +11,7 @@ import uuid
 
 from trato.persistencia.comum import como_uuid
 from trato.persistencia.conexao import Banco
+from trato.persistencia.erros import BancoIndisponivel
 from trato.uploads.servico import DocumentoGuardado, Midia, Solicitacao, UploadsEmMemoria
 
 logger = logging.getLogger(__name__)
@@ -115,7 +116,9 @@ class UploadsPostgres:
 
         return self._memoria.solicitacao(solicitacao_id)
 
-    def portfolio_do_dono(self, dono_id: str, limite: int) -> list[Solicitacao]:
+    def portfolio_do_dono(
+        self, dono_id: str, limite: int, estrito: bool = False
+    ) -> list[Solicitacao]:
         achado = como_uuid(dono_id)
         memoria = self._memoria.portfolio_do_dono(dono_id, limite)
         if not achado:
@@ -131,6 +134,8 @@ class UploadsPostgres:
                     (achado, limite),
                 ).fetchall()
         except Exception as err:  # noqa: BLE001 - sem a tabela, o perfil sai sem fotos
+            if estrito:
+                raise BancoIndisponivel("Não foi possível ler o portfólio.") from err
             logger.debug("Falha ao listar portfólio no banco: %s", err)
             return memoria
         return [

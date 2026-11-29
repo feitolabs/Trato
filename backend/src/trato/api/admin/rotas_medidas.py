@@ -25,6 +25,7 @@ from trato.api.admin.contexto import (
 from trato.api.admin.modelos import Pagina
 from trato.api.admin.papeis import Permissao
 from trato.api.contexto import Contexto, obter_contexto
+from trato.persistencia.erros import ErroPersistencia
 from trato.persistencia.medidas import ABERTAS, Medida
 from trato.persistencia.retorno_conta import hmacs_de_identificadores
 
@@ -435,8 +436,12 @@ def fotos_do_portfolio(
     proteger_conta_da_equipe(admin, operador, profissional_id)
     if contexto.usuarios.detalhe(profissional_id) is None:
         return _erro(404, "usuario_nao_encontrado", "Usuário não encontrado.")
-    remocoes = portfolio_removido.remocoes_vigentes(contexto, profissional_id)
-    envios = servico.repo.portfolio_do_dono(profissional_id, limite + 1)
+    try:  # lista vazia diria que não há foto: falha de leitura é 503
+        remocoes = portfolio_removido.remocoes_vigentes(contexto, profissional_id)
+        envios = servico.repo.portfolio_do_dono(profissional_id, limite + 1, estrito=True)
+    except ErroPersistencia:
+        log.warning("portfólio não lido para o painel", exc_info=True)
+        return _erro(503, "indisponivel", "Não foi possível ler o portfólio agora.")
 
     def url(envio) -> str | None:  # type: ignore[no-untyped-def]
         try:

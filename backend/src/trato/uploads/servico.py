@@ -120,8 +120,11 @@ class RepositorioUploads(Protocol):
     def documento_por_caminho(self, caminho: str) -> DocumentoGuardado | None: ...
     def definir_foto_perfil(self, usuario_id: str, caminho: str) -> None: ...
     def foto_perfil(self, usuario_id: str) -> str | None: ...
-    def portfolio_do_dono(self, dono_id: str, limite: int) -> list[Solicitacao]:
-        """Fotos de portfólio já concluídas do dono, das mais novas às mais antigas."""
+    def portfolio_do_dono(
+        self, dono_id: str, limite: int, estrito: bool = False
+    ) -> list[Solicitacao]:
+        """Fotos de portfólio já concluídas do dono, das mais novas às mais antigas.
+        `estrito`: falha ao ler sobe, em vez de parecer que não há foto."""
         ...
 
 
@@ -166,7 +169,9 @@ class UploadsEmMemoria:
     def foto_perfil(self, usuario_id: str) -> str | None:
         return self.fotos_de_perfil.get(str(usuario_id).replace("-", ""))
 
-    def portfolio_do_dono(self, dono_id: str, limite: int) -> list[Solicitacao]:
+    def portfolio_do_dono(
+        self, dono_id: str, limite: int, estrito: bool = False
+    ) -> list[Solicitacao]:
         chave = str(dono_id).replace("-", "")
         achadas = [
             s

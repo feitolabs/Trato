@@ -604,7 +604,7 @@ def test_perfil_publico_sem_token_devolve_so_o_que_e_seguro(e2):
     assert corpo["servicos_concluidos"] == 12 and corpo["identidade_verificada"] is True
     assert corpo["sobre"] == "Pintor há 10 anos." and corpo["foto_url"]
     assert corpo["categorias"] and corpo["cidades"]
-    assert r.headers["cache-control"] == "public, max-age=60"
+    assert r.headers["cache-control"] == "no-store"  # há URL assinada (foto de perfil)
     assert "set-cookie" not in r.headers
 
 

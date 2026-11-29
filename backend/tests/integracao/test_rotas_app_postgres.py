@@ -12,6 +12,7 @@ import pytest
 from trato.pedidos import estados
 from trato.pedidos.estados import Ator, Papel, ProvaPagamento
 
+from .conftest import montar_cenario
 from .test_fluxo_postgres import abrir_pedido, acao, enviar_orcamento, foto
 
 pytestmark = pytest.mark.integracao
@@ -27,6 +28,13 @@ def get(c, url, quem, **kw):
 
 def post(c, url, quem, corpo=None, **kw):
     return c.cliente.post(url, json=corpo, headers=c.token(quem), **kw)
+
+
+@pytest.fixture(scope="module")
+def cenario(tmp_path_factory):
+    """Banco só deste arquivo: ele confere listas inteiras (notificações, pedidos abertos,
+    perfil), que os vizinhos do banco da sessão alteram (já quebrou o CI mais de uma vez)."""
+    yield from montar_cenario(tmp_path_factory.mktemp("pg_rotas_app"))
 
 
 @pytest.fixture
