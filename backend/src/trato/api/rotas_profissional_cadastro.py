@@ -495,8 +495,9 @@ def _normalizar_conta_recebimento(
             raise HTTPException(422, "Informe um CPF válido (11 dígitos) para a chave Pix.")
         try:
             dados_conta = contexto.conta.dados(usuario_id)
-        except Exception:  # noqa: BLE001
-            dados_conta = None
+        except Exception as erro:  # noqa: BLE001 - sem conferir o titular, não salva
+            _log_portfolio.warning("titular da chave Pix não conferido", exc_info=True)
+            raise _NaoConferido from erro
         if dados_conta and dados_conta.cpf_final and chave[-2:] != dados_conta.cpf_final:
             raise HTTPException(422, "A chave Pix de CPF precisa ser do próprio titular da conta.")
         cpfs_memoria = getattr(contexto.usuarios, "_cpfs", None)
@@ -740,10 +741,21 @@ def salvar_conta_recebimento(
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
 ) -> ContaRecebimentoOut:
+    _perfil_do_usuario(modulo, usuario)  # sem cadastro é 404, antes de validar a chave
+    # fora da transação: uma leitura que falha dentro dela aborta a transação no Postgres
+    try:
+        nova = _normalizar_conta_recebimento(corpo, usuario.id, contexto)
+    except _NaoConferido:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Não foi possível conferir seu CPF agora. Nada foi salvo; tente de novo.",
+                "codigo": "indisponivel",
+            },
+        )
     with contexto.transacao(), modulo.repo.sob_trava(usuario.id):
         # salvar regrava o perfil inteiro: relido na fila, não devolve um portfólio antigo
         atual = _perfil_do_usuario(modulo, usuario)
-        nova = _normalizar_conta_recebimento(corpo, usuario.id, contexto)
         modulo.repo.salvar(replace(atual, conta_recebimento=nova))
     auditoria = contexto.extras.get("auditoria")
     if auditoria is not None:

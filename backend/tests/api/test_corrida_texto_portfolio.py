@@ -90,7 +90,7 @@ def test_conta_de_recebimento_nao_devolve_um_portfolio_antigo(cena, monkeypatch)
     def apagar():
         return editar(cena, FICA)
 
-    feitos = no_meio(monkeypatch, rotas, "_normalizar_conta_recebimento", apagar)
+    feitos = no_meio(monkeypatch, rotas, "replace", apagar)
     r = cena.amb.cliente.put(
         "/v1/profissional/conta-recebimento",
         headers=cab("t-prof"),
