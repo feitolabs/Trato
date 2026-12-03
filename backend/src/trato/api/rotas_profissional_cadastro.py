@@ -298,26 +298,72 @@ _REF_DE_ENVIO = re.compile(
 )
 
 
-def _e_foto_do_proprio(request: Request, usuario_id: str, descricao: str) -> bool:
-    """A descrição é exatamente `[Foto:id]` de um envio de portfólio concluído desta pessoa?
-    Na dúvida (sem o serviço, falha ao ler), não: o texto segue para a máscara."""
-    achado = _REF_DE_ENVIO.fullmatch(descricao)
+class _NaoConferido(Exception):
+    """Não deu para saber se um envio ou uma remoção libera o texto: 503, nada é salvo."""
+
+
+class _Travado(Exception):
+    """Há texto removido em vigor e o pedido cria ou altera texto: 409, nada é salvo."""
+
+
+def _e_envio_do_proprio(servico, usuario_id: str, ref: str) -> bool:  # type: ignore[no-untyped-def]
+    envio = servico.repo.solicitacao(ref, True)  # estrito: falha de leitura sobe
+    return (
+        envio is not None
+        and envio.id.replace("-", "") == ref
+        and envio.destino == "portfolio"
+        and envio.status == "concluida"
+        and str(envio.dono_id).replace("-", "") == usuario_id.replace("-", "")
+    )
+
+
+def _fotos_proprias(
+    request: Request, usuario_id: str, itens: list[PortfolioIO], gravados: set[str | None]
+) -> Callable[[str], bool]:
+    """Confere os envios ANTES da transação (consulta que falha lá dentro a estragaria) e
+    devolve a resposta pronta para cada descrição que é exatamente `[Foto:id]`. O que não deu
+    para conferir só vira erro se a resposta for mesmo necessária."""
     servico = getattr(request.app.state, "servico_uploads", None)
-    if achado is None or servico is None:
-        return False
-    ref = achado[1].replace("-", "")
-    try:
-        envio = servico.repo.solicitacao(ref)
-        return (
-            envio is not None
-            and envio.id.replace("-", "") == ref
-            and envio.destino == "portfolio"
-            and envio.status == "concluida"
-            and str(envio.dono_id).replace("-", "") == usuario_id.replace("-", "")
+    respostas: dict[str, bool | None] = {}
+    for item in itens:
+        descricao = item.descricao or ""
+        achado = _REF_DE_ENVIO.fullmatch(descricao)
+        if achado is None or descricao in gravados or descricao in respostas:
+            continue
+        try:
+            if servico is None:
+                raise _NaoConferido
+            respostas[descricao] = _e_envio_do_proprio(
+                servico, usuario_id, achado[1].replace("-", "")
+            )
+        except Exception:  # noqa: BLE001 - sem conferir, não libera
+            _log_portfolio.warning("referência de foto não conferida", exc_info=True)
+            respostas[descricao] = None
+
+    def foto_propria(descricao: str) -> bool:
+        if _REF_DE_ENVIO.fullmatch(descricao) is None:
+            return False
+        resposta = respostas.get(descricao)
+        if resposta is None:  # falhou, ou o perfil mudou entre a conferência e a fila
+            raise _NaoConferido
+        return resposta
+
+    return foto_propria
+
+
+def _resposta_da_trava(erro: Exception) -> JSONResponse:
+    if isinstance(erro, _Travado):
+        return JSONResponse(
+            status_code=409,
+            content={"detail": _TEXTO_TRAVADO, "codigo": "texto_portfolio_travado"},
         )
-    except Exception:  # noqa: BLE001 - sem conferir, não libera
-        _log_portfolio.warning("referência de foto não conferida", exc_info=True)
-        return False
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Não foi possível conferir o portfólio agora. Nada foi salvo; tente de novo.",
+            "codigo": "indisponivel",
+        },
+    )
 
 
 def _portfolio(
@@ -360,35 +406,24 @@ _TEXTO_TRAVADO = (
 )
 
 
-def _trava_de_texto(
-    request: Request,
+def _exigir_texto_liberado(
     contexto: Contexto,
     usuario_id: str,
     antes: tuple[ItemPortfolio, ...],
     depois: tuple[ItemPortfolio, ...],
-) -> JSONResponse | None:
+    foto_propria: Callable[[str], bool],
+) -> None:
     """21.9: com texto removido em vigor, não se cria nem se altera texto. Só quem traz texto
-    precisa da conferência; se ela falhar, o texto não entra."""
-    foto_propria = partial(_e_foto_do_proprio, request, usuario_id)
+    precisa da conferência; se ela falhar, o texto não entra. Chamar dentro da fila."""
     if not cria_ou_altera_texto(antes, depois, foto_propria):
-        return None
+        return
     try:
         removidos = remocoes_vigentes(contexto, usuario_id, CONTEUDO_TEXTO)
-    except Exception:  # noqa: BLE001 - na dúvida, não libera
+    except Exception as erro:  # noqa: BLE001 - na dúvida, não libera
         _log_portfolio.warning("trava de texto do portfólio não conferida", exc_info=True)
-        return JSONResponse(
-            status_code=503,
-            content={
-                "detail": "Não foi possível conferir o portfólio agora. Nada foi salvo; "
-                "tente de novo.",
-                "codigo": "indisponivel",
-            },
-        )
-    if not removidos:
-        return None
-    return JSONResponse(
-        status_code=409, content={"detail": _TEXTO_TRAVADO, "codigo": "texto_portfolio_travado"}
-    )
+        raise _NaoConferido from erro
+    if removidos:
+        raise _Travado
 
 
 def _bio(modulo: Modulo, bio: str | None) -> str | None:
@@ -553,31 +588,34 @@ def cadastrar(
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
 ) -> PerfilProfissionalOut:
-    if modulo.repo.obter(usuario.id) is not None:
-        raise HTTPException(409, "Você já tem cadastro de profissional.")
-    perfil = PerfilProfissional(
-        usuario_id=usuario.id,
-        status="em_analise",
-        bio=_bio(modulo, corpo.bio),
-        categorias=_categorias(modulo, corpo.categorias),
-        regioes=_regioes(modulo, corpo.regioes),
-        disponibilidade=_disponibilidade(modulo, corpo.disponibilidade),
-        portfolio=_portfolio(
-            modulo,
-            corpo.portfolio,
-            foto_propria=partial(_e_foto_do_proprio, request, usuario.id),
-        ),
-        criado_em=contexto.agora(),
-        # Termos 3.7: `atende_remoto` é ignorado (app antigo que só marcava remoto continua
-        # cadastrando, como presencial).
-        atende_presencial=corpo.atende_presencial or corpo.atende_remoto,
-        atende_remoto=False,
-    )
-    _exigir_alguma_modalidade(perfil)
-    travado = _trava_de_texto(request, contexto, usuario.id, (), perfil.portfolio)
-    if travado is not None:
-        return travado
-    modulo.repo.salvar(perfil)
+    foto_propria = _fotos_proprias(request, usuario.id, corpo.portfolio, set())
+    try:
+        with contexto.transacao(), modulo.repo.sob_trava(usuario.id):
+            if modulo.repo.obter(usuario.id) is not None:
+                raise HTTPException(409, "Você já tem cadastro de profissional.")
+            perfil = PerfilProfissional(
+                usuario_id=usuario.id,
+                status="em_analise",
+                bio=_bio(modulo, corpo.bio),
+                categorias=_categorias(modulo, corpo.categorias),
+                regioes=_regioes(modulo, corpo.regioes),
+                disponibilidade=_disponibilidade(modulo, corpo.disponibilidade),
+                portfolio=_portfolio(
+                    modulo,
+                    corpo.portfolio,
+                    foto_propria=foto_propria,
+                ),
+                criado_em=contexto.agora(),
+                # Termos 3.7: `atende_remoto` é ignorado (app antigo que só marcava remoto continua
+                # cadastrando, como presencial).
+                atende_presencial=corpo.atende_presencial or corpo.atende_remoto,
+                atende_remoto=False,
+            )
+            _exigir_alguma_modalidade(perfil)
+            _exigir_texto_liberado(contexto, usuario.id, (), perfil.portfolio, foto_propria)
+            modulo.repo.salvar(perfil)
+    except (_NaoConferido, _Travado) as erro:
+        return _resposta_da_trava(erro)
     return _perfil_out(modulo, perfil)
 
 
@@ -613,54 +651,68 @@ def editar_perfil(
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
 ) -> PerfilProfissionalOut:
-    atual = _perfil_do_usuario(modulo, usuario)
-    enviados = corpo.model_fields_set
-    categorias = atual.categorias
-    if corpo.categorias is not None:
-        novas = _categorias(modulo, corpo.categorias)
-        travado = atual.status == "aprovado" or any(
-            v.status in ("enviada", "em_analise", "aprovada")
-            for v in contexto.verificacoes.da_pessoa(usuario.id)
-        )
-        if travado and set(novas) != set(atual.categorias):
-            raise HTTPException(
-                409,
-                "Suas categorias estão vinculadas à sua verificação e não podem ser alteradas.",
-            )
-        categorias = novas
-    novo = replace(
-        atual,
-        bio=_bio(modulo, corpo.bio) if "bio" in enviados else atual.bio,
-        categorias=categorias,
-        regioes=_regioes(modulo, corpo.regioes) if corpo.regioes is not None else atual.regioes,
-        disponibilidade=_disponibilidade(modulo, corpo.disponibilidade)
-        if corpo.disponibilidade is not None
-        else atual.disponibilidade,
-        portfolio=_portfolio(
-            modulo,
-            corpo.portfolio,
-            atual.portfolio,
-            partial(_e_foto_do_proprio, request, usuario.id),
-        )
-        if corpo.portfolio is not None
-        else atual.portfolio,
-        atende_presencial=atual.atende_presencial
-        if corpo.atende_presencial is None
-        else corpo.atende_presencial,
-        # Termos 3.7: ninguém passa a atender remoto; quem já atendia só pode desligar.
-        atende_remoto=atual.atende_remoto and corpo.atende_remoto is not False,
-        disponivel_agora=atual.disponivel_agora
-        if corpo.disponivel_agora is None
-        else corpo.disponivel_agora,
+    # os envios são conferidos antes da fila; o perfil é relido dentro dela
+    antes = _perfil_do_usuario(modulo, usuario)
+    foto_propria = _fotos_proprias(
+        request, usuario.id, corpo.portfolio or [], {i.descricao for i in antes.portfolio}
     )
-    if corpo.atende_remoto and not (novo.atende_presencial or novo.atende_remoto):
-        novo = replace(novo, atende_presencial=atual.atende_presencial)  # o pedido foi ignorado
-    _exigir_alguma_modalidade(novo)
-    if corpo.portfolio is not None:
-        travado = _trava_de_texto(request, contexto, usuario.id, atual.portfolio, novo.portfolio)
-        if travado is not None:
-            return travado
-    modulo.repo.salvar(novo)
+    try:
+        with contexto.transacao(), modulo.repo.sob_trava(usuario.id):
+            atual = _perfil_do_usuario(modulo, usuario)
+            enviados = corpo.model_fields_set
+            categorias = atual.categorias
+            if corpo.categorias is not None:
+                novas = _categorias(modulo, corpo.categorias)
+                travado = atual.status == "aprovado" or any(
+                    v.status in ("enviada", "em_analise", "aprovada")
+                    for v in contexto.verificacoes.da_pessoa(usuario.id)
+                )
+                if travado and set(novas) != set(atual.categorias):
+                    raise HTTPException(
+                        409,
+                        "Suas categorias estão vinculadas à sua verificação e não podem "
+                        "ser alteradas.",
+                    )
+                categorias = novas
+            novo = replace(
+                atual,
+                bio=_bio(modulo, corpo.bio) if "bio" in enviados else atual.bio,
+                categorias=categorias,
+                regioes=_regioes(modulo, corpo.regioes)
+                if corpo.regioes is not None
+                else atual.regioes,
+                disponibilidade=_disponibilidade(modulo, corpo.disponibilidade)
+                if corpo.disponibilidade is not None
+                else atual.disponibilidade,
+                portfolio=_portfolio(
+                    modulo,
+                    corpo.portfolio,
+                    atual.portfolio,
+                    foto_propria,
+                )
+                if corpo.portfolio is not None
+                else atual.portfolio,
+                atende_presencial=atual.atende_presencial
+                if corpo.atende_presencial is None
+                else corpo.atende_presencial,
+                # Termos 3.7: ninguém passa a atender remoto; quem já atendia só pode desligar.
+                atende_remoto=atual.atende_remoto and corpo.atende_remoto is not False,
+                disponivel_agora=atual.disponivel_agora
+                if corpo.disponivel_agora is None
+                else corpo.disponivel_agora,
+            )
+            if corpo.atende_remoto and not (novo.atende_presencial or novo.atende_remoto):
+                novo = replace(
+                    novo, atende_presencial=atual.atende_presencial
+                )  # o pedido foi ignorado
+            _exigir_alguma_modalidade(novo)
+            if corpo.portfolio is not None:
+                _exigir_texto_liberado(
+                    contexto, usuario.id, atual.portfolio, novo.portfolio, foto_propria
+                )
+            modulo.repo.salvar(novo)
+    except (_NaoConferido, _Travado) as erro:
+        return _resposta_da_trava(erro)
     return _perfil_out(modulo, novo)
 
 
@@ -688,9 +740,11 @@ def salvar_conta_recebimento(
     contexto: Contexto = Depends(obter_contexto),
     modulo: Modulo = Depends(obter_modulo),
 ) -> ContaRecebimentoOut:
-    atual = _perfil_do_usuario(modulo, usuario)
-    nova = _normalizar_conta_recebimento(corpo, usuario.id, contexto)
-    modulo.repo.salvar(replace(atual, conta_recebimento=nova))
+    with contexto.transacao(), modulo.repo.sob_trava(usuario.id):
+        # salvar regrava o perfil inteiro: relido na fila, não devolve um portfólio antigo
+        atual = _perfil_do_usuario(modulo, usuario)
+        nova = _normalizar_conta_recebimento(corpo, usuario.id, contexto)
+        modulo.repo.salvar(replace(atual, conta_recebimento=nova))
     auditoria = contexto.extras.get("auditoria")
     if auditoria is not None:
         auditoria.registrar(

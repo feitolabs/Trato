@@ -626,16 +626,17 @@ def remover_texto_do_portfolio(
     erro, modulo = _alvo_do_portfolio(profissional_id, request, operador, admin, contexto)
     if erro is not None:
         return erro
-    perfil = modulo.repo.obter(profissional_id)
-    grupo = next(
-        (
-            g
-            for achado, g in _agrupar_por_id(perfil.portfolio if perfil else ()).items()
-            if _chave(achado) == _chave(texto_id)
-        ),
-        None,
-    )
-    with contexto.transacao():
+    with contexto.transacao(), modulo.repo.sob_trava(profissional_id):
+        # na fila do perfil: o profissional não salva entre esta leitura e a gravação
+        perfil = modulo.repo.obter(profissional_id)
+        grupo = next(
+            (
+                g
+                for achado, g in _agrupar_por_id(perfil.portfolio if perfil else ()).items()
+                if _chave(achado) == _chave(texto_id)
+            ),
+            None,
+        )
         if grupo is None:
             # repetição depois de o profissional apagar o item: a remoção já feita responde
             anterior = portfolio_removido.remocoes_vigentes(

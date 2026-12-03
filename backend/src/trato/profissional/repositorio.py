@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import re
+import threading
 import unicodedata
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
@@ -238,6 +240,10 @@ class ResultadoBusca:
 
 
 class RepositorioProfissionais(Protocol):
+    def sob_trava(self, usuario_id: str) -> AbstractContextManager[None]:
+        """Fila por profissional para o perfil: quem salva e quem remove texto (21.9) lê,
+        confere e grava um de cada vez. Usar dentro de `contexto.transacao()` e reler DENTRO."""
+
     def obter(self, usuario_id: str) -> PerfilProfissional | None: ...
 
     def salvar(self, perfil: PerfilProfissional) -> None: ...
@@ -322,6 +328,15 @@ def _match_exato_bairro(p: PerfilProfissional, filtro: FiltroBusca) -> bool:
 class ProfissionaisEmMemoria:
     def __init__(self) -> None:
         self._itens: dict[str, PerfilProfissional] = {}
+        self._filas: dict[str, threading.RLock] = {}
+        self._guarda_filas = threading.Lock()
+
+    @contextmanager
+    def sob_trava(self, usuario_id: str) -> Iterator[None]:
+        with self._guarda_filas:
+            fila = self._filas.setdefault(usuario_id, threading.RLock())
+        with fila:
+            yield
 
     def obter(self, usuario_id: str) -> PerfilProfissional | None:
         return self._itens.get(usuario_id)

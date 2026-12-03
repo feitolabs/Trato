@@ -8,7 +8,8 @@ profissionais APROVADOS (e usuário ativo) e nada de dado pessoal sensível.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 
@@ -275,6 +276,15 @@ class ProfissionaisPostgres:
                 params,
             ).fetchall()
         return [str(l["usuario_id"]) for l in linhas]  # noqa: E741
+
+    @contextmanager
+    def sob_trava(self, usuario_id: str) -> Iterator[None]:
+        """Trava consultiva até o fim da transação. Semente 219, própria: a 11 é a de
+        `medidas.criar`, que a remoção toma DEPOIS desta; com a mesma, haveria impasse."""
+        usuario = exigir_uuid(usuario_id, "profissional")
+        with self._banco.transacao() as con:
+            con.execute("select pg_advisory_xact_lock(hashtextextended(%s, 219))", (usuario,))
+            yield
 
     def salvar(self, perfil: PerfilProfissional) -> None:
         usuario = exigir_uuid(perfil.usuario_id, "profissional")

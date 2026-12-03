@@ -112,7 +112,10 @@ class DocumentoGuardado:
 
 class RepositorioUploads(Protocol):
     def salvar_solicitacao(self, s: Solicitacao) -> None: ...
-    def solicitacao(self, solicitacao_id: str) -> Solicitacao | None: ...
+    def solicitacao(self, solicitacao_id: str, estrito: bool = False) -> Solicitacao | None:
+        """`estrito`: falha ao ler sobe, em vez de parecer que o envio não existe."""
+        ...
+
     def salvar_midia(self, m: Midia) -> None: ...
     def midia(self, midia_id: str) -> Midia | None: ...
     def midias_do_pedido(self, pedido_id: str, finalidades: tuple[str, ...]) -> list[Midia]: ...
@@ -140,7 +143,7 @@ class UploadsEmMemoria:
     def salvar_solicitacao(self, s: Solicitacao) -> None:
         self.solicitacoes[s.id] = s
 
-    def solicitacao(self, solicitacao_id: str) -> Solicitacao | None:
+    def solicitacao(self, solicitacao_id: str, estrito: bool = False) -> Solicitacao | None:
         return self.solicitacoes.get(solicitacao_id)
 
     def salvar_midia(self, m: Midia) -> None:

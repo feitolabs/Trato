@@ -79,7 +79,7 @@ class UploadsPostgres:
             logger.warning("Falha ao salvar solicitacao de upload no banco: %s", err)
             self._memoria.salvar_solicitacao(s)
 
-    def solicitacao(self, solicitacao_id: str) -> Solicitacao | None:
+    def solicitacao(self, solicitacao_id: str, estrito: bool = False) -> Solicitacao | None:
         sol_id = como_uuid(solicitacao_id)
         if not sol_id:
             return self._memoria.solicitacao(solicitacao_id)
@@ -112,6 +112,8 @@ class UploadsPostgres:
                         registro_id=_para_hex(row["registro_id"]) if row["registro_id"] else None,
                     )
         except Exception as err:
+            if estrito:
+                raise BancoIndisponivel("Não foi possível ler o envio.") from err
             logger.debug("Falha ao buscar solicitacao de upload no banco: %s", err)
 
         return self._memoria.solicitacao(solicitacao_id)

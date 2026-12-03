@@ -15,6 +15,7 @@ from test_profissional_upload import JPEG_COM_EXIF, _aprovar, cadastrar, e2  # n
 
 from trato.api.rotas_profissional_cadastro import _texto
 from trato.persistencia.erros import BancoIndisponivel
+from trato.persistencia.uploads import UploadsPostgres
 from trato.profissional.repositorio import ItemPortfolio
 
 # id com um trecho que a máscara toma por telefone
@@ -130,25 +131,62 @@ def test_a_excecao_nao_vale_para_o_titulo(cena):
     assert OCULTO in r.json()["portfolio"][0]["titulo"]
 
 
+def nao_conferido(e2, descricao: str) -> None:
+    """503: nem passa sem máscara, nem se grava a referência estragada. Nada muda."""
+    antes = e2.modulo.repo.obter("pro-1")
+    r = e2.amb.cliente.patch(
+        "/v1/profissional/perfil",
+        headers=cab("t-prof"),
+        json={"bio": "Outra", "portfolio": [{"titulo": "Trabalho 1", "descricao": descricao}]},
+    )
+    assert (r.status_code, r.json()["codigo"]) == (503, "indisponivel"), r.text
+    assert e2.modulo.repo.obter("pro-1") == antes
+
+
 @pytest.mark.parametrize("erro", [BancoIndisponivel("fora"), RuntimeError("quebrou")])
-def test_falha_ao_conferir_o_envio_mascara(cena, monkeypatch, erro):
+def test_falha_ao_conferir_o_envio_responde_503(cena, monkeypatch, erro):
     ref = f"[Foto:{envio(cena)}]"
 
     def falha(*_):
         raise erro
 
     monkeypatch.setattr(cena.repo, "solicitacao", falha)
-    assert OCULTO in salvar(cena, ref)
+    nao_conferido(cena, ref)
+    assert OCULTO in salvar(cena, "Ligue 31 99999-8888")  # o que não é referência segue igual
+    monkeypatch.undo()
+    assert salvar(cena, ref) == ref
 
 
-def test_resposta_estranha_ou_sem_servico_de_envios_mascara(cena, monkeypatch):
+def test_resposta_estranha_ou_sem_servico_de_envios_responde_503(cena, monkeypatch):
     ref = f"[Foto:{envio(cena)}]"
     monkeypatch.setattr(cena.repo, "solicitacao", lambda *_: SimpleNamespace(id=ID))
-    assert OCULTO in salvar(cena, ref)
+    nao_conferido(cena, ref)
     monkeypatch.undo()
-    salvar(cena, "Outro item")
     monkeypatch.setattr(cena.amb.cliente.app.state, "servico_uploads", None)
-    assert OCULTO in salvar(cena, ref)
+    nao_conferido(cena, ref)
+
+
+def test_referencia_ja_gravada_nao_precisa_de_conferencia(cena, monkeypatch):
+    ref = f"[Foto:{envio(cena)}]"
+    assert salvar(cena, ref) == ref
+
+    def falha(*_):
+        raise BancoIndisponivel("fora")
+
+    monkeypatch.setattr(cena.repo, "solicitacao", falha)
+    assert salvar(cena, ref) == ref
+
+
+class _BancoQuebrado:
+    def transacao(self):
+        raise BancoIndisponivel("fora")
+
+
+def test_a_consulta_do_envio_no_banco_so_engole_a_falha_fora_do_modo_estrito():
+    repo = UploadsPostgres(_BancoQuebrado())
+    assert repo.solicitacao(uuid.uuid4().hex) is None
+    with pytest.raises(BancoIndisponivel):
+        repo.solicitacao(uuid.uuid4().hex, True)
 
 
 def test_o_que_ja_estava_estragado_no_perfil_nao_e_consertado(cena):
