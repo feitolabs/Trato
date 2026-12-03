@@ -6,11 +6,19 @@ from decimal import Decimal
 
 import pytest
 
+from .conftest import montar_cenario
 from .test_fluxo_postgres import acao, foto
 from .test_rotas_app_postgres import get, post
 from .test_rotas_pedido_contrato_postgres import _em_andamento
 
 pytestmark = pytest.mark.integracao
+
+
+@pytest.fixture(scope="module")
+def cenario(tmp_path_factory):
+    """Banco só deste arquivo: a média exata exige que o profissional não tenha avaliações de
+    vizinhos, e avaliação é imutável (não se apaga)."""
+    yield from montar_cenario(tmp_path_factory.mktemp("pg_nota_decimal"))
 
 
 def _concluir(c) -> str:
@@ -30,12 +38,6 @@ def _concluir(c) -> str:
 
 def test_nota_decimal_grava_recalcula_media_e_aceita_ausente_no_postgres(cenario):
     c = cenario
-    # Limpa avaliações anteriores do profissional no banco compartilhado para média exata.
-    with c.local.admin() as con:
-        con.execute(
-            "delete from public.avaliacoes where avaliado_id = %s", (c.ids["profissional"],)
-        )
-
     pedido_1 = _concluir(c)
     # 4.2 com nota_geral 5 -> 422
     invalida = post(
