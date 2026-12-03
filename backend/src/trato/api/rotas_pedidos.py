@@ -73,6 +73,7 @@ from trato.api.modelos import (
 from trato.api.recorrencias import SEM_REMOTO
 from trato.api.regra_contratada import dias_de_garantia
 from trato.api.repositorios import Contrato, DadosPedido, EnderecoPedido
+from trato.api.rotas_mei import servico_mei
 from trato.api.rotas_upload import urls_fotos_do_pedido
 from trato.api.servicos import (
     ator_de,
@@ -590,6 +591,14 @@ def mudar_estado(
         raise
     if com_codigo:
         contexto.limite_codigo.acertou(pedido.id)
+    # 4.6 e 19.1: orçamento antigo de quem não tem MEI válido não vira contrato. O texto ao
+    # cliente não revela a situação cadastral do profissional.
+    if acao is Acao.ACEITAR_ORCAMENTO and not servico_mei(request).liberado(
+        transicao.pedido.profissional_id
+    ):
+        raise HTTPException(
+            409, "Este profissional não pode receber novos serviços agora. Escolha outro orçamento."
+        )
     espera = None
     if acao is Acao.REGISTRAR_CLIENTE_AUSENTE:  # 7.6: 20 min sem resposta depois da chegada
         espera = ausencia.conferir_espera(contexto, pedido)

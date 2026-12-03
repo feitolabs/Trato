@@ -41,6 +41,7 @@ from trato.api.moedas import (
 from trato.api.repositorios import Contrato, ItemOrcamento
 from trato.api.repositorios_app import NotaMaterial, PedidoAberto, RecusaPedido
 from trato.api.rotas_app import AvaliacaoOut, AvaliarIn, PedidoAbertoOut, PerfilOut
+from trato.api.rotas_mei import servico_mei
 from trato.api.rotas_pedidos import MENSAGEM_SO_POR_PROPOSTA, respostas_out
 from trato.api.rotas_upload import urls_fotos_do_pedido
 from trato.api.selo import exigir_selo_para_orcar
@@ -83,6 +84,7 @@ from trato.pedidos.estados import (
 )
 from trato.persistencia.erros import NaoEncontrado
 from trato.persistencia.usuarios import nome_de_exibicao
+from trato.profissional.mei import MENSAGEM_BLOQUEIO
 from trato.profissional.nota import minimo_de_avaliacoes, nota_visivel
 from trato.seguranca.config import obter_config_seguranca
 from trato.seguranca.texto_livre import limpar_texto
@@ -1308,6 +1310,8 @@ def _publicar_nova_versao_orcamento(
     )
     exigir_contato_livre(contexto, pedido, profissional_id)
     exigir_selo_para_orcar(contexto, profissional_id)  # 10.3
+    if not servico_mei(request).liberado(profissional_id):  # 4.6 e 19.1
+        raise HTTPException(422, MENSAGEM_BLOQUEIO)
     _exigir_orcamento_completo(detalhe, prazo_final)
     novo_id = contexto.orcamentos.enviar(
         pedido_id=pedido.id,

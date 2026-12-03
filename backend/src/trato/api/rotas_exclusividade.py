@@ -26,9 +26,11 @@ from trato.api.exclusividades import (
     Exclusividade,
 )
 from trato.api.moedas import saldo_profissional
+from trato.api.rotas_mei import servico_mei
 from trato.api.servicos import nome_abreviado
 from trato.api.visibilidade import pedido_visivel_ao_profissional
 from trato.pedidos.estados import Estado
+from trato.profissional.mei import MENSAGEM_BLOQUEIO
 from trato.profissional.nota import minimo_de_avaliacoes, nota_visivel
 
 router = APIRouter(prefix="/v1", tags=["exclusividade"])
@@ -188,6 +190,8 @@ def solicitar_exclusividade(
         and pedido_visivel_ao_profissional(contexto, pedido.id, usuario.id) is None
     ):
         return _erro(403, "fora_da_area", "Você não atende a categoria ou a região deste pedido.")
+    if not servico_mei(request).liberado(usuario.id):  # não cobra Tratinhos de quem não orça
+        return _erro(422, "mei_obrigatorio", MENSAGEM_BLOQUEIO)
     cfg = contexto.moedas.config()
     try:
         r = contexto.exclusividades.solicitar(

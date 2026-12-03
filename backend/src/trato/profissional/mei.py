@@ -57,7 +57,7 @@ MENSAGEM_BLOQUEIO = (
 class ConfigMei:
     """Valores ajustáveis (env `TRATO_MEI_*`); nada fixo no código das regras."""
 
-    obrigatorio: bool = False  # liga o bloqueio de orçamento; sem persistência fica desligado
+    obrigatorio: bool = True  # Termos 4.6 e 19.1; só `TRATO_MEI_OBRIGATORIO=false` desliga
     cache_horas: int = 24
     timeout_segundos: float = 3.0
     tentativas_extras: int = 1
@@ -74,7 +74,7 @@ def obter_config_mei() -> ConfigMei:
 
     return ConfigMei(
         obrigatorio=os.environ.get("TRATO_MEI_OBRIGATORIO", "").strip().lower()
-        in ("1", "true", "sim"),
+        not in ("0", "false", "nao", "não"),
         cache_horas=_num("TRATO_MEI_CACHE_HORAS", padrao.cache_horas, int),
         timeout_segundos=_num("TRATO_MEI_TIMEOUT_S", padrao.timeout_segundos, float),
         tentativas_extras=_num("TRATO_MEI_TENTATIVAS_EXTRAS", padrao.tentativas_extras, int),

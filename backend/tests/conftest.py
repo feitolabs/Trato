@@ -15,3 +15,7 @@ Config.model_config["env_file"] = None  # nunca ler o `.env` da raiz nos testes
 for _campo in Config.model_fields:
     os.environ.pop(_campo.upper(), None)  # nem variáveis já exportadas no shell
 obter_config.cache_clear()
+
+# MEI é obrigatório por padrão no produto. Os testes que não são sobre MEI usam profissionais sem
+# CNPJ: desligam aqui, antes de importar `trato`. Os testes de MEI ligam de forma explícita.
+os.environ.setdefault("TRATO_MEI_OBRIGATORIO", "false")

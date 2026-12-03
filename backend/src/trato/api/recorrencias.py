@@ -489,6 +489,10 @@ def gerar_visitas(
             continue
         if contexto.selos.retirada_aberta(rec.profissional_id):
             continue  # 10.3: sem selo não nasce orçamento; a série volta com a regularização
+        from trato.api.rotas_mei import mei_liberado
+
+        if not mei_liberado(contexto, rec.profissional_id):
+            continue  # Termos 4.6: sem MEI não nasce orçamento; a série volta com o MEI válido
         data = rec.proxima_visita_em
         try:
             with contexto.transacao():

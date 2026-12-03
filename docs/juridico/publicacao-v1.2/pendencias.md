@@ -1,6 +1,6 @@
 # Pendências para publicação — Termos de Uso v1.2
 
-Lista completa dos **27 trechos `[PREENCHER: ...]`** (18 itens distintos) presentes em `docs/juridico/publicacao-v1.2/termos-de-uso-v1.2.md` que precisam de informação ou decisão do João antes da publicação.
+Lista completa dos **20 trechos `[PREENCHER: ...]`** (13 itens distintos) restantes em `docs/juridico/publicacao-v1.2/termos-de-uso-v1.2.md` — além de **7 trechos `[PREENCHER: ...]`** em `docs/juridico/publicacao-v1.2/politica-de-privacidade-v1.2.md` — que precisam de informação ou decisão do João antes da publicação.
 
 > **Já preenchidos pelos ajustes de 25/11/2026 (`docs/juridico/termos-v1.2-ajustes.md`):**
 > - E-mail do SAC: `suporte@tratofeitolabs.com.br`
@@ -8,10 +8,13 @@ Lista completa dos **27 trechos `[PREENCHER: ...]`** (18 itens distintos) presen
 > - Cidades do Piloto e feriados locais: `Belo Horizonte/MG` e `Divinópolis/MG`
 > - Profissional: exigência de CNPJ ativo de MEI (qualquer atividade; ME e LTDA não entram) nas cláusulas `4.3`, `4.6`, `10.1` e `19.1`
 
-> **Já resolvidos, não perguntar de novo (revisão de 26/11, pelos registros):**
-> - Itens 10 (4.2) e 11 (13.6): decididos em 25/11 (`termos-v1.2-ajustes.md`, itens 4 e 6). Falta só passar para o texto.
-> - Itens 12 a 14 (5 anos, 90 dias, 7 dias): usar os valores do documento (ajustes, item 5: "restante aprovado como está"; leitura do Mestre).
-> - 6.9, devolução: não é pergunta ao João; seguir o texto (ver 6.10 e 8.6). Mudança de código com dinheiro ainda pede OK antes.
+> **Preenchidos no texto em 03/12/2026 (OK do João em 03/12; decisões de 25/11 e revisão de 26/11):**
+> - Item 10 (`4.2`, ajustes item 4): confirmação da conta apenas por e-mail (removido marcador de revisão sobre dispensa de WhatsApp/SMS).
+> - Item 11 (`13.6`, ajustes item 6): exclusividade de 48h impede que o Pedido seja enviado a outros Profissionais durante o prazo.
+> - Item 12 (`14.8`, `16.3`, `Anexo II` e seção 5 de `politica-de-privacidade-v1.2.md`): prazo de guarda fixado em **5 anos**.
+> - Item 13 (`20.9`): prazo para pedir retorno após encerramento fixado em **90 dias**.
+> - Item 14 (`Anexo I — I.5`): aviso de vencimento dos Tratinhos fixado em **7 dias** de antecedência.
+> - Nota (`6.9`, devolução): não é pergunta ao João; seguir o texto (ver `6.10` e `8.6`). Mudança de código com dinheiro ainda pede OK antes.
 
 ---
 
@@ -38,26 +41,9 @@ Lista completa dos **27 trechos `[PREENCHER: ...]`** (18 itens distintos) presen
 
 ---
 
-## 3. Redação e decisões de produto
+## 3. Cláusulas opcionais e revisão jurídica
 
-| # | Campo em `termos-de-uso-v1.2.md` | Cláusula(s) | O que o João precisa informar |
-|---|---|---|---|
-| 10 | `[PREENCHER: revisão final de redação pelo João na cláusula 4.2]` | `4.2` | Confirmar ou ajustar o texto final da dispensa de confirmação do celular por WhatsApp/SMS (confirmando apenas por e-mail). |
-| 11 | `[PREENCHER: efeito exato da exclusividade de 48h — exemplo do texto: reservar o horário ou impedir que o Pedido seja enviado a outros Profissionais durante o prazo]` | `13.6` | Trocar o trecho entre colchetes pela descrição exata do efeito da exclusividade de 48 horas (conforme decisão de 25/11: por 48 h o Pedido não é enviado a outros Profissionais). |
-
----
-
-## 4. Prazos entre colchetes a confirmar
-
-| # | Campo em `termos-de-uso-v1.2.md` | Cláusula(s) | O que o João precisa informar |
-|---|---|---|---|
-| 12 | `[PREENCHER: 5]` (anos de guarda de registros de Pedidos, pagamentos, mensagens e provas) | `14.8`, `16.3`, `Anexo II` | Confirmar se o prazo de guarda fica em **5 anos** (ou outro prazo orientado pelo advogado/contador). |
-| 13 | `[PREENCHER: 90]` (dias para pedir retorno após encerramento da conta) | `20.9` | Confirmar se o prazo para solicitar retorno após encerramento fica em **90 dias** (ou outro). |
-| 14 | `[PREENCHER: 7]` (dias de antecedência do aviso de vencimento dos Tratinhos) | `Anexo I (I.5)` | Confirmar se o aviso de vencimento dos Tratinhos será enviado com **7 dias** de antecedência (e se o app/backend dispara nesse prazo). |
-
----
-
-## 5. Cláusulas opcionais e revisão jurídica
+*(Itens 10 a 14 foram preenchidos no texto em 03/12/2026; numeração original dos itens restantes preservada.)*
 
 | # | Campo em `termos-de-uso-v1.2.md` | Cláusula(s) | O que o João precisa informar / decidir |
 |---|---|---|---|

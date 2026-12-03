@@ -45,6 +45,20 @@ def servico_mei(request: Request) -> ServicoMei:
     return _PADRAO
 
 
+def mei_liberado(contexto: Contexto, profissional_id: str) -> bool:
+    """O mesmo que `servico_mei(...).liberado`, para a rotina, que não tem requisição."""
+    servico = contexto.extras.get("servico_mei")
+    if servico is None:
+        banco = contexto.extras.get("banco")
+        if banco is None:
+            servico = _PADRAO
+        else:
+            from trato.persistencia.mei import MeiPostgres
+
+            servico = ServicoMei(repo=MeiPostgres(banco))
+    return servico.liberado(profissional_id)
+
+
 class MeiIn(BaseModel):
     cnpj: str = Field(min_length=1, max_length=32, description="CNPJ, com ou sem pontuação.")
 

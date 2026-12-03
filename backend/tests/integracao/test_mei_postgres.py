@@ -23,6 +23,18 @@ from trato.profissional.mei import (
 pytestmark = pytest.mark.integracao
 
 
+@pytest.fixture(autouse=True)
+def _devolve_o_servico_do_app(request):
+    """O app é compartilhado: o serviço com MEI obrigatório não pode vazar para os vizinhos."""
+    if "cenario" not in request.fixturenames:
+        yield
+        return
+    estado = request.getfixturevalue("cenario").cliente.app.state
+    antes = getattr(estado, "servico_mei", None)
+    yield
+    estado.servico_mei = antes
+
+
 def cnpj_novo() -> str:
     """CNPJ com dígitos verificadores corretos e base única por chamada."""
     base = f"{uuid.uuid4().int % 10**8:08d}0001"

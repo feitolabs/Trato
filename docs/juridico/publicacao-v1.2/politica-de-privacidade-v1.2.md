@@ -78,7 +78,7 @@ Guardamos os dados pelo tempo necessário para cumprir as finalidades desta pol�
 - **Imagem facial (selfie) e documentos de verificação aprovados:** [PREENCHER: prazo de retenção da imagem facial e dos documentos de verificação aprovados — pelo menor prazo possível, conforme cláusulas 14.4 e 14.8 dos Termos].
 - **Documentos de verificação recusados ou substituídos:** até **90 dias** após a decisão para fins de auditoria antifraude, sendo eliminados em seguida.
 - **Registros de conexão e acesso à aplicação:** pelo mínimo de **6 meses**, conforme o art. 15 do Marco Civil da Internet (Lei nº 12.965/2014).
-- **Contratos, notas, histórico financeiro (ledger), mensagens e provas de pedidos pagos:** por **[PREENCHER: 5] anos** após a conclusão do serviço (ou até o fim de eventual disputa, processo ou investigação em andamento), para cumprimento de obrigações fiscais, contábeis e exercício regular de defesa em processos administrativos ou judiciais (prazos do Código de Defesa do Consumidor e do Código Civil).
+- **Contratos, notas, histórico financeiro (ledger), mensagens e provas de pedidos pagos:** por **5 anos** após a conclusão do serviço (ou até o fim de eventual disputa, processo ou investigação em andamento), para cumprimento de obrigações fiscais, contábeis e exercício regular de defesa em processos administrativos ou judiciais (prazos do Código de Defesa do Consumidor e do Código Civil).
 
 Vencidos os prazos acima, os dados são excluídos ou anonimizados. Quando você pede a **exclusão da conta**, seus dados pessoais de perfil são desativados e anonimizados conforme o fluxo de exclusão do sistema, mantendo-se apenas os registros financeiros e contratuais cujo armazenamento é exigido por lei, bloqueados para qualquer outro uso.
 

@@ -549,3 +549,14 @@ def test_postgres_chama_as_4_funcoes_com_a_assinatura_do_contrato():
     enc = repo.encerrar_por_pedido(str(ped), None, AGORA)  # cancelamento: profissional aceito nulo
     assert [(e.resultado, e.profissional_id) for e in enc] == [("cancelada", pro.hex)]
     assert chamadas[-1][1] == (str(ped), None, AGORA)
+
+
+def test_prioridade_paga_exige_mei_e_nao_cobra_sem_ele(amb):
+    from trato.profissional.mei import ConfigMei, ServicoMei
+
+    _ligar(amb)
+    _pedido(amb)
+    amb.cliente.app.state.servico_mei = ServicoMei(config=ConfigMei(obrigatorio=True))
+    r = _pedir(amb)
+    assert (r.status_code, r.json()["codigo"]) == (422, "mei_obrigatorio"), r.text
+    assert _saldo(amb) == 300

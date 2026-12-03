@@ -384,6 +384,9 @@ abstract final class RotasTrato {
       if (ehRecusaDoOrcamento(erro)) rethrow;
       if (context.mounted && erro is ErroTrato && erro.codigo == 'selo_retirado') {
         await _avisoSeloRetirado(context, erro.mensagem);
+      } else if (context.mounted && erro is ErroTrato && _faltaMei(erro)) {
+        // Nova versão ou contraproposta do profissional sem MEI.
+        await _avisoCnpjNecessario(context, erro.mensagem);
       } else if (context.mounted) {
         _aviso(context, erro);
       }
@@ -1603,7 +1606,7 @@ abstract final class RotasTrato {
     } on ErroTrato catch (erro) {
       if (context.mounted && erro.codigo == 'selo_retirado') {
         await _avisoSeloRetirado(context, erro.mensagem);
-      } else if (context.mounted && erro.codigoHttp == 422 && mensagemDeCnpj(erro.mensagem)) {
+      } else if (context.mounted && _faltaMei(erro)) {
         await _avisoCnpjNecessario(context, erro.mensagem);
       } else if (context.mounted) {
         _aviso(context, erro);
@@ -1614,6 +1617,11 @@ abstract final class RotasTrato {
       return false;
     }
   }
+
+  /// Recusa do servidor por falta de MEI válido (Termos 4.6 e 19.1).
+  static bool _faltaMei(ErroTrato erro) =>
+      erro.codigo == 'mei_obrigatorio' ||
+      (erro.codigoHttp == 422 && mensagemDeCnpj(erro.mensagem));
 
   static Future<void> _avisoCnpjNecessario(BuildContext context, String texto) {
     return showDialog<void>(

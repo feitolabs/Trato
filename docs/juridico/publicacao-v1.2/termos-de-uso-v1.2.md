@@ -118,7 +118,7 @@ As palavras abaixo têm o mesmo significado em todo o documento, no singular e n
 
 valores que estejam retidos.
 
-**4.2 Dados do cadastro.** Você informa nome, data de nascimento, celular e e-mail. Os dados devem ser verdadeiros, completos e atualizados. A confirmação da conta é feita por e-mail (a confirmação do celular por WhatsApp ou SMS foi dispensada; [PREENCHER: revisão final de redação pelo João na cláusula 4.2]).
+**4.2 Dados do cadastro.** Você informa nome, data de nascimento, celular e e-mail. Os dados devem ser verdadeiros, completos e atualizados. A confirmação da conta é feita por e-mail.
 
 **4.3 CPF.** Para Clientes, o CPF é opcional no cadastro. Ele pode ser solicitado quando necessário para pagamento, recebimento de valores, verificação de identidade, prevenção a fraude ou cumprimento de obrigação legal. Para Profissionais, o CPF e o CNPJ ativo de MEI (Microempreendedor Individual), de qualquer tipo de atividade, são exigidos — outras empresas (ME, LTDA) não entram —, e o Parceiro de Pagamento precisa identificar quem recebe.
 
@@ -422,7 +422,7 @@ O Trato não remove uma avaliação só porque ela é negativa ou desagradou ao 
 
 **13.5 Para que servem.** Os Tratinhos podem ser usados nas finalidades listadas no Anexo I, entre elas a exclusividade de 48 horas descrita na cláusula 13.6. O Trato pode incluir ou retirar finalidades, para o futuro, por aviso prévio (cláusula 23); a retirada de uma finalidade não cancela o que o Usuário já tenha contratado com ela.
 
-**13.6 Exclusividade de 48 horas.** O Cliente pode usar 100 Tratinhos (R$ 1,00 em valor de referência) para pedir a exclusividade de 48 horas em um Orçamento ou Profissional [PREENCHER: efeito exato da exclusividade de 48h — exemplo do texto: reservar o horário ou impedir que o Pedido seja enviado a outros Profissionais durante o prazo]. Durante as 48 horas, o efeito descrito no aplicativo vale para a negociação. Findo o prazo sem Contratação, a exclusividade termina e os Tratinhos usados não são devolvidos, salvo se o encerramento ocorrer por falha do Trato ou por desistência do Profissional, caso em que os Tratinhos são devolvidos com a validade original.
+**13.6 Exclusividade de 48 horas.** O Cliente pode usar 100 Tratinhos (R$ 1,00 em valor de referência) para pedir a exclusividade de 48 horas em um Orçamento ou Profissional, impedindo que o Pedido seja enviado a outros Profissionais durante o prazo. Durante as 48 horas, o efeito descrito no aplicativo vale para a negociação. Findo o prazo sem Contratação, a exclusividade termina e os Tratinhos usados não são devolvidos, salvo se o encerramento ocorrer por falha do Trato ou por desistência do Profissional, caso em que os Tratinhos são devolvidos com a validade original.
 
 **13.7 Tratinhos não alteram preço, nota nem garantia.** O uso de Tratinhos não aumenta o preço do serviço, não altera a nota ou os selos do Profissional (cláusula 12.5) e não reduz a Garantia do Trato nem qualquer direito do Usuário previsto em lei ou nestes Termos.
 
@@ -481,7 +481,7 @@ O Trato não vende dados pessoais.
 **14.8 Por quanto tempo guardamos.** O Trato guarda os dados pelo tempo necessário para a finalidade e para cumprir obrigações legais:
 
 - registros de acesso ao aplicativo: no mínimo 6 meses (Marco Civil, art. 15);
-- registros de Pedidos, pagamentos, mensagens e provas: por [PREENCHER: 5] anos após a conclusão do Pedido, para defesa em disputas e prazos prescricionais e fiscais (cláusula 16.3);
+- registros de Pedidos, pagamentos, mensagens e provas: por 5 anos após a conclusão do Pedido, para defesa em disputas e prazos prescricionais e fiscais (cláusula 16.3);
 - imagem facial e documentos de verificação: conforme a Política de Privacidade, pelo menor prazo possível;
 - dados de conta: enquanto a conta existir e, depois, pelos prazos acima.
 
@@ -523,7 +523,7 @@ SAC pelo canal da seção 25.
 
 **16.2 Valor dos registros.** Esses registros servem de prova entre as partes e perante o Trato. O Usuário reconhece que os registros eletrônicos do aplicativo, incluindo os códigos digitados e as fotos com data e hora, comprovam os atos praticados na sua conta. A regra é uma presunção: o Usuário pode apresentar prova em sentido contrário, no Trato ou em juízo, e o Trato não se recusa a examiná-la. Esta cláusula não inverte o ônus da prova contra o consumidor quando isso for vedado pelo Código de Defesa do Consumidor.
 
-**16.3 Por quanto tempo.** Os registros de Pedidos, pagamentos, mensagens e provas são guardados por [PREENCHER: 5] anos contados da conclusão do Pedido, e os registros de acesso por no mínimo 6 meses (cláusula 14.8). Se houver Disputa, processo ou investigação em andamento, a guarda dura até o fim deles.
+**16.3 Por quanto tempo.** Os registros de Pedidos, pagamentos, mensagens e provas são guardados por 5 anos contados da conclusão do Pedido, e os registros de acesso por no mínimo 6 meses (cláusula 14.8). Se houver Disputa, processo ou investigação em andamento, a guarda dura até o fim deles.
 
 **16.4 Acesso do Usuário aos registros.** O Usuário pode ver no aplicativo o histórico dos seus Pedidos e pedir cópia dos registros que lhe digam respeito, pelo SAC ou pelo Encarregado (cláusula 14.9). O Trato não entrega dados pessoais da outra parte além do necessário, salvo ordem judicial.
 
@@ -652,7 +652,7 @@ O descumprimento é infração grave (seção 20), sem prejuízo das medidas leg
 
 **20.8 Encerramento pelo Trato sem falta do Usuário.** O Trato pode encerrar a conta de um Usuário sem que ele tenha violado estes Termos (por exemplo, por encerramento do serviço ou por inatividade longa), mediante aviso com pelo menos 30 dias de antecedência, pagando o que for devido e atendendo às regras para Pedidos e Tratinhos já previstas.
 
-**20.9 Reincidência e retorno.** Quem teve a conta encerrada por infração grave pode ser impedido de criar nova conta. Em outros casos, o Usuário pode pedir o retorno depois de [PREENCHER: 90] dias, e o Trato analisa o pedido caso a caso, sem obrigação de aceitar quando houver risco a outras pessoas.
+**20.9 Reincidência e retorno.** Quem teve a conta encerrada por infração grave pode ser impedido de criar nova conta. Em outros casos, o Usuário pode pedir o retorno depois de 90 dias, e o Trato analisa o pedido caso a caso, sem obrigação de aceitar quando houver risco a outras pessoas.
 
 **20.10 Direitos preservados.** A suspensão ou o encerramento não impede o Usuário de buscar seus direitos no Trato, nos órgãos de defesa do consumidor ou na Justiça, nem o Trato de tomar as medidas legais cabíveis.
 
@@ -793,7 +793,7 @@ Este Regulamento integra os Termos (seção 13) e vale para todos os Tratinhos.
 | Exclusividade de 48 horas | 100 Tratinhos | Cláusula 13.6 |
 | Outros usos | Conforme informado no aplicativo | O Trato pode incluir ou retirar usos, por aviso prévio (cláusula 13.5) |
 
-**I.5 Validade.** 90 dias contados do crédito, salvo prazo diferente informado na campanha antes da participação. O aplicativo mostra o saldo e o vencimento de cada crédito, e avisa o Usuário com [PREENCHER: 7] dias de antecedência do vencimento. Os Tratinhos que vencem primeiro são usados primeiro.
+**I.5 Validade.** 90 dias contados do crédito, salvo prazo diferente informado na campanha antes da participação. O aplicativo mostra o saldo e o vencimento de cada crédito, e avisa o Usuário com 7 dias de antecedência do vencimento. Os Tratinhos que vencem primeiro são usados primeiro.
 
 **I.6 Limites.** O Trato pode limitar, por Usuário e por período, a quantidade de Tratinhos concedidos em uma campanha, informando o limite na própria campanha antes da participação.
 
@@ -840,7 +840,7 @@ Este quadro resume os principais prazos dos Termos. Se houver diferença entre o
 | Validade dos Tratinhos | 90 dias do crédito | 13.4 |
 | Resposta a pedido de direitos sobre dados pessoais | 15 dias | 14.9 |
 | Prazo mínimo de guarda dos registros de acesso | 6 meses | 14.8 |
-| Guarda dos registros de Pedidos e provas | [PREENCHER: 5] anos da conclusão do Pedido | 16.3 |
+| Guarda dos registros de Pedidos e provas | 5 anos da conclusão do Pedido | 16.3 |
 | Suspensão por mais de 7 dias ou encerramento | Decisão de Analista | 20.2 |
 | Contestação de suspensão ou encerramento | 30 dias do aviso; resposta em até 10 dias úteis | 20.5 |
 | Aviso de encerramento da conta pelo Trato sem falta do Usuário | 30 dias | 20.8 |

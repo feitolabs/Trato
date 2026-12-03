@@ -66,9 +66,14 @@ def test_mei_e_cadastro_sem_tipo_continuam_validos(tipo):
     assert svc.status("pro-1").mei_status is StatusMei.VALIDO and svc.liberado("pro-1")
 
 
-def test_exigencia_de_mei_segue_desligada_por_padrao(monkeypatch):
+@pytest.mark.parametrize(
+    ("valor", "liga"), [(None, True), ("", True), ("talvez", True), ("false", False), ("0", False)]
+)
+def test_exigencia_de_mei_ligada_por_padrao(monkeypatch, valor, liga):
     monkeypatch.delenv("TRATO_MEI_OBRIGATORIO", raising=False)
-    assert ServicoMei().config.obrigatorio is False
+    if valor is not None:
+        monkeypatch.setenv("TRATO_MEI_OBRIGATORIO", valor)
+    assert ServicoMei().config.obrigatorio is liga
 
 
 # --- 3) prazo para avaliar --------------------------------------------------------------------
