@@ -122,9 +122,7 @@ def test_remocao_no_meio_do_salvar_espera_e_ve_o_perfil_novo(cena, monkeypatch):
 
 
 def test_conta_de_recebimento_espera_e_nao_devolve_portfolio_antigo(cena, monkeypatch):
-    feitos = no_meio(
-        monkeypatch, rotas, "replace", lambda: editar(cena, FICA)
-    )
+    feitos = no_meio(monkeypatch, rotas, "replace", lambda: editar(cena, FICA))
     r = cena.pagto[0].put(
         "/v1/profissional/conta-recebimento",
         json={"tipo_pix": "email", "chave_pix": "pro@exemplo.com"},
