@@ -7,17 +7,23 @@ reverter a medida devolve a foto.
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from collections.abc import Callable, Sequence
+from typing import Any
 
 from trato.api.contexto import Contexto
 from trato.persistencia.medidas import Medida
-from trato.profissional.repositorio import ItemPortfolio, id_do_item
+from trato.profissional.repositorio import ItemPortfolio, id_da_bio, id_do_item
+
+log = logging.getLogger("trato.medidas")
 
 TIPO_MEDIDA = "remocao_conteudo"
 CONTEUDO_FOTO = "portfolio_foto"
 CONTEUDO_TEXTO = "portfolio_texto"
+CONTEUDO_AVATAR = "foto_perfil"  # conteudo_id: o envio
+CONTEUDO_BIO = "bio"  # conteudo_id: `id_da_bio`
 
 
 def mesmo_id(a: object, b: object) -> bool:
@@ -76,7 +82,44 @@ def cria_ou_altera_texto(
 def ids_de_textos_removidos(contexto: Contexto, profissional_id: str) -> set[str]:
     """Para a busca: ids como `id_do_item` os devolve (com hífen)."""
     achados = remocoes_vigentes(contexto, profissional_id, CONTEUDO_TEXTO)
+    achados |= remocoes_vigentes(contexto, profissional_id, CONTEUDO_BIO)
     return {str(uuid.UUID(chave)) for chave in achados}
+
+
+def bio_visivel(contexto: Contexto, profissional_id: str, bio: str | None) -> str | None:
+    """A biografia que outras pessoas podem ler. Sem conseguir conferir, nenhuma."""
+    if not bio:
+        return bio
+    try:
+        removidas = remocoes_vigentes(contexto, profissional_id, CONTEUDO_BIO)
+    except Exception:  # noqa: BLE001 - na dúvida, não mostra
+        log.warning("biografia não conferida", exc_info=True)
+        return None
+    return None if id_da_bio(bio).replace("-", "") in removidas else bio
+
+
+def avatares_removidos(contexto: Contexto, servico: Any, usuario_id: str) -> list[Any]:
+    """Os envios de foto de perfil removidos e em vigor. Falha ao ler sobe."""
+    envios = []
+    for medida in remocoes_vigentes(contexto, usuario_id, CONTEUDO_AVATAR).values():
+        envio = servico.repo.solicitacao(str(medida.conteudo_id).replace("-", ""), estrito=True)
+        if envio is None:
+            raise LookupError("envio da foto removida não encontrado")
+        envios.append(envio)
+    return envios
+
+
+def avatar_visivel(contexto: Contexto, servico: Any, usuario_id: str) -> str | None:
+    """Caminho da foto de perfil que pode ser entregue. Sem conseguir conferir, nenhum."""
+    try:
+        caminho = servico.repo.foto_perfil(usuario_id)
+        if not caminho:
+            return None
+        removidos = {e.caminho for e in avatares_removidos(contexto, servico, usuario_id)}
+    except Exception:  # noqa: BLE001 - o app e o site mostram as iniciais
+        log.warning("foto de perfil não conferida", exc_info=True)
+        return None
+    return None if caminho in removidos else caminho
 
 
 def fotos_removidas(contexto: Contexto, profissional_id: str) -> set[str]:

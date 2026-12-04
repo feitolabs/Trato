@@ -14,11 +14,13 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Protocol
 
 import httpx
+
+from trato.financeiro import periodo
 
 _DIGITOS = re.compile(r"\D")
 URL_BRASILAPI = "https://brasilapi.com.br/api/cnpj/v1/{cnpj}"
@@ -61,6 +63,14 @@ class ConfigMei:
     cache_horas: int = 24
     timeout_segundos: float = 3.0
     tentativas_extras: int = 1
+    aviso_em: date | None = None  # dia (Brasília) em que os profissionais foram avisados
+    prazo_aviso_dias: int = 30  # Termos 23.2: nunca menos que 30
+
+    def bloqueio_a_partir_de(self) -> date | None:
+        """Primeiro dia (Brasília) do bloqueio. Sem aviso datado ou desligado: nunca."""
+        if not self.obrigatorio or self.aviso_em is None:
+            return None
+        return self.aviso_em + timedelta(days=max(30, self.prazo_aviso_dias))
 
 
 def obter_config_mei() -> ConfigMei:
@@ -72,7 +82,14 @@ def obter_config_mei() -> ConfigMei:
         except ValueError:
             return valor
 
+    try:
+        aviso_em = date.fromisoformat(os.environ.get("TRATO_MEI_AVISO_EM", "").strip())
+    except ValueError:  # vazio ou mal escrito: sem data, sem bloqueio
+        aviso_em = None
+
     return ConfigMei(
+        aviso_em=aviso_em,
+        prazo_aviso_dias=_num("TRATO_MEI_PRAZO_AVISO_DIAS", padrao.prazo_aviso_dias, int),
         obrigatorio=os.environ.get("TRATO_MEI_OBRIGATORIO", "").strip().lower()
         not in ("0", "false", "nao", "não"),
         cache_horas=_num("TRATO_MEI_CACHE_HORAS", padrao.cache_horas, int),
@@ -323,8 +340,13 @@ class ServicoMei:
             tipo_cnpj="mei" if valido else None,
         )  # fmt: skip
 
+    def exigindo(self) -> bool:
+        """O bloqueio já está valendo hoje (dia de Brasília)?"""
+        inicio = self.config.bloqueio_a_partir_de()
+        return inicio is not None and self._agora().astimezone(periodo.BRASILIA).date() >= inicio
+
     def liberado(self, profissional_id: str) -> bool:
         """Pode enviar orçamento e receber? Sem o bloqueio ligado, todos passam."""
-        if not self.config.obrigatorio:
+        if not self.exigindo():
             return True
         return self.status(profissional_id).mei_status is StatusMei.VALIDO

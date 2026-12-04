@@ -12,7 +12,7 @@ import hashlib
 import logging
 import math
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -123,6 +123,7 @@ class RepositorioUploads(Protocol):
     def documento_por_caminho(self, caminho: str) -> DocumentoGuardado | None: ...
     def definir_foto_perfil(self, usuario_id: str, caminho: str) -> None: ...
     def foto_perfil(self, usuario_id: str) -> str | None: ...
+    def avatar_do_caminho(self, dono_id: str, caminho: str) -> Solicitacao | None: ...
     def portfolio_do_dono(
         self, dono_id: str, limite: int, estrito: bool = False
     ) -> list[Solicitacao]:
@@ -171,6 +172,20 @@ class UploadsEmMemoria:
 
     def foto_perfil(self, usuario_id: str) -> str | None:
         return self.fotos_de_perfil.get(str(usuario_id).replace("-", ""))
+
+    def avatar_do_caminho(self, dono_id: str, caminho: str) -> Solicitacao | None:
+        chave = str(dono_id).replace("-", "")
+        return next(
+            (
+                s
+                for s in self.solicitacoes.values()
+                if s.destino == "avatar"
+                and s.status == "concluida"
+                and s.caminho == caminho
+                and str(s.dono_id).replace("-", "") == chave
+            ),
+            None,
+        )
 
     def portfolio_do_dono(
         self, dono_id: str, limite: int, estrito: bool = False
@@ -257,7 +272,9 @@ class ServicoUploads:
         *,
         lat: float | None = None,
         lng: float | None = None,
+        removidos: Sequence[Solicitacao] = (),
     ) -> Solicitacao:
+        """`removidos`: fotos de perfil removidas do dono (21.9)."""
         sol = self.repo.solicitacao(solicitacao_id)
         if sol is None or str(sol.dono_id).replace("-", "") != str(dono_id).replace(
             "-", ""
@@ -283,8 +300,23 @@ class ServicoUploads:
         except (ErroUpload, ImagemInvalida) as erro:
             self.armazenamento.remover(sol.bucket, sol.caminho)  # arquivo suspeito não fica
             raise SolicitacaoInvalida(str(erro), 422) from None
-        self.armazenamento.gravar(sol.bucket, sol.caminho, dados, sol.content_type)
         sha = hashlib.sha256(dados).hexdigest()
+        if regra.registro == "avatar":
+            for removido in removidos:
+                try:
+                    antigo = self.armazenamento.ler(removido.bucket, removido.caminho)
+                except Exception:  # noqa: BLE001 - sem comparar, não aceita
+                    raise SolicitacaoInvalida(
+                        "Não foi possível conferir a foto agora. Tente de novo.", 503
+                    ) from None
+                if hashlib.sha256(antigo).hexdigest() == sha:
+                    self.armazenamento.remover(sol.bucket, sol.caminho)
+                    raise SolicitacaoInvalida(
+                        "Esta foto foi removida por violar direito autoral ou de imagem. "
+                        "Escolha outra; para discordar, conteste a medida.",
+                        409,
+                    )
+        self.armazenamento.gravar(sol.bucket, sol.caminho, dados, sol.content_type)
         agora = self.agora()
         registro_id = uuid.uuid4().hex
         if regra.registro == "midia":
@@ -322,7 +354,7 @@ class ServicoUploads:
             # A foto de perfil passa a ser esta; a anterior sai do bucket (sem sobra de rosto).
             anterior = self.repo.foto_perfil(dono_id)
             self.repo.definir_foto_perfil(dono_id, sol.caminho)
-            if anterior and anterior != sol.caminho:
+            if anterior and anterior not in {sol.caminho, *(r.caminho for r in removidos)}:
                 try:
                     self.armazenamento.remover(sol.bucket, anterior)
                 except Exception:  # noqa: BLE001 - "melhor esforço": a troca já valeu

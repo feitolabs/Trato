@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from conftest import AGORA, CLIENTE, OUTRO_PROFISSIONAL, PROFISSIONAL, cab
@@ -556,7 +556,9 @@ def test_prioridade_paga_exige_mei_e_nao_cobra_sem_ele(amb):
 
     _ligar(amb)
     _pedido(amb)
-    amb.cliente.app.state.servico_mei = ServicoMei(config=ConfigMei(obrigatorio=True))
+    amb.cliente.app.state.servico_mei = ServicoMei(
+        config=ConfigMei(obrigatorio=True, aviso_em=date(2026, 1, 1))
+    )
     r = _pedir(amb)
     assert (r.status_code, r.json()["codigo"]) == (422, "mei_obrigatorio"), r.text
     assert _saldo(amb) == 300

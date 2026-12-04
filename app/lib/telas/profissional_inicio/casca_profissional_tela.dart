@@ -14,6 +14,7 @@ import '../mensagens/modelos.dart';
 import 'detalhe_pedido_tela.dart';
 import 'filtros_pedidos_tela.dart';
 import 'inicio_profissional_tela.dart';
+import '../profissional_mei/mei.dart';
 import 'modelos.dart';
 import 'primeiros_passos.dart';
 import 'pedidos_profissional_tela.dart';
@@ -60,7 +61,12 @@ class CascaProfissionalTela extends StatefulWidget {
     this.atualizarQuando,
     this.carregarPrimeirosPassos,
     this.aoAbrirContaRecebimento,
+    this.servicoMei,
+    this.aoAbrirMei,
   });
+
+  final ServicoMei? servicoMei;
+  final Future<void> Function()? aoAbrirMei;
 
   /// Busca os dados da trilha dos primeiros passos; nulo = a trilha não aparece.
   /// Desistir da exclusividade pedida pelo cliente.
@@ -387,6 +393,8 @@ class _CascaProfissionalTelaState extends State<CascaProfissionalTela> {
         aoAbrirNotificacoes: widget.aoAbrirNotificacoes,
         aoUsarComoCliente: widget.aoUsarComoCliente,
         carregarPrimeirosPassos: widget.carregarPrimeirosPassos,
+        servicoMei: widget.servicoMei,
+        aoAbrirMei: widget.aoAbrirMei,
         aoCompletarPerfil: (destino) {
           if (destino == DestinoCompletar.contaRecebimento &&
               widget.aoAbrirContaRecebimento != null) {

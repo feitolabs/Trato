@@ -35,12 +35,20 @@ const kEfeitoRemoverTexto = 'O item deixa de aparecer para outras pessoas. A con
 const kEfeitoReverterRemocaoTexto = 'O texto volta a aparecer se ainda estiver no portfólio. O '
     'profissional é avisado da reversão; o motivo abaixo é interno.';
 
+const kEfeitoReverterRemocaoAvatar = 'Se a foto de perfil não tiver sido trocada, ela volta. O usuário é avisado da '
+    'reversão; o motivo abaixo é interno.';
+
+const kEfeitoReverterRemocaoBio = 'Volta a aparecer a biografia que continuar no perfil. O usuário é avisado da '
+    'reversão; o motivo abaixo é interno.';
+
 const kTextoForaDoPerfil = 'Este item não está mais no perfil. O texto removido está no aviso abaixo.';
 
 /// Frase da reversão de uma medida de remoção de conteúdo, conforme o que foi removido.
 String efeitoReverterRemocao(String? conteudoTipo) => switch (conteudoTipo) {
       'portfolio_foto' => kEfeitoReverterRemocaoFoto,
       'portfolio_texto' => kEfeitoReverterRemocaoTexto,
+      'foto_perfil' => kEfeitoReverterRemocaoAvatar,
+      'bio' => kEfeitoReverterRemocaoBio,
       _ => 'O conteúdo removido pode voltar a aparecer. O profissional é avisado da reversão; o motivo abaixo é '
           'interno.',
     };
@@ -140,7 +148,7 @@ class _SecaoPortfolioState extends State<SecaoPortfolio> with SomeComASessao, Au
     await mostrarModal<void>(
       context,
       largura: 560,
-      construir: (_) => _ModalRemover(
+      construir: (_) => ModalRemover(
         titulo: 'Remover foto do portfólio',
         consequencia: kEfeitoRemoverFoto,
         detalhes: [Linha('Foto enviada em', formatarData(foto.enviadaEm))],
@@ -331,7 +339,7 @@ class _SecaoTextosPortfolioState extends State<SecaoTextosPortfolio>
     await mostrarModal<void>(
       context,
       largura: 560,
-      construir: (_) => _ModalRemover(
+      construir: (_) => ModalRemover(
         titulo: 'Remover texto do portfólio',
         consequencia: kEfeitoRemoverTexto,
         aviso: kAvisoTextoTravado,
@@ -448,8 +456,9 @@ class _SecaoTextosPortfolioState extends State<SecaoTextosPortfolio>
 }
 
 /// Remoção de foto ou de texto: motivo, nota interna, revisão e confirmação.
-class _ModalRemover extends StatefulWidget {
-  const _ModalRemover({
+class ModalRemover extends StatefulWidget {
+  const ModalRemover({
+    super.key,
     required this.titulo,
     required this.consequencia,
     required this.detalhes,
@@ -473,10 +482,10 @@ class _ModalRemover extends StatefulWidget {
   final VoidCallback aoEnviar;
 
   @override
-  State<_ModalRemover> createState() => _ModalRemoverState();
+  State<ModalRemover> createState() => _ModalRemoverState();
 }
 
-class _ModalRemoverState extends State<_ModalRemover> with SomeComASessao {
+class _ModalRemoverState extends State<ModalRemover> with SomeComASessao {
   final _motivo = TextEditingController();
   final _nota = TextEditingController();
   bool _revisando = false;

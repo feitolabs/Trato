@@ -25,7 +25,10 @@ from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_a
 from trato.api.elogios import etiquetas_top
 from trato.api.maioridade import exigir_maioridade
 from trato.api.portfolio_removido import (
+    CONTEUDO_BIO,
     CONTEUDO_TEXTO,
+    avatar_visivel,
+    bio_visivel,
     cria_ou_altera_texto,
     fotos_removidas,
     ids_de_textos_removidos,
@@ -351,7 +354,36 @@ def _fotos_proprias(
     return foto_propria
 
 
+class _BioTravada(Exception):
+    """Há biografia removida em vigor e o pedido grava outra: 409, nada é salvo."""
+
+
+def _exigir_bio_liberada(
+    contexto: Contexto, usuario_id: str, antes: str | None, depois: str | None
+) -> None:
+    """21.9: com biografia removida em vigor, só dá para mantê-la ou apagá-la."""
+    if not depois or depois == antes:
+        return
+    try:
+        removidas = remocoes_vigentes(contexto, usuario_id, CONTEUDO_BIO)
+    except Exception as erro:  # noqa: BLE001 - na dúvida, não libera
+        _log_portfolio.warning("trava da biografia não conferida", exc_info=True)
+        raise _NaoConferido from erro
+    if removidas:
+        raise _BioTravada
+
+
 def _resposta_da_trava(erro: Exception) -> JSONResponse:
+    if isinstance(erro, _BioTravada):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": "Sua biografia foi removida por violação de direito. Enquanto a "
+                "remoção valer, você não pode escrever outra; para discordar, conteste a "
+                "medida. Nada foi salvo.",
+                "codigo": "bio_travada",
+            },
+        )
     if isinstance(erro, _Travado):
         return JSONResponse(
             status_code=409,
@@ -707,12 +739,13 @@ def editar_perfil(
                     novo, atende_presencial=atual.atende_presencial
                 )  # o pedido foi ignorado
             _exigir_alguma_modalidade(novo)
+            _exigir_bio_liberada(contexto, usuario.id, atual.bio, novo.bio)
             if corpo.portfolio is not None:
                 _exigir_texto_liberado(
                     contexto, usuario.id, atual.portfolio, novo.portfolio, foto_propria
                 )
             modulo.repo.salvar(novo)
-    except (_NaoConferido, _Travado) as erro:
+    except (_NaoConferido, _Travado, _BioTravada) as erro:
         return _resposta_da_trava(erro)
     return _perfil_out(modulo, novo)
 
@@ -988,7 +1021,7 @@ def buscar_profissionais(
             ProfissionalBuscaOut(
                 id=r.usuario_id,
                 nome=_nome_abreviado(r.nome),
-                bio=r.bio,
+                bio=bio_visivel(contexto, r.usuario_id, r.bio),
                 nivel_verificacao=r.nivel_verificacao,
                 selo_conferido_em=selos.get(r.usuario_id),
                 nota_publica=r.nota_publica,
@@ -1053,7 +1086,7 @@ def perfil_publico(
     avaliacoes = recebidas(profissional_id) if recebidas else ()
     base = _perfil_out(modulo, perfil)
     textos = _textos_para_os_outros(contexto, perfil)
-    if textos:  # 21.9: texto removido não pode continuar saindo de um cache
+    if textos or base.bio:  # 21.9: texto removido não pode continuar saindo de um cache
         resposta.headers["Cache-Control"] = "no-store"
     nomes = {
         c.id: f"{c.nome}/{c.uf}" if c.uf else c.nome for c in modulo.catalogo.cidades_publicas()
@@ -1091,7 +1124,7 @@ def perfil_publico(
         ),
         id=perfil.usuario_id,
         nome=_nome_abreviado(detalhe.nome),
-        bio=base.bio,
+        bio=bio_visivel(contexto, perfil.usuario_id, base.bio),
         nivel_verificacao=perfil.nivel_verificacao,
         selo_conferido_em=_datas_dos_selos(
             contexto, {perfil.usuario_id: perfil.nivel_verificacao}
@@ -1164,12 +1197,12 @@ class PerfilSitePublicoOut(BaseModel):
     )
 
 
-def _foto_publica(request: Request, profissional_id: str) -> str | None:
+def _foto_publica(request: Request, contexto: Contexto, profissional_id: str) -> str | None:
     servico = getattr(request.app.state, "servico_uploads", None)
     if servico is None:
         return None
     try:
-        caminho = servico.repo.foto_perfil(profissional_id)
+        caminho = avatar_visivel(contexto, servico, profissional_id)  # 21.9
         if not caminho:
             return None
         return servico.armazenamento.url_leitura("avatar", caminho, 300)
@@ -1256,10 +1289,12 @@ def perfil_publico_site(
         c.id: f"{c.nome}/{c.uf}" if c.uf else c.nome for c in modulo.catalogo.cidades_publicas()
     }
     nomes_categorias = {c.id: c.nome for c in modulo.catalogo.categorias_publicas()}
-    foto_url = _foto_publica(request, profissional_id)
+    foto_url = _foto_publica(request, contexto, profissional_id)
     portfolio = _portfolio_publico(request, contexto, profissional_id)
     # Com URL assinada não se guarda em cache: foto removida (21.9) não pode continuar saindo.
-    resposta.headers["Cache-Control"] = "no-store" if foto_url or portfolio else CACHE_PUBLICO
+    resposta.headers["Cache-Control"] = (
+        "no-store" if foto_url or portfolio or perfil.bio else CACHE_PUBLICO
+    )
     return PerfilSitePublicoOut(
         id=profissional_id,
         nome=_nome_abreviado(detalhe.nome),
@@ -1282,7 +1317,7 @@ def perfil_publico_site(
                 nomes_cidades[r.cidade_id] for r in perfil.regioes if r.cidade_id in nomes_cidades
             )
         ),
-        sobre=perfil.bio or None,
+        sobre=bio_visivel(contexto, profissional_id, perfil.bio) or None,
         portfolio=portfolio,
         avaliacoes_recentes=_avaliacoes_publicas(contexto, profissional_id),
     )

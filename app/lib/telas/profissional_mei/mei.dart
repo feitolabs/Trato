@@ -26,6 +26,8 @@ class DadosMei {
     this.validadoEm,
     this.podeOrcarEReceber = false,
     this.tipoCnpj,
+    this.bloqueioAPartirDe,
+    this.bloqueioAtivo,
   });
 
   factory DadosMei.deJson(Map<String, dynamic> j) {
@@ -41,6 +43,8 @@ class DadosMei {
       razaoSocial: texto(j['razao_social']),
       validadoEm: DateTime.tryParse('${j['validado_em']}'),
       podeOrcarEReceber: j['pode_orcar_e_receber'] == true,
+      bloqueioAPartirDe: DateTime.tryParse('${j['bloqueio_a_partir_de']}'),
+      bloqueioAtivo: j['bloqueio_ativo'] is bool ? j['bloqueio_ativo'] as bool : null,
       tipoCnpj: switch (j['tipo_cnpj']) {
         'mei' => 'mei',
         'outro' => 'outro',
@@ -55,6 +59,25 @@ class DadosMei {
   final String? razaoSocial;
   final DateTime? validadoEm;
   final bool podeOrcarEReceber;
+
+  /// Dia a partir do qual orçar exige MEI válido; nulo = sem data (ou backend antigo).
+  final DateTime? bloqueioAPartirDe;
+  /// Nulo = o backend não mandou.
+  final bool? bloqueioAtivo;
+
+  /// O que dizer sobre orçar sem MEI. Só muda quando o servidor diz que o bloqueio não começou.
+  String textoSemMei(String atual) {
+    if (bloqueioAtivo != false) return atual;
+    final d = bloqueioAPartirDe;
+    if (d == null) return 'O MEI será exigido para enviar orçamentos; avisaremos a data antes.';
+    String dois(int n) => n.toString().padLeft(2, '0');
+    return 'A partir de ${dois(d.day)}/${dois(d.month)}/${d.year}, sem MEI você não poderá '
+        'enviar orçamentos.';
+  }
+
+  /// O bloqueio tem data, ainda não começou e o MEI não está válido.
+  bool get avisarBloqueio =>
+      bloqueioAPartirDe != null && bloqueioAtivo != true && status != StatusMei.valido;
 
   /// `mei` ou `outro`; nulo se o backend ainda não manda.
   final String? tipoCnpj;

@@ -899,6 +899,36 @@ class ApiFake implements ApiAdmin {
     return anexosMaterial;
   }
 
+  // ---------- foto de perfil e biografia ----------
+
+  PerfilConteudo conteudoPerfil = const PerfilConteudo();
+  final List<(String, String, Map<String, Object?>)> chamadasPerfil = [];
+  int leiturasPerfil = 0;
+  Object? falhaListaPerfil;
+  Object? falhaRemoverPerfil;
+  bool perfilJaRemovido = false;
+
+  @override
+  Future<PerfilConteudo> verConteudoPerfil(String usuarioId) async {
+    leiturasPerfil++;
+    if (falhaListaPerfil != null) throw falhaListaPerfil!;
+    return conteudoPerfil;
+  }
+
+  Future<bool> _removerPerfil(String tipo, String id, String motivo, String? nota) async {
+    chamadasPerfil.add((tipo, id, {'motivo': motivo, 'nota': nota}));
+    if (falhaRemoverPerfil != null) throw falhaRemoverPerfil!;
+    return perfilJaRemovido;
+  }
+
+  @override
+  Future<bool> removerFotoPerfil(String usuarioId, String uploadId, {required String motivo, String? notaInterna}) =>
+      _removerPerfil('foto', uploadId, motivo, notaInterna);
+
+  @override
+  Future<bool> removerBio(String usuarioId, String bioId, {required String motivo, String? notaInterna}) =>
+      _removerPerfil('bio', bioId, motivo, notaInterna);
+
   // ---------- fotos de portfólio ----------
 
   static FotoPortfolio fotoDeExemplo(

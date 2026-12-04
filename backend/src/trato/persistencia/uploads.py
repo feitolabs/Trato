@@ -118,6 +118,22 @@ class UploadsPostgres:
 
         return self._memoria.solicitacao(solicitacao_id)
 
+    def avatar_do_caminho(self, dono_id: str, caminho: str) -> Solicitacao | None:
+        """O envio concluído que gerou a foto de perfil. Falha ao ler sobe."""
+        achado = como_uuid(dono_id)
+        if not achado:
+            return self._memoria.avatar_do_caminho(dono_id, caminho)
+        try:
+            with self._banco.transacao() as con:
+                linha = con.execute(
+                    "select id from public.upload_solicitacoes where dono_id = %s "
+                    "and destino = 'avatar' and status = 'concluida' and caminho = %s limit 1",
+                    (achado, caminho),
+                ).fetchone()
+        except Exception as err:
+            raise BancoIndisponivel("Não foi possível ler o envio.") from err
+        return self.solicitacao(_para_hex(linha["id"]), estrito=True) if linha else None
+
     def portfolio_do_dono(
         self, dono_id: str, limite: int, estrito: bool = False
     ) -> list[Solicitacao]:

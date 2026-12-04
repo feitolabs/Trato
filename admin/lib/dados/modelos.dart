@@ -2729,6 +2729,41 @@ class PortfolioProfissional {
   final int urlExpiraEmSegundos;
 }
 
+/// Foto de perfil atual vista pela moderação (Termos 21.9).
+class FotoPerfil {
+  const FotoPerfil({required this.estado, this.uploadId, this.url, this.medidaId, this.removidaEm});
+
+  /// Nulo: foto sem envio registrado, não dá para remover.
+  final String? uploadId;
+
+  /// `visivel` ou `removida`.
+  final String estado;
+  final String? url;
+  final String? medidaId;
+  final DateTime? removidaEm;
+}
+
+class BioPerfil {
+  const BioPerfil({required this.bioId, required this.texto, required this.estado, this.medidaId, this.removidaEm});
+  final String bioId;
+  final String texto;
+
+  /// `visivel` ou `removida`.
+  final String estado;
+  final String? medidaId;
+  final DateTime? removidaEm;
+}
+
+class PerfilConteudo {
+  const PerfilConteudo({this.foto, this.bio, this.medidasFoto = const [], this.medidasBio = const []});
+  final FotoPerfil? foto;
+  final BioPerfil? bio;
+
+  /// Remoções em vigor, inclusive de conteúdo que já não é o atual.
+  final List<String> medidasFoto;
+  final List<String> medidasBio;
+}
+
 /// Um par título/descrição que divide o mesmo `texto_id`.
 class VarianteTexto {
   const VarianteTexto({this.titulo, this.descricao});

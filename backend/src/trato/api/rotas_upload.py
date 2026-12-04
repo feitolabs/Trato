@@ -22,7 +22,7 @@ from trato.api.contexto import (
     obter_contexto,
     usuario_ou_bloqueado,
 )
-from trato.api.portfolio_removido import fotos_removidas
+from trato.api.portfolio_removido import avatar_visivel, avatares_removidos, fotos_removidas
 from trato.api.repositorios_app import TIPOS_DOCUMENTO
 from trato.api.visibilidade import pedido_visivel_ao_profissional
 from trato.pedidos.estados import Estado, Pedido
@@ -197,8 +197,9 @@ def foto_de_perfil(
     usuario_id: str,
     usuario: Usuario = Depends(_usuario),
     servico: ServicoUploads = Depends(obter_servico),
+    contexto: Contexto = Depends(obter_contexto),
 ) -> FotoDePerfilOut:
-    caminho = servico.repo.foto_perfil(usuario_id)
+    caminho = avatar_visivel(contexto, servico, usuario_id)  # 21.9
     if not caminho:
         return FotoDePerfilOut(url=None)
     try:
@@ -410,10 +411,20 @@ def concluir_upload(
         if envio is None or str(envio.dono_id).replace("-", "") != usuario.id.replace("-", ""):
             raise ContaBloqueada
         _exigir_envio_do_bloqueado(contexto, usuario, envio.destino, envio.pedido_id)
+    removidos = []  # 21.9: foto de perfil removida não volta nem é apagada (é a prova)
+    pedido_de_envio = servico.repo.solicitacao(upload_id)
+    if pedido_de_envio is not None and pedido_de_envio.destino == "avatar":
+        try:
+            removidos = avatares_removidos(contexto, servico, usuario.id)
+        except Exception:  # noqa: BLE001 - sem conferir, não troca a foto
+            raise HTTPException(
+                503, "Não foi possível conferir a foto agora. Tente de novo."
+            ) from None
     try:
         sol = servico.concluir(
             usuario.id,
             upload_id,
+            removidos=removidos,
             lat=corpo.latitude if corpo else None,
             lng=corpo.longitude if corpo else None,
         )

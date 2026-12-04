@@ -145,6 +145,8 @@ class _PerfilPublicoTelaState extends State<PerfilPublicoTela> {
       ],
       carregar: widget.servico.carregarPerfil,
       construir: (context, p) {
+        // Se o servidor já tem foto, a cópia local não vale mais: removida depois, não volta (21.9).
+        if (p.fotoReferencia != null) _fotoSalvaSessao = null;
         final fotoExibida = _fotoAtual ?? p.fotoReferencia ?? _fotoSalvaSessao;
         return CorpoRolavel(
           children: [

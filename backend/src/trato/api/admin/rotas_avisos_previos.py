@@ -10,13 +10,14 @@ import zlib
 from datetime import date, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admin
 from trato.api.admin.mudanca_moedas import ACAO_AVISO, CAMPOS
 from trato.api.admin.papeis import Permissao
 from trato.api.contexto import Contexto, obter_contexto
+from trato.api.rotas_mei import servico_mei
 from trato.financeiro import periodo
 from trato.notificacoes.eventos import Evento
 
@@ -26,6 +27,7 @@ MINIMO_DIAS = 30  # os Termos: "pelo menos 30 dias"; a configuração só pode a
 _LOTE = 500
 _EVENTOS = {
     "termos": Evento.AVISO_MUDANCA_TERMOS,
+    "mei": Evento.AVISO_MEI,
     "tratinhos": Evento.AVISO_MUDANCA_TRATINHOS,
     "inatividade": Evento.AVISO_INATIVACAO,
 }
@@ -34,7 +36,7 @@ _EVENTOS = {
 class AvisoPrevioIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    tipo: Literal["termos", "tratinhos", "inatividade"]
+    tipo: Literal["termos", "tratinhos", "inatividade", "mei"]
     referencia: str = Field(
         min_length=1,
         max_length=60,
@@ -71,6 +73,7 @@ def antecedencia_dias(contexto: Contexto, tipo: str) -> int:
 def _conferir(corpo: AvisoPrevioIn) -> None:
     exigidos = {
         "termos": ("resumo", "motivo", "link"),  # 23.2: resumo, link e motivo
+        "mei": ("resumo", "motivo", "link"),
         "tratinhos": ("resumo",),
         "inatividade": ("usuario_id",),
     }[corpo.tipo]
@@ -94,6 +97,12 @@ def _texto(corpo: AvisoPrevioIn) -> str:
             f"Os Termos de uso mudam em {dia}. O que muda: {corpo.resumo} "
             f"Motivo: {corpo.motivo} Versão completa: {corpo.link}"
         )
+    if corpo.tipo == "mei":
+        return (
+            f"A partir de {dia}, enviar orçamentos e fechar novos serviços exige CNPJ ativo de "
+            f"MEI, informado em Meu MEI. {corpo.resumo} Motivo: {corpo.motivo} "
+            f"Versão completa: {corpo.link}"
+        )
     if corpo.tipo == "tratinhos":
         novos = "; ".join(f"{CAMPOS[c][1]}: {int(v)}" for c, v in (corpo.mudancas or {}).items())
         return (
@@ -111,6 +120,7 @@ def _texto(corpo: AvisoPrevioIn) -> str:
 @router.post("", response_model=AvisoPrevioOut, summary="Enviar aviso com antecedência mínima")
 def avisar(
     corpo: AvisoPrevioIn,
+    request: Request,
     operador: Operador = Depends(exigir(Permissao.NOTIFICACOES_ENVIAR)),
     admin: AdminContexto = Depends(obter_admin),
     contexto: Contexto = Depends(obter_contexto),
@@ -124,6 +134,12 @@ def avisar(
             f"A vigência precisa ficar a pelo menos {dias} dias: a partir de "
             f"{hoje + timedelta(days=dias):%d/%m/%Y}.",
         )
+    if corpo.tipo == "mei":  # o e-mail não pode prometer uma data diferente da do bloqueio
+        inicio = servico_mei(request).config.bloqueio_a_partir_de()
+        if inicio is not None and inicio != corpo.vigencia:
+            raise HTTPException(
+                422, f"O bloqueio por MEI está configurado para {inicio:%d/%m/%Y}: use essa data."
+            )
     notificador = contexto.extras.get("notificador")
     if notificador is None:
         raise HTTPException(503, "O envio de avisos não está ligado.")
@@ -142,6 +158,8 @@ def avisar(
             else list(contexto.usuarios.ids_para_aviso(ultimo, _LOTE))
         )
         for pessoa in lote:
+            if corpo.tipo == "mei" and contexto.usuarios.status_perfil_profissional(pessoa) is None:
+                continue  # só quem tem cadastro de profissional
             destinatarios += 1
             try:
                 novos += len(

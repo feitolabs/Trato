@@ -163,9 +163,12 @@ def test_falha_ao_ler_as_remocoes_nao_libera_texto(cena, monkeypatch, onde, erro
     assert (r.status_code, r.json()["codigo"]) == (503, "indisponivel"), r.text
     assert cena.modulo.repo.obter("pro-1") == antes
     aceito(cena, FICA, SAI)  # apagar e reordenar não precisam da conferência
-    r = cena.amb.cliente.patch(
-        "/v1/profissional/perfil", headers=cab("t-prof"), json={"bio": "Bio nova"}
-    )
+
+    def patch(corpo):
+        return cena.amb.cliente.patch("/v1/profissional/perfil", headers=cab("t-prof"), json=corpo)
+
+    assert patch({"bio": "Bio nova"}).status_code == 503  # 21.9 também vale para a biografia
+    r = patch({"disponivel_agora": False})
     assert r.status_code == 200, r.text
 
 

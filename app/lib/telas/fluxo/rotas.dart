@@ -1247,12 +1247,22 @@ abstract final class RotasTrato {
   /// Foto pela câmera; devolve só a referência (o upload é do backend, por URL assinada).
   static Future<String?> _fotografar() => dispositivo.fotografarEEnviar();
 
+  @visibleForTesting
+  static Future<String?> fotografarPerfilParaTeste(BuildContext context) =>
+      _fotografarPerfil(context);
+
   /// Foto de PERFIL: tira, mostra na hora e envia ao backend (outros usuários passam a ver).
-  static Future<String?> _fotografarPerfil() async {
+  static Future<String?> _fotografarPerfil(BuildContext context) async {
     final local = await dispositivo.camera.fotografar();
     if (local == null) return null;
     try {
       await repos.perfil.enviarFoto(local);
+    } on ErroTrato catch (e) {
+      // O servidor recusou (ex.: imagem removida, 409): diz o motivo e não mostra a foto.
+      if (e.tipo != TipoErro.semInternet) {
+        if (context.mounted) _aviso(context, e);
+        return null;
+      }
     } on Object catch (_) {
       // sem rede: a foto aparece só neste aparelho até enviar de novo
     }
@@ -1369,6 +1379,8 @@ abstract final class RotasTrato {
           abaPerfil: _abaPerfilProfissional(),
           abaAgenda: _abaAgenda(),
           carregarPrimeirosPassos: repos.primeirosPassos?.carregar,
+          servicoMei: repos.mei,
+          aoAbrirMei: () => abrirMeuCnpj(context),
           aoAbrirContaRecebimento: () async {
             final conta = await repos.profissional
                 .obterContaRecebimento()
@@ -1591,10 +1603,10 @@ abstract final class RotasTrato {
   }
 
   /// "Meu MEI" (Configurações do profissional e aviso ao tentar orçar sem MEI).
-  static void abrirMeuCnpj(BuildContext context) {
+  static Future<void> abrirMeuCnpj(BuildContext context) async {
     final servico = repos.mei;
     if (servico == null) return;
-    _abrir<void>(context, MeuCnpjTela(servico: servico));
+    await _abrir<void>(context, MeuCnpjTela(servico: servico));
   }
 
   /// Como [_tentar], mas se o servidor barra o orçamento por falta de CNPJ/MEI, mostra o texto dele
@@ -2624,7 +2636,7 @@ abstract final class RotasTrato {
           final servico = repos.perfilPublico!;
           return PerfilPublicoTela(
             servico: servico,
-            aoCapturarFotoPerfil: _fotografarPerfil,
+            aoCapturarFotoPerfil: () => _fotografarPerfil(context),
             compartilharPerfil: compartilharNoAparelho,
             aoAbrirIndicacoes: () => abrirIndicacoes(context),
             aoAbrirRecorrencias: () => abrirRecorrencias(context),
@@ -2707,7 +2719,7 @@ abstract final class RotasTrato {
           atualizarQuando: pedidosMudaram,
           construir: (context, perfil) => PerfilClienteTela(
             perfil: _soNoPerfil(perfil),
-            aoCapturarFotoPerfil: _fotografarPerfil,
+            aoCapturarFotoPerfil: () => _fotografarPerfil(context),
             aoCancelarExclusao: repos.privacidade is CancelamentoExclusao
                 ? () => _tentar(context, () async {
                       await (repos.privacidade! as CancelamentoExclusao).cancelarExclusao();

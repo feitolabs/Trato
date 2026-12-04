@@ -11,3 +11,7 @@ Valem sobre o texto de `termos-de-uso-v1.2.pdf`. O app precisa seguir 100% o doc
 
 ## Ainda em branco no documento
 CNPJ da Feito Labs, número do endereço, telefones e horários do SAC e do canal de segurança, encarregado de dados, links dos Termos e da Privacidade, efeito exato da exclusividade (13.6), cláusulas opcionais (9.9, 9.10, 12.9), prazos entre colchetes e revisão do advogado na 17.6.
+
+## Decisões de 03/12/2026 (aprovadas pelo João; ainda não implementadas)
+- 21.9: a remoção por direitos autorais ou de imagem vale também para foto de perfil e bio, além do portfólio.
+- MEI: avisar os profissionais pelo app e por e-mail e começar o bloqueio só 30 dias depois do aviso (cláusula 23.2). O código atual (ba382a9) bloqueia de imediato: não publicar assim.

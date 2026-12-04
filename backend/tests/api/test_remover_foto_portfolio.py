@@ -278,6 +278,8 @@ def pedir_link(e2, upload_id):
 
 
 def test_quem_entrega_url_assinada_nao_deixa_guardar_em_cache(cena):
+    repo = cena.modulo.repo  # sem biografia: ela sozinha já impede o cache (21.9)
+    repo.salvar(replace(repo.obter("pro-1"), bio=None))
     sem_foto = cena.amb.cliente.get(URL_PUBLICA.format("pro-1"))
     assert sem_foto.json()["portfolio"] == [] and sem_foto.json()["foto_url"] is None
     assert sem_foto.headers["cache-control"] == "public, max-age=60"  # sem URL, como antes

@@ -28,7 +28,7 @@ from trato.api.contexto import Contexto, obter_contexto
 from trato.persistencia.erros import ErroPersistencia
 from trato.persistencia.medidas import ABERTAS, Medida
 from trato.persistencia.retorno_conta import hmacs_de_identificadores
-from trato.profissional.repositorio import ItemPortfolio, id_do_item
+from trato.profissional.repositorio import ItemPortfolio, id_da_bio, id_do_item
 
 router = APIRouter(prefix="/v1/admin/medidas", tags=["admin: medidas de conta"])
 URL_SEGUNDOS = 300  # link assinado curto
@@ -143,7 +143,9 @@ class MedidaAdminOut(regras.MedidaOut):
     motivo_fraude: bool = False
     limite_retencao_centavos: int | None = None
     conteudo_tipo: str | None = Field(
-        None, description="`portfolio_foto` ou `portfolio_texto` na remoção (21.9)."
+        None,
+        description="`portfolio_foto`, `portfolio_texto`, `foto_perfil` ou `bio` na remoção "
+        "(21.9).",
     )
     conteudo_id: str | None = None
     # 20.6: só em suspensão ou encerramento já em vigor.
@@ -672,6 +674,235 @@ def remover_texto_do_portfolio(
                 conteudo_tipo=medida.conteudo_tipo,
                 conteudo_id=medida.conteudo_id,
             )
+    saida = _out(contexto, admin, medida)
+    return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
+
+
+class FotoPerfilAdminOut(BaseModel):
+    upload_id: str | None = Field(description="Nulo: foto sem envio registrado (não removível).")
+    estado: Literal["visivel", "removida"]
+    url: str | None = Field(description="Link assinado curto; nulo se o arquivo não abriu agora.")
+    medida_id: str | None = None
+    removida_em: datetime | None = None
+
+
+class BioAdminOut(BaseModel):
+    bio_id: str
+    texto: str
+    estado: Literal["visivel", "removida"]
+    medida_id: str | None = None
+    removida_em: datetime | None = None
+
+
+class PerfilConteudoAdminOut(BaseModel):
+    usuario_id: str
+    foto: FotoPerfilAdminOut | None = Field(description="A foto de perfil atual.")
+    bio: BioAdminOut | None = Field(description="A biografia atual (profissional).")
+    medidas_foto: list[str] = Field(description="Remoções de foto em vigor (para reverter).")
+    medidas_bio: list[str] = Field(description="Remoções de biografia em vigor.")
+
+
+def _alvo_do_perfil(usuario_id: str, operador, admin: AdminContexto, contexto: Contexto):
+    if not contexto.medidas.disponivel():
+        return _indisponivel()
+    if _chave(usuario_id) == _chave(operador.id):
+        return _erro(403, "propria_conta", "Ninguém aplica medida na própria conta.")
+    proteger_conta_da_equipe(admin, operador, usuario_id)
+    if contexto.usuarios.detalhe(usuario_id) is None:
+        return _erro(404, "usuario_nao_encontrado", "Usuário não encontrado.")
+    return None
+
+
+@router.get(
+    "/perfil/{usuario_id}",
+    response_model=PerfilConteudoAdminOut,
+    summary="Foto de perfil e biografia, visíveis ou removidas (21.9)",
+)
+def conteudo_do_perfil(
+    usuario_id: str,
+    request: Request,
+    response: Response,
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    erro = _alvo_do_perfil(usuario_id, operador, admin, contexto)
+    if erro is not None:
+        return erro
+    servico = getattr(request.app.state, "servico_uploads", None)
+    modulo = getattr(request.app.state, "modulo_profissional", None)
+    if servico is None or modulo is None:
+        return _erro(503, "indisponivel", "Não foi possível ler o perfil agora.")
+    try:  # "sem foto" ou "sem bio" por falha enganaria o analista: 503
+        fotos = portfolio_removido.remocoes_vigentes(
+            contexto, usuario_id, portfolio_removido.CONTEUDO_AVATAR
+        )
+        bios = portfolio_removido.remocoes_vigentes(
+            contexto, usuario_id, portfolio_removido.CONTEUDO_BIO
+        )
+        caminho = servico.repo.foto_perfil(usuario_id)
+        envio = servico.repo.avatar_do_caminho(usuario_id, caminho) if caminho else None
+        perfil = modulo.repo.obter(usuario_id)
+    except ErroPersistencia:
+        log.warning("perfil não lido para o painel", exc_info=True)
+        return _erro(503, "indisponivel", "Não foi possível ler o perfil agora.")
+    foto = None
+    if caminho:
+        medida = fotos.get(_chave(envio.id)) if envio else None
+        try:
+            url = servico.armazenamento.url_leitura("avatar", caminho, URL_SEGUNDOS)
+        except Exception:  # noqa: BLE001 - sem o log do erro: pode citar o caminho
+            url = None
+        foto = FotoPerfilAdminOut(
+            upload_id=envio.id if envio else None,
+            estado="removida" if medida else "visivel",
+            url=url,
+            medida_id=medida.id if medida else None,
+            removida_em=medida.inicio_em if medida else None,
+        )
+    bio = None
+    if perfil is not None and perfil.bio:
+        bio_id = id_da_bio(perfil.bio)
+        medida = bios.get(_chave(bio_id))
+        bio = BioAdminOut(
+            bio_id=bio_id,
+            texto=perfil.bio,
+            estado="removida" if medida else "visivel",
+            medida_id=medida.id if medida else None,
+            removida_em=medida.inicio_em if medida else None,
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return PerfilConteudoAdminOut(
+        usuario_id=usuario_id,
+        foto=foto,
+        bio=bio,
+        medidas_foto=[m.id for m in fotos.values()],
+        medidas_bio=[m.id for m in bios.values()],
+    )
+
+
+def _remover_do_perfil(
+    usuario_id: str,
+    corpo: RemoverFotoIn,
+    operador,
+    admin: AdminContexto,
+    contexto: Contexto,
+    conteudo_tipo: str,
+    conteudo_id: str,
+    efeito: str,
+):
+    """Chamar dentro de `contexto.transacao()`."""
+    medida, nova = regras.aplicar(
+        contexto,
+        Medida(
+            usuario_id=usuario_id,
+            tipo=portfolio_removido.TIPO_MEDIDA,
+            motivo=corpo.motivo,
+            clausulas=("21.9",),
+            inicio_em=contexto.agora(),
+            efeito=efeito,
+            como_contestar=regras.COMO_CONTESTAR,
+            aplicada_por=operador.id,
+            nota_interna=corpo.nota_interna,
+            conteudo_tipo=conteudo_tipo,
+            conteudo_id=conteudo_id,
+        ),
+    )
+    if nova:
+        _auditar(
+            admin,
+            operador,
+            "aplicada",
+            medida,
+            corpo.motivo[:500],
+            conteudo_tipo=medida.conteudo_tipo,
+            conteudo_id=medida.conteudo_id,
+        )
+    return medida, nova
+
+
+EFEITO_REMOCAO_AVATAR = (
+    "Sua foto de perfil foi removida e não aparece para ninguém. Você pode enviar outra foto. A "
+    "conta, os pedidos e os valores não mudam. Se a medida for revertida e você não tiver "
+    "trocado a foto, ela volta."
+)
+
+
+@router.post(
+    "/perfil/{usuario_id}/foto/{upload_id}/remover",
+    response_model=MedidaAdminOut,
+    status_code=201,
+    summary="Remover foto de perfil por direito autoral ou de imagem (21.9)",
+)
+def remover_foto_de_perfil(
+    usuario_id: str,
+    upload_id: str,
+    corpo: RemoverFotoIn,
+    request: Request,
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    erro = _alvo_do_perfil(usuario_id, operador, admin, contexto)
+    if erro is not None:
+        return erro
+    servico = getattr(request.app.state, "servico_uploads", None)
+    if servico is None:
+        return _erro(503, "indisponivel", "O serviço de arquivos não está disponível.")
+    envio = servico.repo.solicitacao(upload_id)
+    if (
+        envio is None
+        or envio.destino != "avatar"
+        or envio.status != "concluida"
+        or _chave(envio.dono_id) != _chave(usuario_id)
+    ):
+        return _erro(404, "foto_nao_encontrada", "Foto de perfil não encontrada.")
+    with contexto.transacao():
+        medida, nova = _remover_do_perfil(
+            usuario_id, corpo, operador, admin, contexto,
+            portfolio_removido.CONTEUDO_AVATAR, envio.id, EFEITO_REMOCAO_AVATAR,
+        )  # fmt: skip
+    saida = _out(contexto, admin, medida)
+    return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
+
+
+@router.post(
+    "/perfil/{usuario_id}/bio/{bio_id}/remover",
+    response_model=MedidaAdminOut,
+    status_code=201,
+    summary="Remover biografia por violação de direito (21.9)",
+)
+def remover_bio(
+    usuario_id: str,
+    bio_id: str,
+    corpo: RemoverFotoIn,
+    request: Request,
+    operador: Operador = Depends(exigir(Permissao.MEDIDAS_APLICAR)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+):
+    erro, modulo = _alvo_do_portfolio(usuario_id, request, operador, admin, contexto)
+    if erro is not None:
+        return erro
+    with contexto.transacao(), modulo.repo.sob_trava(usuario_id):
+        perfil = modulo.repo.obter(usuario_id)
+        texto = perfil.bio if perfil else None
+        if texto and _chave(id_da_bio(texto)) == _chave(bio_id):
+            medida, nova = _remover_do_perfil(
+                usuario_id, corpo, operador, admin, contexto,
+                portfolio_removido.CONTEUDO_BIO, id_da_bio(texto),
+                f'Sua biografia foi removida. Texto: "{texto}". Não aparece para outras '
+                "pessoas. A conta, os pedidos e os valores não mudam. Enquanto a remoção valer, "
+                "você pode apagar a biografia, mas não escrever outra. Se a medida for "
+                "revertida, volta a aparecer o que continuar no perfil.",
+            )  # fmt: skip
+        else:  # repetição depois de o profissional apagar: a remoção já feita responde
+            anterior = portfolio_removido.remocoes_vigentes(
+                contexto, usuario_id, portfolio_removido.CONTEUDO_BIO
+            ).get(_chave(bio_id))
+            if anterior is None:
+                return _erro(404, "bio_nao_encontrada", "Biografia não encontrada.")
+            medida, nova = anterior, False
     saida = _out(contexto, admin, medida)
     return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
 

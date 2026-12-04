@@ -8,6 +8,8 @@ import '../../dados/erros.dart';
 import '../../tema/tema.dart';
 import '../comuns/desconto_moedas.dart' show textoTratinhos, textoTratinhosPendentes;
 import '../profissional_apoio/apoio.dart' show AvisoFaixa;
+import '../profissional_mei/aviso_bloqueio_mei.dart';
+import '../profissional_mei/mei.dart';
 import 'modelos.dart';
 import 'pecas_profissional.dart';
 import 'primeiros_passos.dart';
@@ -29,7 +31,13 @@ class InicioProfissionalTela extends StatefulWidget {
     this.aoCompletarPerfil,
     this.aoVerPedidos,
     this.aoVerAgenda,
+    this.servicoMei,
+    this.aoAbrirMei,
   });
+
+  /// Para o aviso da data em que o MEI passa a ser exigido; nulo = sem aviso.
+  final ServicoMei? servicoMei;
+  final Future<void> Function()? aoAbrirMei;
 
   /// Trilha dos primeiros passos (só profissional aprovado); nulo = não aparece.
   final Future<DadosPrimeirosPassos> Function()? carregarPrimeirosPassos;
@@ -146,6 +154,12 @@ class _InicioProfissionalTelaState extends State<InicioProfissionalTela> {
               icone: Icons.hourglass_top_outlined,
             ),
           ],
+          if (widget.servicoMei != null)
+            AvisoBloqueioMei(
+              servico: widget.servicoMei!,
+              revisao: dados,
+              aoAbrirMei: widget.aoAbrirMei,
+            ),
           if (!dados.emAnalise)
             CartaoPrimeirosPassos(
               carregar: widget.carregarPrimeirosPassos,

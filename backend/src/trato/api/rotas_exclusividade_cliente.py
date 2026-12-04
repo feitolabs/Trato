@@ -160,7 +160,7 @@ def pedir(
     if escolhido and contexto.medidas.impedida(escolhido, agora):
         return _erro(422, "profissional_indisponivel", _ERROS["profissional_indisponivel"][1])
     mei = servico_mei(request)
-    exigir_mei = bool(mei.config.obrigatorio)
+    exigir_mei = mei.exigindo()
 
     def apto(profissional_id: str) -> bool:
         return (

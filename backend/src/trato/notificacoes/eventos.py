@@ -45,6 +45,7 @@ class Evento(StrEnum):
     COMPENSACAO_REDUZIDA = "pagamento.compensacao_reduzida"
     INCIDENTE_CAUTELA_ATRASADA = "seguranca.cautela_atrasada"  # 9.6, para a equipe
     AVISO_MUDANCA_TERMOS = "conta.mudanca_termos"  # 23.2
+    AVISO_MEI = "conta.exigencia_mei"  # 4.6, com a antecedência do 23.2
     TERMOS_ACEITOS = "conta.termos_aceitos"  # 1.5: cópia dos Termos por e-mail
     AVISO_MUDANCA_TRATINHOS = "conta.mudanca_tratinhos"  # 13.11 e I.12
     AVISO_INATIVACAO = "conta.inativacao_prevista"  # 4.9
@@ -367,6 +368,14 @@ MODELOS: dict[Evento, ModeloEvento] = {
         Categoria.PAGAMENTOS,
         "Os Termos de uso vão mudar",
         "Veja o que muda nos Termos de uso.",
+        "notificacoes",
+        essencial=True,
+        email_obrigatorio=True,
+    ),
+    Evento.AVISO_MEI: ModeloEvento(
+        Categoria.PAGAMENTOS,
+        "Orçamentos vão exigir MEI",
+        "Informe o CNPJ do seu MEI no perfil.",
         "notificacoes",
         essencial=True,
         email_obrigatorio=True,

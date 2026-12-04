@@ -1038,6 +1038,49 @@ class ApiAdminHttp implements ApiAdmin {
       _removerDoPortfolio(
           '${_textos(profissionalId)}/${Uri.encodeComponent(textoId)}/remover', motivo, notaInterna);
 
+  // ---------- foto de perfil e biografia (Termos 21.9) ----------
+
+  static String _perfil(String usuarioId) => '/v1/admin/medidas/perfil/${Uri.encodeComponent(usuarioId)}';
+
+  @override
+  Future<PerfilConteudo> verConteudoPerfil(String usuarioId) async {
+    final r = _mapa(await _chamar('GET', _perfil(usuarioId)));
+    DateTime? quando(Object? v) => v == null ? null : _data(v);
+    final f = r['foto'] == null ? null : _mapa(r['foto']);
+    final b = r['bio'] == null ? null : _mapa(r['bio']);
+    return PerfilConteudo(
+      foto: f == null
+          ? null
+          : FotoPerfil(
+              uploadId: f['upload_id'] as String?,
+              estado: f['estado'] as String,
+              url: f['url'] as String?,
+              medidaId: f['medida_id'] as String?,
+              removidaEm: quando(f['removida_em']),
+            ),
+      bio: b == null
+          ? null
+          : BioPerfil(
+              bioId: b['bio_id'] as String,
+              texto: b['texto'] as String,
+              estado: b['estado'] as String,
+              medidaId: b['medida_id'] as String?,
+              removidaEm: quando(b['removida_em']),
+            ),
+      medidasFoto: (r['medidas_foto'] as List).cast<String>(),
+      medidasBio: (r['medidas_bio'] as List).cast<String>(),
+    );
+  }
+
+  @override
+  Future<bool> removerFotoPerfil(String usuarioId, String uploadId, {required String motivo, String? notaInterna}) =>
+      _removerDoPortfolio(
+          '${_perfil(usuarioId)}/foto/${Uri.encodeComponent(uploadId)}/remover', motivo, notaInterna);
+
+  @override
+  Future<bool> removerBio(String usuarioId, String bioId, {required String motivo, String? notaInterna}) =>
+      _removerDoPortfolio('${_perfil(usuarioId)}/bio/${Uri.encodeComponent(bioId)}/remover', motivo, notaInterna);
+
   /// 201 é remoção nova; 200 é o que já estava removido.
   Future<bool> _removerDoPortfolio(String caminho, String motivo, String? notaInterna) async {
     final token = _token;

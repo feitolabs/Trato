@@ -50,6 +50,8 @@ class _PerfilClienteTelaState extends State<PerfilClienteTela> {
   @override
   void initState() {
     super.initState();
+    // Se o servidor já tem foto, a cópia local não vale mais: removida depois, não volta (21.9).
+    if (widget.perfil.fotoReferencia != null) _fotoSalvaSessao = null;
     _fotoAtual = widget.perfil.fotoReferencia ?? _fotoSalvaSessao;
   }
 

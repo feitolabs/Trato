@@ -12,6 +12,7 @@ import 'campos_ao_usuario.dart';
 import 'campos_trava.dart';
 import 'medidas_modais.dart';
 import 'resumo_pedidos.dart';
+import 'perfil_conteudo.dart';
 import 'portfolio_profissional.dart';
 import 'selo_profissional.dart';
 
@@ -556,6 +557,10 @@ class _DetalheUsuarioState extends State<_DetalheUsuario> {
               SecaoPortfolio(key: ValueKey('portfolio-${d.id}'), profissionalId: d.id),
               const SizedBox(height: EspacosTrato.x5),
               SecaoTextosPortfolio(key: ValueKey('textos-${d.id}'), profissionalId: d.id),
+            ],
+            if (d.tipo != 'Equipe' && context.pode(Permissao.medidasAplicar)) ...[
+              const SizedBox(height: EspacosTrato.x5),
+              SecaoConteudoPerfil(key: ValueKey('perfil-${d.id}'), usuarioId: d.id),
             ],
             if (d.historico.isNotEmpty) ...[
               const SizedBox(height: EspacosTrato.x5),

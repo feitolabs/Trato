@@ -134,7 +134,7 @@ class _CorpoState extends State<_Corpo> {
         ),
         if (_recusadoPorMei) ...[
           const SizedBox(height: EspacosTrato.x4),
-          _CaminhoMei(aoAbrir: _abrirMei),
+          _CaminhoMei(dados: _dados, aoAbrir: _abrirMei),
         ],
         const SizedBox(height: EspacosTrato.x4),
         BotaoPrimario(
@@ -145,7 +145,7 @@ class _CorpoState extends State<_Corpo> {
         ),
         if (!verificado && !_recusadoPorMei) ...[
           const SizedBox(height: EspacosTrato.x6),
-          _CaminhoMei(aoAbrir: _abrirMei),
+          _CaminhoMei(dados: _dados, aoAbrir: _abrirMei),
         ],
       ],
     );
@@ -206,7 +206,7 @@ class _Situacao extends StatelessWidget {
         return _aviso(
           context,
           chip: const ChipStatus(texto: 'MEI não informado', tipo: TipoStatus.info),
-          texto: 'Sem MEI você não consegue enviar orçamentos.',
+          texto: dados.textoSemMei('Sem MEI você não consegue enviar orçamentos.'),
           motivo: null,
         );
     }
@@ -235,7 +235,9 @@ class _Situacao extends StatelessWidget {
 }
 
 class _CaminhoMei extends StatelessWidget {
-  const _CaminhoMei({required this.aoAbrir});
+  const _CaminhoMei({required this.dados, required this.aoAbrir});
+
+  final DadosMei dados;
 
   final VoidCallback aoAbrir;
 
@@ -246,7 +248,7 @@ class _CaminhoMei extends StatelessWidget {
       children: [
         Text('Ainda não tem MEI?', style: TipografiaTrato.titulo),
         const SizedBox(height: EspacosTrato.x2),
-        Text('Sem um MEI ativo você não consegue enviar orçamentos.',
+        Text(dados.textoSemMei('Sem um MEI ativo você não consegue enviar orçamentos.'),
             style: TipografiaTrato.corpo),
         const SizedBox(height: EspacosTrato.x1),
         Text('Abrir o MEI é grátis e leva cerca de 10 minutos.', style: TipografiaTrato.corpo),

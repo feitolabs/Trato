@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -55,14 +55,14 @@ def test_validado_antes_sem_ser_mei_deixa_de_valer_sem_regravar():
     assert svc.status("pro-1").mei_status is StatusMei.INVALIDO
     assert repo.obter("pro-1").mei_status is StatusMei.VALIDO  # nada foi escrito
     assert svc.liberado("pro-1")  # exigência desligada: ninguém é bloqueado
-    svc.config = replace(svc.config, obrigatorio=True)
+    svc.config = replace(svc.config, obrigatorio=True, aviso_em=date(2026, 1, 1))
     assert not svc.liberado("pro-1")
 
 
 @pytest.mark.parametrize("tipo", ["mei", None])
 def test_mei_e_cadastro_sem_tipo_continuam_validos(tipo):
     svc, _ = _com_registro(tipo)
-    svc.config = replace(svc.config, obrigatorio=True)
+    svc.config = replace(svc.config, obrigatorio=True, aviso_em=date(2026, 1, 1))
     assert svc.status("pro-1").mei_status is StatusMei.VALIDO and svc.liberado("pro-1")
 
 

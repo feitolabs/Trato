@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from conftest import cab
@@ -70,7 +70,7 @@ def _corpo(ativa=True, mei=True):
 def _servico(resposta, obrigatorio=True, relogio=None):
     relogio = relogio or Relogio()
     busca = BrasilApiFalsa(resposta)
-    cfg = ConfigMei(obrigatorio=obrigatorio)
+    cfg = ConfigMei(obrigatorio=obrigatorio, aviso_em=date(2026, 1, 1))
     return ServicoMei(consulta=ConsultaCnpj(busca, cfg, relogio), config=cfg, agora=relogio), busca
 
 
@@ -240,7 +240,7 @@ def test_bloqueio_desligado_nao_afeta_orcamento(amb):
 
 def _servicos_com_repo_comum(resposta):
     relogio = Relogio()
-    cfg = ConfigMei(obrigatorio=True)
+    cfg = ConfigMei(obrigatorio=True, aviso_em=date(2026, 1, 1))
     repo = MeiEmMemoria()
     busca = BrasilApiFalsa(resposta)
 
@@ -270,7 +270,7 @@ def test_nao_squatting_pendente_e_invalido_nao_ocupam_o_cnpj():
     assert svc.informar("squatter", CNPJ_OK).mei_status is StatusMei.PENDENTE
     assert repo.obter("squatter").cnpj is None
     # outra consulta (sem cache) vê CNPJ inativo: também não reserva o CNPJ
-    cfg = ConfigMei(obrigatorio=True)
+    cfg = ConfigMei(obrigatorio=True, aviso_em=date(2026, 1, 1))
     ruim = ServicoMei(
         repo=repo,
         consulta=ConsultaCnpj(BrasilApiFalsa((200, _corpo(ativa=False))), cfg),

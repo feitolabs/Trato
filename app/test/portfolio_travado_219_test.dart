@@ -112,6 +112,18 @@ void main() {
   setUpAll(carregarFontesTrato);
 
   group('envio', () {
+    const bio = 'Sua biografia foi removida por violação de direito. Nada foi salvo.';
+    for (final noCadastro in [true, false]) {
+      test('bio_travada ${noCadastro ? 'no cadastro' : 'ao editar'}: mostra o detail', () async {
+        const recusa = (409, {'codigo': 'bio_travada', 'detail': bio});
+        final s = _Servidor()
+          ..cadastro = noCadastro ? recusa : _jaTem
+          ..perfil = recusa;
+        await expectLater((await _servico(s)).salvar(_dados), _erro(bio, 409, 'bio_travada'));
+        expect(s.envios, noCadastro ? [_post] : [_post, _patch]);
+      });
+    }
+
     test('cadastro: 409 da trava não vira PATCH e o nome não é salvo', () async {
       final s = _Servidor()..cadastro = _recusaTrava;
       await expectLater(

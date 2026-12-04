@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
 import pytest
 from psycopg.rows import dict_row
@@ -75,7 +76,7 @@ class Api:
 
 
 def servico(c, resposta) -> ServicoMei:
-    cfg = ConfigMei(obrigatorio=True)
+    cfg = ConfigMei(obrigatorio=True, aviso_em=date(2026, 1, 1))
     return ServicoMei(
         repo=MeiPostgres(c.banco), consulta=ConsultaCnpj(Api(resposta), cfg), config=cfg
     )

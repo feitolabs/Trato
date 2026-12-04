@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -76,10 +76,17 @@ class MeiOut(BaseModel):
         ),
     )
     validado_em: datetime | None = None
-    pode_orcar_e_receber: bool = Field(description="True quando o MEI está válido.")
+    pode_orcar_e_receber: bool = Field(
+        description="True com MEI válido ou enquanto o bloqueio não começou."
+    )
+    bloqueio_a_partir_de: date | None = Field(
+        None,
+        description="Dia (Brasília) a partir do qual orçar exige MEI válido; null: sem data.",
+    )
+    bloqueio_ativo: bool = Field(False, description="O bloqueio já está valendo.")
 
 
-def _saida(r: RegistroMei) -> MeiOut:
+def _saida(r: RegistroMei, servico: ServicoMei) -> MeiOut:
     return MeiOut(
         cnpj=r.cnpj,
         mei_status=r.mei_status.value,
@@ -87,7 +94,9 @@ def _saida(r: RegistroMei) -> MeiOut:
         razao_social=r.razao_social,
         tipo_cnpj=r.tipo_cnpj,
         validado_em=r.mei_validado_em,
-        pode_orcar_e_receber=r.mei_status.value == "valido",
+        pode_orcar_e_receber=r.mei_status is StatusMei.VALIDO or not servico.exigindo(),
+        bloqueio_a_partir_de=servico.config.bloqueio_a_partir_de(),
+        bloqueio_ativo=servico.exigindo(),
     )
 
 
@@ -96,7 +105,8 @@ def ler_mei(
     request: Request,
     usuario: Usuario = Depends(profissional_ou_em_analise),
 ) -> MeiOut:
-    return _saida(servico_mei(request).status(usuario.id))
+    servico = servico_mei(request)
+    return _saida(servico.status(usuario.id), servico)
 
 
 @router.put("/profissional/mei", response_model=MeiOut, summary="Informar o CNPJ do MEI")
@@ -105,8 +115,9 @@ def informar_mei(
     request: Request,
     usuario: Usuario = Depends(profissional_ou_em_analise),
 ) -> MeiOut:
+    servico = servico_mei(request)
     try:
-        registro = servico_mei(request).informar(usuario.id, corpo.cnpj)
+        registro = servico.informar(usuario.id, corpo.cnpj)
     except PerfilInexistente:
         raise HTTPException(
             409, "Complete seu cadastro de profissional antes de informar o CNPJ."
@@ -114,4 +125,4 @@ def informar_mei(
     if registro.mei_status is StatusMei.INVALIDO:
         # 422 com o motivo; o texto de "CNPJ em uso por outra conta" é o mesmo de "não validado".
         raise HTTPException(422, registro.mei_motivo)
-    return _saida(registro)
+    return _saida(registro, servico)

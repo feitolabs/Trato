@@ -46,6 +46,7 @@ RepositoriosTrato repositoriosDemo({
   ServicoPrivacidade? privacidade,
   RepositorioOrcamentos? orcamentos,
   RepositorioChat? chat,
+  RepositorioPerfil? perfil,
 }) =>
     RepositoriosTrato(
       pedidos: pedidos ?? RepositorioPedidosFake(),
@@ -53,7 +54,7 @@ RepositoriosTrato repositoriosDemo({
       pagamento: RepositorioPagamentoFake(),
       chat: chat ?? RepositorioChatFake(),
       notificacoes: RepositorioNotificacoesFake(),
-      perfil: RepositorioPerfilFake(),
+      perfil: perfil ?? RepositorioPerfilFake(),
       profissional: profissional ?? RepositorioProfissionalFake(),
       catalogo: catalogo ?? RepositorioCatalogoFake(),
       mei: mei,

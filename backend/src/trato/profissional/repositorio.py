@@ -112,6 +112,12 @@ def id_do_item(item: ItemPortfolio) -> str:
     return str(uuid.UUID(hashlib.md5(base, usedforsecurity=False).hexdigest()))
 
 
+def id_da_bio(bio: str) -> str:
+    """Id da biografia para a remoção (21.9): sem acento, caixa, espaço ou pontuação."""
+    base = f"bio:{_parte(bio)}".encode()
+    return str(uuid.UUID(hashlib.md5(base, usedforsecurity=False).hexdigest()))
+
+
 def _so_letras_e_numeros_sql(expr: str) -> str:
     sem_acento = f"regexp_replace(normalize({expr}, NFKD), '{_ACENTOS_SOLTOS}', '', 'g')"
     sem_eszett = f"replace(replace({sem_acento}, 'ß', 'ss'), 'ẞ', 'ss')"
@@ -139,6 +145,9 @@ def _id_do_item_sql() -> str:
 
 # o mesmo cálculo de `id_do_item`, sobre um elemento `item` de `perfis_profissional.portfolio`
 ID_DO_ITEM_SQL = _id_do_item_sql()
+# o mesmo cálculo de `id_da_bio`
+_BIO_SQL = "coalesce(p.bio, '')"
+ID_DA_BIO_SQL = f"md5('bio:' || {_parte_sql(_BIO_SQL)})::uuid"
 
 
 @dataclass(frozen=True)
@@ -285,8 +294,9 @@ def _correspondencia_texto(
     if not tokens:
         return 0
     nome_pub = normalizar_busca(nome_publico_busca(nome))
-    bio = normalizar_busca(p.bio or "")
     removidos = filtro.itens_removidos(p.usuario_id) if filtro.itens_removidos else set()
+    saiu = bool(p.bio) and id_da_bio(p.bio) in removidos  # 21.9
+    bio = normalizar_busca("" if saiu else p.bio or "")
     portfolio = " ".join(
         normalizar_busca(f"{i.titulo} {i.descricao or ''}")
         for i in p.portfolio

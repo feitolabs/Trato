@@ -20,6 +20,7 @@ from trato.persistencia.conexao import Banco
 from trato.profissional.nota import MINIMO_PADRAO, SQL_PUBLICADA, nota_visivel
 from trato.profissional.ranking import pontuacao
 from trato.profissional.repositorio import (
+    ID_DA_BIO_SQL,
     ID_DO_ITEM_SQL,
     CategoriaPublica,
     CidadePublica,
@@ -373,6 +374,21 @@ class ProfissionaisPostgres:
                     (usuario, r_cidade_uuid, r.bairro),
                 )
 
+    def _bio_visivel(self, coluna: str) -> str:
+        """21.9: a biografia removida não faz o perfil aparecer."""
+        with self._banco.transacao() as con:
+            linha = con.execute(
+                "select to_regclass('public.medidas_conta') is not null as tem"
+            ).fetchone()
+        if not (linha and linha.get("tem")):
+            return coluna
+        return (
+            "(case when exists (select 1 from public.medidas_conta mb "  # noqa: S608
+            "where mb.usuario_id = p.usuario_id and mb.tipo = 'remocao_conteudo' "
+            "and mb.revertida_em is null and mb.conteudo_tipo = 'bio' "
+            f"and mb.conteudo_id = {ID_DA_BIO_SQL}) then '' else {coluna} end)"
+        )
+
     def _sem_textos_removidos(self) -> str:
         """21.9: texto removido não faz o perfil aparecer. Sem a tabela, nada foi removido."""
         with self._banco.transacao() as con:
@@ -412,7 +428,10 @@ class ProfissionaisPostgres:
         if filtro.disponivel_agora:
             onde.append("p.disponivel_agora = true")
         tokens = [t for t in normalizar_busca(filtro.texto or "").split() if t]
-        sem_bio = _sem_acento_sql("coalesce(p.bio, '')")
+        coluna_bio = "coalesce(p.bio, '')"
+        if tokens and filtro.itens_removidos:
+            coluna_bio = self._bio_visivel(coluna_bio)
+        sem_bio = _sem_acento_sql(coluna_bio)
         sem_cat_nome = _sem_acento_sql("cat.nome")
         sem_cat_slug = _sem_acento_sql("cat.slug")
         sem_item_titulo = _sem_acento_sql("coalesce(item->>'titulo', '')")

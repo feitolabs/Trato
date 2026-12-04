@@ -782,6 +782,7 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
     } on ErroTrato catch (e) {
       // 21.9: o 409 da trava do portfólio não é "já tem cadastro": o `detail` vai para a tela.
       if (e.codigo != 'texto_portfolio_travado' &&
+          e.codigo != 'bio_travada' &&
           (e.codigoHttp == 409 || e.mensagem.contains('já tem cadastro'))) {
         await _api.patch('/v1/profissional/perfil', corpo: corpo);
       } else {

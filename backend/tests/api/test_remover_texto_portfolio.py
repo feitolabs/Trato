@@ -45,6 +45,11 @@ def listar(e2, quem="t-mediador", dono="pro-1"):
     return e2.amb.cliente.get(f"{PAINEL}/portfolio/{dono}/textos", headers=cab(quem))
 
 
+def sem_bio(e2):
+    repo = e2.modulo.repo
+    repo.salvar(replace(repo.obter("pro-1"), bio=None))
+
+
 def para_os_outros(e2) -> list[str]:
     r = e2.amb.cliente.get("/v1/profissionais/pro-1", headers=cab("t-cliente"))
     assert r.status_code == 200, r.text
@@ -266,6 +271,7 @@ def test_perfil_com_textos_nao_vai_para_cache(cena):
         return cena.amb.cliente.get("/v1/profissionais/pro-1", headers=cab("t-cliente"))
 
     assert perfil().headers["cache-control"] == "no-store"
+    sem_bio(cena)  # a biografia também é texto removível (21.9)
     gravar(cena)
     assert perfil().json()["portfolio"] == []
     assert perfil().headers.get("cache-control") != "no-store"

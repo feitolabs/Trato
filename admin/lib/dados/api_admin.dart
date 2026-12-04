@@ -203,6 +203,13 @@ abstract interface class ApiAdmin {
   Future<bool> removerTextoPortfolio(String profissionalId, String textoId,
       {required String motivo, String? notaInterna});
 
+  /// Foto de perfil e biografia (Termos 21.9). Permissão `medidas_aplicar`.
+  Future<PerfilConteudo> verConteudoPerfil(String usuarioId);
+
+  /// True: já estava removida (200), nada novo.
+  Future<bool> removerFotoPerfil(String usuarioId, String uploadId, {required String motivo, String? notaInterna});
+  Future<bool> removerBio(String usuarioId, String bioId, {required String motivo, String? notaInterna});
+
   /// Guarda de retenção do pedido (Termos 14.8 e 16.3). Permissão `pedido_guardas_gerenciar`.
   /// Guardas vêm da mais nova para a mais antiga. `repetida`: já havia uma aberta igual (200).
   Future<List<GuardaPedido>> listarGuardasPedido(String pedidoId);
