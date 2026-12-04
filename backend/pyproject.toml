@@ -5,6 +5,8 @@ description = "Backend do Trato: regras de pedido, pagamento retido, taxa e disp
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    # Vem com o FastAPI. A 1.46.0 mudou `get_logger` e derruba toda requisição (04/12/2026).
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.30",
     "pydantic-settings>=2.4",
     "psycopg[binary]>=3.2",
