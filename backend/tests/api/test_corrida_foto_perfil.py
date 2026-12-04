@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from conftest import cab
 from test_corrida_texto_portfolio import Paralelo, no_meio
 from test_profissional_upload import e2  # noqa: F401
@@ -129,3 +131,69 @@ def test_a_fila_e_por_usuario(cena):
     with repo.trava_avatar("pro-1"):
         outro = Paralelo(lambda: repo.trava_avatar("pro-2").__enter__() or True)
         assert not outro.esperou
+
+
+def test_storage_so_e_usado_fora_da_fila(cena, monkeypatch):
+    """Um Storage lento não pode segurar a trava (e a conexão do banco)."""
+    atual, _ = enviar(cena)
+    assert remover(cena, atual).status_code == 201
+    assert enviar(cena, OUTRO)[1].status_code == 200  # há prova a comparar e foto a apagar
+    servico, dentro, usos = servico_de(cena), [], []
+    trava = servico.repo.trava_avatar
+
+    @contextmanager
+    def marcada(uid):
+        with trava(uid):
+            dentro.append(1)
+            try:
+                yield
+            finally:
+                dentro.pop()
+
+    monkeypatch.setattr(servico.repo, "trava_avatar", marcada)
+    for nome in ("ler", "gravar", "remover"):
+        original = getattr(servico.armazenamento, nome)
+
+        def vigiado(*args, _original=original, _nome=nome):
+            usos.append((_nome, bool(dentro)))
+            return _original(*args)
+
+        monkeypatch.setattr(servico.armazenamento, nome, vigiado)
+    assert enviar(cena, TERCEIRO)[1].status_code == 200
+    assert {n for n, _ in usos} == {"ler", "gravar", "remover"}
+    assert not [n for n, na_fila in usos if na_fila]
+
+
+def test_remocao_que_surge_durante_o_envio_barra_a_mesma_imagem(cena, monkeypatch):
+    atual, _ = enviar(cena)
+    repetida = pendente(cena, JPEG)
+    armazenamento = servico_de(cena).armazenamento
+    gravar, feito = armazenamento.gravar, []
+
+    def remove_no_meio(*args):
+        gravar(*args)
+        if not feito:
+            feito.append(remover(cena, atual).status_code)
+
+    monkeypatch.setattr(armazenamento, "gravar", remove_no_meio)
+    r = concluir(cena, repetida)
+    assert feito == [201] and r.status_code == 409, r.text
+    assert existe(cena, atual) and not existe(cena, repetida)
+    assert foto_vista(cena) is None
+
+
+def test_concluir_o_mesmo_envio_duas_vezes_nao_apaga_a_prova(cena, monkeypatch):
+    sol = pendente(cena, JPEG)
+    armazenamento = servico_de(cena).armazenamento
+    ler, feito = armazenamento.ler, []
+
+    def outro_conclui_antes(*args):
+        saida = ler(*args)
+        if not feito:
+            feito.append(None)
+            feito[0] = (concluir(cena, sol).status_code, remover(cena, sol).status_code)
+        return saida
+
+    monkeypatch.setattr(armazenamento, "ler", outro_conclui_antes)
+    assert concluir(cena, sol).status_code == 200
+    assert feito == [(200, 201)] and existe(cena, sol)

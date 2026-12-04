@@ -286,56 +286,28 @@ class ServicoUploads:
         lng: float | None = None,
         removidos: Callable[[], Sequence[Solicitacao]] = tuple,
     ) -> Solicitacao:
-        """`removidos`: lê as fotos de perfil removidas do dono (21.9). Na foto de perfil, tudo
-        acontece na fila do usuário, e o arquivo anterior só sai depois de gravada a troca."""
+        """`removidos`: lê as fotos de perfil removidas do dono (21.9). O arquivo é lido, limpo
+        e regravado ANTES da fila da foto de perfil; dentro dela só há banco, para um Storage
+        lento não segurar conexões."""
         sol = self.repo.solicitacao(solicitacao_id, estrito=True)
-        if sol is None or sol.destino != "avatar":
-            return self._concluir(dono_id, solicitacao_id, lat, lng, ())[0]
-        with self.repo.trava_avatar(dono_id):
-            feita, anterior = self._concluir(dono_id, solicitacao_id, lat, lng, removidos())
-        if anterior:
-            self._apagar_avatar_antigo(dono_id, feita.bucket, anterior, removidos)
-        return feita
-
-    def _apagar_avatar_antigo(
-        self,
-        dono_id: str,
-        bucket: str,
-        anterior: str,
-        removidos: Callable[[], Sequence[Solicitacao]],
-    ) -> None:
-        """Sem sobra de rosto, mas nunca a prova de uma remoção. Confere de novo na fila: se a
-        troca não ficou gravada ou não der para saber o que foi removido, o arquivo fica."""
-        try:
-            with self.repo.trava_avatar(dono_id):
-                if self.repo.foto_perfil(dono_id) == anterior:
-                    return
-                if anterior in {r.caminho for r in removidos()}:
-                    return
-                self.armazenamento.remover(bucket, anterior)
-        except Exception:  # noqa: BLE001 - "melhor esforço": a troca já valeu
-            logging.getLogger(__name__).warning("Não removi a foto de perfil antiga.")
-
-    def _concluir(
-        self,
-        dono_id: str,
-        solicitacao_id: str,
-        lat: float | None,
-        lng: float | None,
-        removidos: Sequence[Solicitacao],
-    ) -> tuple[Solicitacao, str | None]:
-        """(envio concluído, foto de perfil que ele substituiu)."""
-        sol = self.repo.solicitacao(solicitacao_id, estrito=True)
-        substituida = None
         if sol is None or str(sol.dono_id).replace("-", "") != str(dono_id).replace(
             "-", ""
         ):  # não revela que existe
             raise UploadNegado("Envio não encontrado.")
         if sol.status == "concluida":
-            return sol, None
+            return sol
         validade = timedelta(seconds=self.config.solicitacao_validade_segundos)
         if self.agora() - sol.criada_em > validade:
             raise SolicitacaoInvalida("O prazo deste envio acabou. Peça um novo.", 410)
+        dados = self._revalidar(sol)
+        sha = hashlib.sha256(dados).hexdigest()
+        if DESTINOS[sol.destino].registro == "avatar":
+            return self._concluir_avatar(sol, dados, sha, removidos)
+        self.armazenamento.gravar(sol.bucket, sol.caminho, dados, sol.content_type)
+        return self._registrar(dono_id, sol, len(dados), sha, lat, lng)[0]
+
+    def _revalidar(self, sol: Solicitacao) -> bytes:
+        """Os bytes conferidos e sem metadados."""
         regra = DESTINOS[sol.destino]
         try:
             dados = self.armazenamento.ler(sol.bucket, sol.caminho)
@@ -349,28 +321,107 @@ class ServicoUploads:
             if sol.content_type.startswith("image/"):
                 dados = limpar_metadados(sol.content_type, dados)
         except (ErroUpload, ImagemInvalida) as erro:
-            self.armazenamento.remover(sol.bucket, sol.caminho)  # arquivo suspeito não fica
+            self._descartar(sol)  # arquivo suspeito não fica
             raise SolicitacaoInvalida(str(erro), 422) from None
-        sha = hashlib.sha256(dados).hexdigest()
-        if regra.registro == "avatar":
-            for removido in removidos:
-                try:
-                    antigo = self.armazenamento.ler(removido.bucket, removido.caminho)
-                except ArquivoNaoEncontrado:  # prova perdida não trava o usuário para sempre
-                    logging.getLogger(__name__).error("Prova de foto removida ausente.")
-                    continue
-                except Exception:  # noqa: BLE001 - sem comparar, não aceita
-                    raise SolicitacaoInvalida(
-                        "Não foi possível conferir a foto agora. Tente de novo.", 503
-                    ) from None
-                if hashlib.sha256(antigo).hexdigest() == sha:
-                    self.armazenamento.remover(sol.bucket, sol.caminho)
-                    raise SolicitacaoInvalida(
-                        "Esta foto foi removida por violar direito autoral ou de imagem. "
-                        "Escolha outra; para discordar, conteste a medida.",
-                        409,
-                    )
+        return dados
+
+    def _descartar(self, sol: Solicitacao) -> None:
+        """Apaga um envio recusado, menos se outro pedido já o concluiu (pode ser prova)."""
+        atual = self.repo.solicitacao(sol.id, estrito=True)
+        if atual is None or atual.status != "concluida":
+            self.armazenamento.remover(sol.bucket, sol.caminho)
+
+    def _hash_da_prova(self, removido: Solicitacao) -> str | None:
+        try:
+            antigo = self.armazenamento.ler(removido.bucket, removido.caminho)
+        except ArquivoNaoEncontrado:  # prova perdida não trava o usuário para sempre
+            logging.getLogger(__name__).error("Prova de foto removida ausente.")
+            return None
+        except Exception:  # noqa: BLE001 - sem comparar, não aceita
+            raise SolicitacaoInvalida(
+                "Não foi possível conferir a foto agora. Tente de novo.", 503
+            ) from None
+        return hashlib.sha256(antigo).hexdigest()
+
+    def _concluir_avatar(
+        self,
+        sol: Solicitacao,
+        dados: bytes,
+        sha: str,
+        removidos: Callable[[], Sequence[Solicitacao]],
+    ) -> Solicitacao:
+        provas: dict[str, str | None] = {}  # id do envio removido -> sha256
+
+        def sem_hash(ativos: Sequence[Solicitacao]) -> list[Solicitacao]:
+            return [r for r in ativos if r.id != sol.id and r.id not in provas]
+
+        def recusada(ativos: Sequence[Solicitacao]) -> bool:
+            return any(provas.get(r.id) == sha for r in ativos)
+
+        def recusar() -> None:
+            self._descartar(sol)
+            raise SolicitacaoInvalida(
+                "Esta foto foi removida por violar direito autoral ou de imagem. "
+                "Escolha outra; para discordar, conteste a medida.",
+                409,
+            )
+
+        ativos = removidos()
+        provas.update({r.id: self._hash_da_prova(r) for r in sem_hash(ativos)})
+        if recusada(ativos):
+            recusar()
         self.armazenamento.gravar(sol.bucket, sol.caminho, dados, sol.content_type)
+        for _ in range(3):  # remoção nova no meio do caminho: sai da fila, lê e volta
+            with self.repo.trava_avatar(sol.dono_id):
+                atual = self.repo.solicitacao(sol.id, estrito=True)
+                if atual is not None and atual.status == "concluida":
+                    return atual
+                ativos = removidos()
+                novos = sem_hash(ativos)
+                if not novos and not recusada(ativos):
+                    feita, anterior = self._registrar(sol.dono_id, sol, len(dados), sha, None, None)
+                    break
+            if not novos:
+                recusar()
+            provas.update({r.id: self._hash_da_prova(r) for r in novos})
+        else:
+            raise SolicitacaoInvalida("Não foi possível conferir a foto agora. Tente de novo.", 503)
+        if anterior:
+            self._apagar_avatar_antigo(sol.dono_id, feita.bucket, anterior, removidos)
+        return feita
+
+    def _apagar_avatar_antigo(
+        self,
+        dono_id: str,
+        bucket: str,
+        anterior: str,
+        removidos: Callable[[], Sequence[Solicitacao]],
+    ) -> None:
+        """Sem sobra de rosto, mas nunca a prova de uma remoção. Confere na fila (se a troca não
+        ficou gravada ou não der para saber o que foi removido, o arquivo fica) e apaga fora
+        dela: o que deixou de ser a foto atual não volta a ser, nem recebe remoção nova."""
+        try:
+            with self.repo.trava_avatar(dono_id):
+                if self.repo.foto_perfil(dono_id) == anterior:
+                    return
+                if anterior in {r.caminho for r in removidos()}:
+                    return
+            self.armazenamento.remover(bucket, anterior)
+        except Exception:  # noqa: BLE001 - "melhor esforço": a troca já valeu
+            logging.getLogger(__name__).warning("Não removi a foto de perfil antiga.")
+
+    def _registrar(
+        self,
+        dono_id: str,
+        sol: Solicitacao,
+        tamanho: int,
+        sha: str,
+        lat: float | None,
+        lng: float | None,
+    ) -> tuple[Solicitacao, str | None]:
+        """Só banco. (envio concluído, foto de perfil que ele substituiu)."""
+        regra = DESTINOS[sol.destino]
+        substituida = None
         agora = self.agora()
         registro_id = uuid.uuid4().hex
         if regra.registro == "midia":
@@ -385,7 +436,7 @@ class ServicoUploads:
                     sol.bucket,
                     sol.caminho,
                     sol.content_type,
-                    len(dados),
+                    tamanho,
                     sha,
                     agora,
                     lat,
