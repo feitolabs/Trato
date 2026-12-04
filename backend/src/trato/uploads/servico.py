@@ -11,8 +11,10 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -123,6 +125,10 @@ class RepositorioUploads(Protocol):
     def documento_por_caminho(self, caminho: str) -> DocumentoGuardado | None: ...
     def definir_foto_perfil(self, usuario_id: str, caminho: str) -> None: ...
     def foto_perfil(self, usuario_id: str) -> str | None: ...
+    def trava_avatar(self, usuario_id: str) -> AbstractContextManager[None]:
+        """Quem troca e quem remove (21.9) a foto de perfil de alguém: um de cada vez."""
+        ...
+
     def avatar_do_caminho(self, dono_id: str, caminho: str) -> Solicitacao | None: ...
     def portfolio_do_dono(
         self, dono_id: str, limite: int, estrito: bool = False
@@ -140,6 +146,12 @@ class UploadsEmMemoria:
         self.midias: dict[str, Midia] = {}
         self.documentos: dict[str, DocumentoGuardado] = {}
         self.fotos_de_perfil: dict[str, str] = {}
+        self._filas: dict[str, threading.RLock] = {}
+
+    @contextmanager
+    def trava_avatar(self, usuario_id: str) -> Iterator[None]:
+        with self._filas.setdefault(str(usuario_id).replace("-", ""), threading.RLock()):
+            yield
 
     def salvar_solicitacao(self, s: Solicitacao) -> None:
         self.solicitacoes[s.id] = s
@@ -272,16 +284,55 @@ class ServicoUploads:
         *,
         lat: float | None = None,
         lng: float | None = None,
-        removidos: Sequence[Solicitacao] = (),
+        removidos: Callable[[], Sequence[Solicitacao]] = tuple,
     ) -> Solicitacao:
-        """`removidos`: fotos de perfil removidas do dono (21.9)."""
-        sol = self.repo.solicitacao(solicitacao_id)
+        """`removidos`: lê as fotos de perfil removidas do dono (21.9). Na foto de perfil, tudo
+        acontece na fila do usuário, e o arquivo anterior só sai depois de gravada a troca."""
+        sol = self.repo.solicitacao(solicitacao_id, estrito=True)
+        if sol is None or sol.destino != "avatar":
+            return self._concluir(dono_id, solicitacao_id, lat, lng, ())[0]
+        with self.repo.trava_avatar(dono_id):
+            feita, anterior = self._concluir(dono_id, solicitacao_id, lat, lng, removidos())
+        if anterior:
+            self._apagar_avatar_antigo(dono_id, feita.bucket, anterior, removidos)
+        return feita
+
+    def _apagar_avatar_antigo(
+        self,
+        dono_id: str,
+        bucket: str,
+        anterior: str,
+        removidos: Callable[[], Sequence[Solicitacao]],
+    ) -> None:
+        """Sem sobra de rosto, mas nunca a prova de uma remoção. Confere de novo na fila: se a
+        troca não ficou gravada ou não der para saber o que foi removido, o arquivo fica."""
+        try:
+            with self.repo.trava_avatar(dono_id):
+                if self.repo.foto_perfil(dono_id) == anterior:
+                    return
+                if anterior in {r.caminho for r in removidos()}:
+                    return
+                self.armazenamento.remover(bucket, anterior)
+        except Exception:  # noqa: BLE001 - "melhor esforço": a troca já valeu
+            logging.getLogger(__name__).warning("Não removi a foto de perfil antiga.")
+
+    def _concluir(
+        self,
+        dono_id: str,
+        solicitacao_id: str,
+        lat: float | None,
+        lng: float | None,
+        removidos: Sequence[Solicitacao],
+    ) -> tuple[Solicitacao, str | None]:
+        """(envio concluído, foto de perfil que ele substituiu)."""
+        sol = self.repo.solicitacao(solicitacao_id, estrito=True)
+        substituida = None
         if sol is None or str(sol.dono_id).replace("-", "") != str(dono_id).replace(
             "-", ""
         ):  # não revela que existe
             raise UploadNegado("Envio não encontrado.")
         if sol.status == "concluida":
-            return sol
+            return sol, None
         validade = timedelta(seconds=self.config.solicitacao_validade_segundos)
         if self.agora() - sol.criada_em > validade:
             raise SolicitacaoInvalida("O prazo deste envio acabou. Peça um novo.", 410)
@@ -305,6 +356,9 @@ class ServicoUploads:
             for removido in removidos:
                 try:
                     antigo = self.armazenamento.ler(removido.bucket, removido.caminho)
+                except ArquivoNaoEncontrado:  # prova perdida não trava o usuário para sempre
+                    logging.getLogger(__name__).error("Prova de foto removida ausente.")
+                    continue
                 except Exception:  # noqa: BLE001 - sem comparar, não aceita
                     raise SolicitacaoInvalida(
                         "Não foi possível conferir a foto agora. Tente de novo.", 503
@@ -351,14 +405,11 @@ class ServicoUploads:
                 )  # fmt: skip
             )
         elif regra.registro == "avatar":
-            # A foto de perfil passa a ser esta; a anterior sai do bucket (sem sobra de rosto).
+            # A foto de perfil passa a ser esta; a anterior sai depois, em `concluir`.
             anterior = self.repo.foto_perfil(dono_id)
             self.repo.definir_foto_perfil(dono_id, sol.caminho)
-            if anterior and anterior not in {sol.caminho, *(r.caminho for r in removidos)}:
-                try:
-                    self.armazenamento.remover(sol.bucket, anterior)
-                except Exception:  # noqa: BLE001 - "melhor esforço": a troca já valeu
-                    logging.getLogger(__name__).warning("Não removi a foto de perfil antiga.")
+            if anterior != sol.caminho:
+                substituida = anterior
         feita = replace(sol, status="concluida", registro_id=registro_id)
         self.repo.salvar_solicitacao(feita)
-        return feita
+        return feita, substituida

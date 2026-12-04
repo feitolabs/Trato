@@ -26,6 +26,7 @@ from trato.api.portfolio_removido import avatar_visivel, avatares_removidos, fot
 from trato.api.repositorios_app import TIPOS_DOCUMENTO
 from trato.api.visibilidade import pedido_visivel_ao_profissional
 from trato.pedidos.estados import Estado, Pedido
+from trato.persistencia.erros import ErroPersistencia
 from trato.seguranca.config import obter_config_seguranca
 from trato.seguranca.upload import ErroUpload
 from trato.uploads import ArmazenamentoArquivos
@@ -195,10 +196,12 @@ class FotoDePerfilOut(BaseModel):
 )
 def foto_de_perfil(
     usuario_id: str,
+    response: Response,
     usuario: Usuario = Depends(_usuario),
     servico: ServicoUploads = Depends(obter_servico),
     contexto: Contexto = Depends(obter_contexto),
 ) -> FotoDePerfilOut:
+    response.headers["Cache-Control"] = "no-store"  # 21.9: removida não sai de um cache
     caminho = avatar_visivel(contexto, servico, usuario_id)  # 21.9
     if not caminho:
         return FotoDePerfilOut(url=None)
@@ -406,20 +409,24 @@ def concluir_upload(
     contexto: Contexto = Depends(obter_contexto),
     servico: ServicoUploads = Depends(obter_servico),
 ) -> ConcluirUploadOut:
+    indisponivel = "Não foi possível conferir o envio agora. Tente de novo."
     if usuario.bloqueado:
-        envio = servico.repo.solicitacao(upload_id)
+        try:
+            envio = servico.repo.solicitacao(upload_id, estrito=True)
+        except ErroPersistencia:
+            raise HTTPException(503, indisponivel) from None
         if envio is None or str(envio.dono_id).replace("-", "") != usuario.id.replace("-", ""):
             raise ContaBloqueada
         _exigir_envio_do_bloqueado(contexto, usuario, envio.destino, envio.pedido_id)
-    removidos = []  # 21.9: foto de perfil removida não volta nem é apagada (é a prova)
-    pedido_de_envio = servico.repo.solicitacao(upload_id)
-    if pedido_de_envio is not None and pedido_de_envio.destino == "avatar":
+
+    def removidos() -> list:  # 21.9: lida dentro da fila da foto de perfil
         try:
-            removidos = avatares_removidos(contexto, servico, usuario.id)
+            return avatares_removidos(contexto, servico, usuario.id)
         except Exception:  # noqa: BLE001 - sem conferir, não troca a foto
-            raise HTTPException(
-                503, "Não foi possível conferir a foto agora. Tente de novo."
+            raise SolicitacaoInvalida(
+                "Não foi possível conferir a foto agora. Tente de novo.", 503
             ) from None
+
     try:
         sol = servico.concluir(
             usuario.id,
@@ -432,6 +439,8 @@ def concluir_upload(
         raise HTTPException(404, str(erro)) from None
     except SolicitacaoInvalida as erro:
         raise HTTPException(erro.status, str(erro)) from None
+    except ErroPersistencia:
+        raise HTTPException(503, indisponivel) from None
     midia = servico.repo.midia(sol.registro_id) if sol.registro_id else None
     return ConcluirUploadOut(
         upload_id=sol.id,

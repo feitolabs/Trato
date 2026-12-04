@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from conftest import cab
+from conftest import PROFISSIONAL, cab
 from test_avisos_previos import dia, enviar, preparar
 from test_mei_profissional import ORCAMENTO
 
@@ -66,6 +66,7 @@ def test_status_informa_a_data_antes_de_comecar_e_o_orcamento_passa(amb):
 
 def test_aviso_do_mei_vai_so_a_profissionais_com_app_e_email_e_a_data_confere(amb):
     preparar(amb)
+    amb.contexto.usuarios.profissionais.add(PROFISSIONAL.id)  # o cliente fica sem cadastro
     corpo = {
         "tipo": "mei",
         "referencia": "mei-2026",
@@ -87,6 +88,7 @@ def test_aviso_do_mei_vai_so_a_profissionais_com_app_e_email_e_a_data_confere(am
         for i in amb.contexto.usuarios.ids_para_aviso(None, 500)
         if amb.contexto.usuarios.status_perfil_profissional(i) is not None
     ]
-    assert r.json()["destinatarios"] == len(profissionais) > 0
+    assert profissionais == [PROFISSIONAL.id]
+    assert r.json()["destinatarios"] == 1
     assert enviar(amb, corpo).json()["avisos_novos"] == 0
     assert enviar(amb, {**corpo, "vigencia": dia(amb, 29)}).status_code == 422

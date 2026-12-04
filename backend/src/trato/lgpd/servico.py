@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -57,6 +58,10 @@ log = logging.getLogger("trato.lgpd")
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ler o pedido ativo e gravar, um de cada vez neste processo; entre processos, o índice único
+_FILA_EXCLUSAO = threading.Lock()
 
 
 class ServicoLgpd:
@@ -200,19 +205,20 @@ class ServicoLgpd:
     def pedir_exclusao(self, usuario: Usuario, agora: datetime) -> dict[str, Any]:
         """Passo 1: mostra o que será apagado e mantido e devolve o código de confirmação."""
         pendencias = self._pendencias(usuario.id)
-        ativo = self._r.exclusoes.ativo_do_usuario(usuario.id)
-        if ativo and ativo.status == "agendada":
-            raise ErroLgpd(409, "Sua exclusão já está agendada. Você pode cancelá-la.")
-        token = secrets.token_urlsafe(24)
-        pedido = PedidoExclusao(
-            id=ativo.id if ativo else self._r.exclusoes.novo_id(),
-            usuario_id=usuario.id,
-            status="aguardando_confirmacao",
-            criado_em=agora,
-            token_hash=_hash_token(token),
-            token_expira_em=agora + timedelta(minutes=self._cfg.confirmacao_validade_min),
-        )
-        self._gravar(pedido)
+        with _FILA_EXCLUSAO:
+            ativo = self._r.exclusoes.ativo_do_usuario(usuario.id)
+            if ativo and ativo.status == "agendada":
+                raise ErroLgpd(409, "Sua exclusão já está agendada. Você pode cancelá-la.")
+            token = secrets.token_urlsafe(24)
+            pedido = PedidoExclusao(
+                id=ativo.id if ativo else self._r.exclusoes.novo_id(),
+                usuario_id=usuario.id,
+                status="aguardando_confirmacao",
+                criado_em=agora,
+                token_hash=_hash_token(token),
+                token_expira_em=agora + timedelta(minutes=self._cfg.confirmacao_validade_min),
+            )
+            self._gravar(pedido)
         self._motivo(
             usuario,
             "dado_pessoal.exclusao_solicitada",

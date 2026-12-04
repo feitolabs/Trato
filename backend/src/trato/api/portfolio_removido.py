@@ -103,8 +103,9 @@ def avatares_removidos(contexto: Contexto, servico: Any, usuario_id: str) -> lis
     envios = []
     for medida in remocoes_vigentes(contexto, usuario_id, CONTEUDO_AVATAR).values():
         envio = servico.repo.solicitacao(str(medida.conteudo_id).replace("-", ""), estrito=True)
-        if envio is None:
-            raise LookupError("envio da foto removida não encontrado")
+        if envio is None:  # registro perdido não pode esconder ou travar a foto para sempre
+            log.error("envio da foto removida não encontrado: medida %s", medida.id)
+            continue
         envios.append(envio)
     return envios
 

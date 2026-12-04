@@ -849,19 +849,34 @@ def remover_foto_de_perfil(
     servico = getattr(request.app.state, "servico_uploads", None)
     if servico is None:
         return _erro(503, "indisponivel", "O serviço de arquivos não está disponível.")
-    envio = servico.repo.solicitacao(upload_id)
-    if (
-        envio is None
-        or envio.destino != "avatar"
-        or envio.status != "concluida"
-        or _chave(envio.dono_id) != _chave(usuario_id)
-    ):
-        return _erro(404, "foto_nao_encontrada", "Foto de perfil não encontrada.")
-    with contexto.transacao():
-        medida, nova = _remover_do_perfil(
-            usuario_id, corpo, operador, admin, contexto,
-            portfolio_removido.CONTEUDO_AVATAR, envio.id, EFEITO_REMOCAO_AVATAR,
-        )  # fmt: skip
+    try:
+        # na fila da foto: o usuário não troca entre a conferência e a gravação
+        with contexto.transacao(), servico.repo.trava_avatar(usuario_id):
+            envio = servico.repo.solicitacao(upload_id, estrito=True)
+            if (
+                envio is None
+                or envio.destino != "avatar"
+                or envio.status != "concluida"
+                or _chave(envio.dono_id) != _chave(usuario_id)
+            ):
+                return _erro(404, "foto_nao_encontrada", "Foto de perfil não encontrada.")
+            anterior = portfolio_removido.remocoes_vigentes(
+                contexto, usuario_id, portfolio_removido.CONTEUDO_AVATAR
+            ).get(_chave(envio.id))
+            if anterior is not None:  # repetição, mesmo que a foto já tenha sido trocada
+                medida, nova = anterior, False
+            elif servico.repo.foto_perfil(usuario_id) != envio.caminho:
+                return _erro(
+                    409, "foto_substituida", "Esta não é mais a foto de perfil. Atualize a tela."
+                )
+            else:
+                medida, nova = _remover_do_perfil(
+                    usuario_id, corpo, operador, admin, contexto,
+                    portfolio_removido.CONTEUDO_AVATAR, envio.id, EFEITO_REMOCAO_AVATAR,
+                )  # fmt: skip
+    except ErroPersistencia:
+        log.warning("foto de perfil não removida", exc_info=True)
+        return _erro(503, "indisponivel", "Não foi possível remover a foto agora.")
     saida = _out(contexto, admin, medida)
     return saida if nova else JSONResponse(status_code=200, content=saida.model_dump(mode="json"))
 

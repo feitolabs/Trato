@@ -88,9 +88,12 @@ def test_marca_de_contraproposta_nunca_e_mascarada_mas_o_texto_depois_dela_e():
 
     from trato.persistencia.conversas import mascarar_contatos
 
-    for _ in range(500):  # ~1 em 4 ids de orçamento tem dígitos que parecem telefone
-        orc = str(uuid.uuid4())
+    # ~1 em 4 ids de orçamento tem dígitos que parecem telefone; o primeiro tem "99999"
+    ids = ["99999999-9999-4999-8999-999999999999", *(str(uuid.uuid4()) for _ in range(500))]
+    for orc in ids:
         texto = f"[contraproposta:{orc}:25000] Fecho se der esse valor. Zap 31 99999-8888"
         saida = mascarar_contatos(texto)
-        assert saida.startswith(f"[contraproposta:{orc}:25000] ")
-        assert "99999" not in saida  # o contato no texto continua escondido
+        marca = f"[contraproposta:{orc}:25000] "
+        assert saida.startswith(marca)
+        # o contato no texto continua escondido (o id da marca pode ter os mesmos dígitos)
+        assert "99999" not in saida[len(marca) :] and "8888" not in saida[len(marca) :]

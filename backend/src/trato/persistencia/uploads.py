@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from trato.persistencia.comum import como_uuid
 from trato.persistencia.conexao import Banco
@@ -117,6 +119,19 @@ class UploadsPostgres:
             logger.debug("Falha ao buscar solicitacao de upload no banco: %s", err)
 
         return self._memoria.solicitacao(solicitacao_id)
+
+    @contextmanager
+    def trava_avatar(self, usuario_id: str) -> Iterator[None]:
+        """Fila por usuário para a foto de perfil, entre processos: trava consultiva até o fim
+        da transação. Semente 2190, própria (11: medidas; 219: perfil profissional)."""
+        uid = como_uuid(usuario_id)
+        if not uid:
+            with self._memoria.trava_avatar(usuario_id):
+                yield
+            return
+        with self._banco.transacao() as con:
+            con.execute("select pg_advisory_xact_lock(hashtextextended(%s, 2190))", (str(uid),))
+            yield
 
     def avatar_do_caminho(self, dono_id: str, caminho: str) -> Solicitacao | None:
         """O envio concluído que gerou a foto de perfil. Falha ao ler sobe."""

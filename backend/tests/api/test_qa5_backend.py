@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import struct
 import threading
+import time
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -613,6 +614,14 @@ def test_concorrencia_resposta_disputa_so_uma_vence_sem_duplicar_evidencias(amb:
 def test_concorrencia_lgpd_pedir_exclusao_cria_no_maximo_um_pedido_ativo():
     # Limite folgado para testar concorrencia da regra de negocio LGPD (nao rate limit).
     http, _, _, _, _, repos_lgpd = _montar_app_com_seguranca(limites=[])
+    ler = repos_lgpd.exclusoes.ativo_do_usuario
+
+    def ler_devagar(usuario_id):  # abre a janela entre ler e gravar: a corrida não depende de sorte
+        achado = ler(usuario_id)
+        time.sleep(0.05)
+        return achado
+
+    repos_lgpd.exclusoes.ativo_do_usuario = ler_devagar
 
     statuses: list[int] = []
     trava = threading.Lock()
