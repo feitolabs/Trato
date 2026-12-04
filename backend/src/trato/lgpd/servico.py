@@ -60,8 +60,15 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-# ler o pedido ativo e gravar, um de cada vez neste processo; entre processos, o índice único
-_FILA_EXCLUSAO = threading.Lock()
+# ler o pedido ativo e gravar, um de cada vez por usuário neste processo (o serviço é criado a
+# cada requisição, por isso fica no módulo); entre processos, vale o índice único
+_filas_exclusao: dict[str, threading.Lock] = {}
+_guarda_filas_exclusao = threading.Lock()
+
+
+def _fila_exclusao(usuario_id: str) -> threading.Lock:
+    with _guarda_filas_exclusao:
+        return _filas_exclusao.setdefault(usuario_id, threading.Lock())
 
 
 class ServicoLgpd:
@@ -205,7 +212,7 @@ class ServicoLgpd:
     def pedir_exclusao(self, usuario: Usuario, agora: datetime) -> dict[str, Any]:
         """Passo 1: mostra o que será apagado e mantido e devolve o código de confirmação."""
         pendencias = self._pendencias(usuario.id)
-        with _FILA_EXCLUSAO:
+        with _fila_exclusao(usuario.id):
             ativo = self._r.exclusoes.ativo_do_usuario(usuario.id)
             if ativo and ativo.status == "agendada":
                 raise ErroLgpd(409, "Sua exclusão já está agendada. Você pode cancelá-la.")

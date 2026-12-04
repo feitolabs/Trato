@@ -67,6 +67,7 @@ from trato.api.rotas_profissional_cadastro import modulo_em_memoria
 from trato.disputas import ConfigDisputa
 from trato.garantias import ConfigGarantia
 from trato.lgpd.memoria import FonteDadosEmMemoria, criar_repositorios_memoria
+from trato.lgpd.servico import _fila_exclusao
 from trato.pagamentos.cupons import confirmar_uso_cupom
 from trato.pedidos.estados import Estado as E
 from trato.pedidos.estados import PrazosPedido
@@ -648,6 +649,13 @@ def test_concorrencia_lgpd_pedir_exclusao_cria_no_maximo_um_pedido_ativo():
         if p.usuario_id == CLIENTE.id and p.status in ("aguardando_confirmacao", "agendada")
     ]
     assert len(ativos) == 1
+
+
+def test_a_fila_da_exclusao_e_por_usuario():
+    with _fila_exclusao("u-1"):
+        assert _fila_exclusao("u-1").locked()  # a mesma pessoa espera
+        assert _fila_exclusao("u-2").acquire(blocking=False)  # outra pessoa não
+        _fila_exclusao("u-2").release()
 
 
 def test_concorrencia_lgpd_confirmar_exclusao_idempotente_sem_duplicar_auditoria():
