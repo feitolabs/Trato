@@ -17,6 +17,7 @@ from trato.profissional.config import ConfigProfissional
 from trato.profissional.repositorio import PerfilProfissional
 from trato.seguranca.config import obter_config_seguranca
 from trato.uploads import ArmazenamentoFake
+from trato.uploads.armazenamento import ArquivoNaoEncontrado
 from trato.uploads.config import ConfigUploads
 from trato.uploads.imagem import limpar_jpeg, limpar_png
 from trato.uploads.servico import ServicoUploads, UploadsEmMemoria, distancia_metros
@@ -705,3 +706,36 @@ def test_perfil_logado_tambem_esconde_comentario_do_cliente(e2):
     assert listas, "a rota logada deve seguir devolvendo as avaliações (nota e etiquetas)"
     assert all(a["comentario"] is None for a in listas[0])
     assert listas[0][0]["nota_geral"] == 4
+
+
+def _enviar_depois_do_reinicio(e2, amb, antes=lambda _: None):
+    cadastrar(e2)
+    docs = enviar_docs(e2, "t-prof")
+    servico = amb.cliente.app.state.servico_uploads
+    esperados = {d.sha256 for d in servico.repo.documentos.values()}
+    servico.repo.documentos.clear()  # reinício ou outra instância: a memória do hash sumiu
+    antes(servico)
+    corpo = {"consentimento_lgpd": True, "documentos": docs}
+    return e2.post("/v1/profissional/verificacao", "t-prof", corpo), esperados
+
+
+def test_hash_do_documento_sobrevive_ao_reinicio(e2, amb):
+    r, esperados = _enviar_depois_do_reinicio(e2, amb)
+    assert r.status_code == 201, r.text
+    (guardada,) = amb.contexto.verificacoes.da_pessoa("pro-1")
+    assert {d.sha256 for d in guardada.documentos} == esperados and None not in esperados
+
+
+@pytest.mark.parametrize(("falha", "status"), [("sumiu", 422), ("fora", 503)])
+def test_sem_conseguir_ler_o_documento_a_verificacao_nao_entra(e2, amb, falha, status):
+    def quebrar(servico):
+        def ler(_bucket, caminho):
+            if falha == "sumiu":
+                raise ArquivoNaoEncontrado(caminho)
+            raise RuntimeError("storage fora")
+
+        servico.armazenamento.ler = ler
+
+    r, _ = _enviar_depois_do_reinicio(e2, amb, quebrar)
+    assert r.status_code == status, r.text
+    assert not amb.contexto.verificacoes.da_pessoa("pro-1")

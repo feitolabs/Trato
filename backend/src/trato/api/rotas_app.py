@@ -7,6 +7,7 @@ pede e mostra. Dados pessoais (documento, telefone, e-mail, endereço exato) nun
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
@@ -87,6 +88,7 @@ from trato.profissional.nota import minimo_de_avaliacoes, nota_visivel
 from trato.profissional.repositorio import slugs
 from trato.seguranca.config import obter_config_seguranca
 from trato.seguranca.texto_livre import limpar_texto
+from trato.uploads.armazenamento import ArquivoNaoEncontrado
 
 router = APIRouter(prefix="/v1", tags=["app"])
 log = logging.getLogger("trato.api")
@@ -1378,9 +1380,25 @@ def _documentos_da_verificacao(
         ):
             raise HTTPException(422, "Um dos arquivos não foi enviado ou não confere com o tipo.")
         usados.add(sol.id)
-        sha = guardado.sha256 if guardado else None
+        sha = guardado.sha256 if guardado else _hash_do_documento(servico, sol)
         docs.append(DocumentoVerificacao(d.tipo, sol.caminho, sha, excluir_em))
     return docs
+
+
+def _hash_do_documento(servico: Any, sol: Any) -> str:
+    """A memória do hash some no reinício (ou é de outra instância): calcula do arquivo guardado,
+    que a conclusão do envio já regravou limpo. Sem conseguir ler, a verificação não entra.
+    Chamar fora de transação."""
+    try:
+        dados = servico.armazenamento.ler(sol.bucket, sol.caminho)
+    except ArquivoNaoEncontrado:
+        raise HTTPException(422, "Um dos arquivos não foi encontrado. Envie de novo.") from None
+    except Exception:  # noqa: BLE001 - sem o log do erro: pode citar o caminho do documento
+        log.warning("documento de verificação não lido: %s", sol.id)
+        raise HTTPException(
+            503, "Não foi possível conferir os documentos agora. Tente de novo."
+        ) from None
+    return hashlib.sha256(dados).hexdigest()
 
 
 def _caminho_valido(caminho: str, usuario: Usuario) -> bool:
