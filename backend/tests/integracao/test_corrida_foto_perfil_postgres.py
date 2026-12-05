@@ -133,3 +133,28 @@ def test_remocao_no_meio_da_troca_espera_e_ve_que_foi_substituida(cena, monkeypa
     assert (r.status_code, r.json()["codigo"]) == (409, "foto_substituida"), r.text
     assert not existe(cena, atual) and foto_atual(cena) == nova.caminho
     assert linhas(cena, "select 1 from pg_locks where locktype = 'advisory'") == []
+
+
+def test_falha_ao_gravar_o_envio_nao_responde_sucesso_sem_trocar_a_foto(cena):
+    atual = pendente(cena, JPEG)
+    assert concluir(cena, atual).status_code == 200
+    nova = pendente(cena, OUTRO)
+    with cena.local.admin() as con:
+        con.execute(
+            "create function public.recusa_envio() returns trigger language plpgsql as "
+            "$$ begin raise exception 'falha de teste'; end $$"
+        )
+        con.execute(
+            "create trigger recusa_envio before insert or update on public.upload_solicitacoes "
+            "for each row when (new.status = 'concluida') execute function public.recusa_envio()"
+        )
+    try:
+        r = concluir(cena, nova)
+    finally:
+        with cena.local.admin() as con:
+            con.execute("drop trigger recusa_envio on public.upload_solicitacoes")
+            con.execute("drop function public.recusa_envio()")
+    assert r.status_code == 503, r.text
+    assert foto_atual(cena) == atual.caminho and existe(cena, atual)
+    assert concluir(cena, nova).status_code == 200  # passada a falha, repetir conclui
+    assert foto_atual(cena) == nova.caminho

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from trato.persistencia.comum import como_uuid
-from trato.persistencia.conexao import Banco
+from trato.persistencia.conexao import _EM_CURSO, Banco
 from trato.persistencia.erros import BancoIndisponivel
 from trato.uploads.servico import DocumentoGuardado, Midia, Solicitacao, UploadsEmMemoria
 
@@ -41,6 +41,7 @@ class UploadsPostgres:
             self._memoria.salvar_solicitacao(s)
             return
 
+        em_transacao = _EM_CURSO.get() is not None
         try:
             with self._banco.transacao() as con:
                 # Remove tentativa pendente anterior no mesmo caminho para evitar colisão
@@ -78,6 +79,9 @@ class UploadsPostgres:
                     ),
                 )
         except Exception as err:
+            # engolir aqui deixaria a transação de fora abortada: o COMMIT vira ROLLBACK calado
+            if em_transacao:
+                raise
             logger.warning("Falha ao salvar solicitacao de upload no banco: %s", err)
             self._memoria.salvar_solicitacao(s)
 
