@@ -45,6 +45,7 @@ class Evento(StrEnum):
     COMPENSACAO_REDUZIDA = "pagamento.compensacao_reduzida"
     INCIDENTE_CAUTELA_ATRASADA = "seguranca.cautela_atrasada"  # 9.6, para a equipe
     AVISO_MUDANCA_TERMOS = "conta.mudanca_termos"  # 23.2
+    CHECKIN_EM_ANALISE = "pedido.checkin_em_analise"  # 22.3, para o cliente
     AVISO_MEI = "conta.exigencia_mei"  # 4.6, com a antecedência do 23.2
     TERMOS_ACEITOS = "conta.termos_aceitos"  # 1.5: cópia dos Termos por e-mail
     AVISO_MUDANCA_TRATINHOS = "conta.mudanca_tratinhos"  # 13.11 e I.12
@@ -371,6 +372,14 @@ MODELOS: dict[Evento, ModeloEvento] = {
         "notificacoes",
         essencial=True,
         email_obrigatorio=True,
+    ),
+    Evento.CHECKIN_EM_ANALISE: ModeloEvento(
+        Categoria.AGENDA,
+        "Chegada do profissional em análise",
+        "O profissional informou um check-in que não chegou na hora. Um analista vai conferir. "
+        "Se ele não apareceu, fale com o suporte.",
+        "pedido",
+        essencial=True,
     ),
     Evento.AVISO_MEI: ModeloEvento(
         Categoria.PAGAMENTOS,

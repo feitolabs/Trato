@@ -148,8 +148,15 @@ def pedido_out_completo(
         except Exception:  # noqa: BLE001 - sem o contrato, a data só não aparece
             contrato = None
         contratado_em = contrato.aceito_em if contrato is not None else None
+    orcamentos_recebidos = None
+    if pedido.cliente_id == usuario.id and pedido.estado in (Estado.ABERTO, Estado.RESERVADO):
+        try:
+            orcamentos_recebidos = len(contexto.orcamentos.do_pedido(pedido.id))
+        except Exception:  # noqa: BLE001 - sem a contagem, a lista sai como antes
+            orcamentos_recebidos = None
     return saida.model_copy(
         update={
+            "orcamentos_recebidos": orcamentos_recebidos,
             "titulo": titulo or None,
             "categoria_nome": categoria_nome,
             "urgente": bool(dados.urgente) if dados is not None else False,

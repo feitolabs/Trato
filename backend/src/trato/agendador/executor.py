@@ -15,6 +15,7 @@ from dataclasses import fields, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
+from trato.api.checkin_offline import falta_suspensa
 from trato.api.contexto import Contexto
 from trato.api.indisponibilidade import (
     corte_das_reservas,
@@ -529,6 +530,10 @@ class ExecutorContexto:
                 if pedido is not None and pedido.janela is not None:
                     if self._c.ausencias.obter(pedido.id, pedido.janela.inicio) is not None:
                         return  # Termos 7.6: o profissional registrou a chegada
+                if pedido is not None and falta_suspensa(self._c, pedido, agora):
+                    # 22.3: check-in sem internet em análise. Adiada (e não `return`, que
+                    # marcaria a rotina como feita): tenta de novo no próximo ciclo
+                    raise Adiada("checkin_offline_em_analise")
             if reaberta is None:
                 aplicou = self._aplicar_transicao(acao, agora)
                 concluido = aplicou and acao.acao is Acao.CONCLUIR_POR_PRAZO

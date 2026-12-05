@@ -314,6 +314,11 @@ class PedidoOut(BaseModel):
     codigo_conclusao: str | None = Field(None, description="Só o cliente vê.")
     modalidade: str = Field("presencial", description="`presencial` ou `remoto`.")
     urgente: bool = False
+    orcamentos_recebidos: int | None = Field(
+        None,
+        description="Só para o cliente, com o pedido aberto ou reservado: quantos orçamentos "
+        "ele já tem. null nos demais casos.",
+    )
     ja_avaliou: bool = Field(
         False, description="Quem pergunta já avaliou este serviço (lista e detalhe)."
     )

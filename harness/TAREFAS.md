@@ -128,11 +128,11 @@ Derivada de `docs/v2-impacto.md`. Não depende de aplicar migrations.
 - [~] **F9.1** Testes ponta a ponta. *(E2E ao vivo 7/7 no Fly + Supabase + Stripe Sandbox em 16/11, `harness/teste_real_*.py`, `subir-pilha-local.py` e suítes QA3–QA5 verdes; falta caminhada visual automatizada do painel admin e rodar B12–B14 contra Postgres real.)*
 - [x] **F9.2** Testes de tela em vários tamanhos. *(180 golden tests em 3 tamanhos — celular pequeno `320x568`, celular grande e tablet `1.3x` — `responsivo_test.dart` e QA3/QA5 no app e no painel mobile `400x700` + desktop.)*
 - [~] **F9.3** 🔒 Build de teste Android e iOS. *(APKs e AAB de release Android assinados gerados até `v0.1.30` em `builds/` e `.github/workflows/build.yml` criado; falta build iOS por ausência de Mac/Apple Developer e execução do `build.yml` na nuvem com `STRIPE_PUBLISHABLE_KEY`.)*
-- [ ] **F9.4** 🔒 Piloto. *(cidade fechada, agendador desligado no Fly, 7 bloqueios de `docs/checklist-lancamento.md` abertos e rodadas recentes ainda só locais.)*
+- [ ] **F9.4** 🔒 Piloto. *(Revisto em 05/12: cidade fechada até o João abrir; nenhum dos 7 bloqueios de `docs/checklist-lancamento.md` está resolvido; Termos v1.2 com marcas `[PREENCHER]` e código em 1.1. `backend/fly.toml:17` liga o agendador desde 22/11 (`d380c67`), **não conferido em produção**.)*
 - [x] **F9.5** `docs/COMO-RODAR.md` e `docs/ENTREGA.md` (e `docs/BUILD.md`).
 - [ ] **F9.6** 🔒 Release `v1.0.0` (merge em `main`, tag, push). *(última tag existente: `v0.1.31`.)*
 
-## Rodadas recentes (20/11/2026 — só locais na `develop`, sem push nem deploy)
+## Rodadas de 20/11/2026 (histórico; o "só local, sem push" daquela data está velho, deploy não conferido)
 
 - [x] **QA3 a QA5** Cobertura adversarial no app (cliente e profissional), painel admin e backend em memória (`01abc5c` + `app/test/QA_COBERTURA.md`, `qa5_cliente_fluxos_test.dart`, `qa5_profissional_test.dart`, `admin/test/qa5_admin_test.dart`, `backend/tests/api/test_qa5_backend.py`); todos os bugs reais encontrados (`QA5-1`, `QA5P-1..13`, `QA5B-1..3`, `SEG-1/2/4`) corrigidos nas rodadas abaixo.
 - [x] **B12** (`0beda5e`) Backend: proteção de concorrência em `memoria.py`, status 404/403 em `recusar_pedido`/`decidir_disputa` e `desconto_cupom_centavos` separado na resposta.
@@ -147,7 +147,7 @@ Derivada de `docs/v2-impacto.md`. Não depende de aplicar migrations.
 ## Termos v1.2 — rodada de 26/11/2026 (só código local: sem commit, push, deploy nem migration aplicada)
 
 - [~] **T5.3** Comprovante e cópia dos Termos após a contratação. *(Backend e app prontos no local; não testado com servidor real nem aparelho. Envio por e-mail depende de SMTP.)*
-- [~] **T1.7/23.4** Novo aceite quando os Termos mudam. *(Backend pronto no local, sem bloquear rotas; tela do app em andamento. Versão vigente segue 1.1.)*
+- [~] **T1.7/23.4** Novo aceite quando os Termos mudam. *(Backend pronto, sem bloquear rotas. Tela do app existe em `app/lib/telas/legal/aceite_dos_termos.dart` e é chamada em `telas/fluxo/rotas.dart`. Versão vigente segue 1.1; falta publicar a 1.2 e testar em servidor real e aparelho.)*
 - [~] **T6.9** Contestação de material. *(Backend, painel com abertura de anexos e app prontos no local; sem teste com armazenamento real. App usa só o envio conferido da nota. Migrations 20261126231800 (PDF) e 231900 (acesso n2) só em arquivo, não aplicadas; anexo com finalidade pedido segue visível ao n2. Efeito financeiro não definido: nada move dinheiro; depende de decisão do João.)*
 - [~] **T12.6** Moderação e revisão de avaliações. *(Backend e painel prontos no local; banco real não testado.)*
 - [~] **T13.10** Aviso de perda de Tratinhos no encerramento voluntário. *(Backend e app prontos no local.)*

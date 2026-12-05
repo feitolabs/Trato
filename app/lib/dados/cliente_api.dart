@@ -294,7 +294,18 @@ class ClienteApi {
       _detalhe(resposta) ?? 'Não foi possível concluir. Confira os dados e tente de novo.',
       codigoHttp: codigo,
       codigo: _codigoErro(resposta),
+      protocolo: _protocolo(resposta),
     );
+  }
+
+  String? _protocolo(http.Response resposta) {
+    try {
+      final json = jsonDecode(utf8.decode(resposta.bodyBytes));
+      final p = json is Map ? json['protocolo'] : null;
+      return p == null || '$p'.trim().isEmpty ? null : '$p'.trim();
+    } on FormatException {
+      return null;
+    }
   }
 
   String? _codigoErro(http.Response resposta) {

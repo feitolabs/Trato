@@ -3,7 +3,6 @@ import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../comuns/textos_dos_termos.dart';
 import '../agenda/modelos.dart' show EstadoAgendamento;
@@ -15,6 +14,7 @@ import '../pedido_novo/modelos.dart' show RascunhoPedido;
 import '../../dados/erros.dart';
 import '../../dados/config_publica.dart';
 import '../../dados/relogio_de_atualizacao.dart';
+import '../../dispositivo/abrir_pdf.dart';
 import '../../dispositivo/seletor_pdf.dart';
 import '../../dispositivo/mapa.dart';
 import '../../dispositivo/servico_push.dart';
@@ -1808,6 +1808,8 @@ abstract final class RotasTrato {
       context: context,
       firstDate: DateTime(hoje.year, hoje.month, hoje.day), // dias passados ficam desabilitados
       lastDate: hoje.add(const Duration(days: 90)),
+      // Já vem um dia marcado (amanhã): "OK" direto segue para a hora em vez de fechar calado.
+      initialDate: DateTime(hoje.year, hoje.month, hoje.day + 1),
       helpText: tituloDia,
     );
     if (dia == null || !context.mounted) return null;
@@ -2619,14 +2621,7 @@ abstract final class RotasTrato {
     }
     final destino = File('${dir.path}${Platform.pathSeparator}$arquivo');
     await destino.writeAsBytes(bytes, flush: true);
-    try {
-      await launchUrl(
-        Uri.file(destino.path),
-        mode: LaunchMode.externalApplication,
-      );
-    } on Object {
-      // Sem visualizador externo ou em ambiente de teste: arquivo já salvo em disco.
-    }
+    await abrirPdfSalvo(destino.path, compartilhar: compartilharArquivo);
     return destino.path;
   }
 
@@ -2824,7 +2819,15 @@ abstract final class RotasTrato {
 
   /// Central de ajuda. "Falar com o suporte" só aparece se o servidor tem o e-mail do
   /// atendimento; "Relatar um problema" leva o cliente aos serviços, onde ele abre o relato.
-  static Widget _telaAjuda(BuildContext context, {bool comoCliente = true, String? pedidoId}) {
+  static Widget _telaAjudaSemRelato(BuildContext context) =>
+      _telaAjuda(context, semRelato: true);
+
+  static Widget _telaAjuda(
+    BuildContext context, {
+    bool comoCliente = true,
+    String? pedidoId,
+    bool semRelato = false,
+  }) {
     final email = ConfigPublica.atual.suporteEmail;
     final sac = repos.sac;
     return AjudaTela(
@@ -2842,7 +2845,7 @@ abstract final class RotasTrato {
               }
             },
       // Com contexto de pedido o relato abre direto nele; sem contexto, a pessoa escolhe o serviço.
-      aoRelatarProblema: !comoCliente
+      aoRelatarProblema: !comoCliente || semRelato
           ? null
           : pedidoId == null
               ? () => abrirServicos(context)
@@ -4395,7 +4398,16 @@ abstract final class RotasTrato {
                 ),
               ),
               aoVerContrato: () => abrirContrato(context, pedidoId),
-              aoAbrirProblema: () => _abrir<void>(context, _relatarProblema(pedidoId)),
+              // Concluído: o servidor recusa o relato (409). Retrabalho fica em "Ver garantia"; os
+              // outros pedidos da Garantia (Termos 8.3) vão para o atendimento.
+              aoAbrirProblema: pedido.estadoApi == 'concluido'
+                  ? () => repos.sac != null
+                      ? abrirAtendimento(context, profissional: false, pedidoId: pedidoId)
+                      : _abrir<void>(context, _telaAjudaSemRelato(context))
+                  : () => _abrir<void>(context, _relatarProblema(pedidoId)),
+              textoAbrirProblema: pedido.estadoApi == 'concluido'
+                  ? 'Falar com o Trato sobre um problema'
+                  : 'Relatar problema',
               aoCompartilharAtendimento: () => _compartilharAtendimento(context, pedido),
               aoSosEmergencia: () => mostrarEmergencia(
                 context,

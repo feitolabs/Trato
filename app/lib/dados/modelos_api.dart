@@ -14,6 +14,7 @@ class PedidoApi {
     required this.id,
     required this.estado,
     required this.estadoNome,
+    this.orcamentosRecebidos,
     required this.clienteId,
     required this.profissionalId,
     required this.abertoEm,
@@ -83,9 +84,18 @@ class PedidoApi {
 
   bool get remoto => modalidade == 'remoto';
 
+  /// Só para o cliente, com o pedido aberto ou reservado; nulo nos demais (e em backend antigo).
+  final int? orcamentosRecebidos;
+
+  /// Rótulo do pedido aberto: diz quantos orçamentos chegaram, quando o servidor informa.
+  String get textoAberto => (orcamentosRecebidos ?? 0) > 0
+      ? 'Orçamentos recebidos ($orcamentosRecebidos)'
+      : 'Aguardando orçamentos';
+
   factory PedidoApi.deJson(Map<String, dynamic> j) => PedidoApi(
         modalidade: (j['modalidade'] as String?) ?? 'presencial',
         jaAvaliou: j['ja_avaliou'] == true,
+        orcamentosRecebidos: j['orcamentos_recebidos'] is int ? j['orcamentos_recebidos'] as int : null,
         titulo: j['titulo'] as String?,
         categoriaNome: j['categoria_nome'] as String?,
         descricao: j['descricao'] as String?,

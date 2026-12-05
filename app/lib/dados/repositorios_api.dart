@@ -379,7 +379,7 @@ class RepositorioPedidosApi
 
   PedidoResumo _resumo(PedidoApi p) {
     final (texto, tipo) = switch (p.estado) {
-      'aberto' => ('Aguardando orçamentos', TipoStatus.info),
+      'aberto' => (p.textoAberto, TipoStatus.info),
       'reservado' => ('Reservado (48h)', TipoStatus.sucesso),
       'orcamento_aceito' => ('Aguardando pagamento', TipoStatus.alerta),
       'pago_e_retido' => ('Pagamento confirmado · a agendar', TipoStatus.info),
@@ -686,7 +686,8 @@ class RepositorioPedidosApi
       prazoAvaliacao: prazoAvaliacao,
       numero: pedido.numero,
       titulo: switch (pedido.estado) {
-        'aberto' || 'reservado' => 'Aguardando orçamentos',
+        'aberto' => pedido.textoAberto,
+        'reservado' => 'Aguardando orçamentos',
         'orcamento_aceito' => 'Aguardando o pagamento',
         'pago_e_retido' => 'Pagamento confirmado',
         'agendado' => pedido.remoto ? 'Início combinado' : 'Visita marcada',
@@ -3033,7 +3034,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
         ItemExtrato(
           titulo:
               'Pedido ${_curto(l.pedidoId)} · ${l.ehCompensacao ? 'Compensação' : l.ehCompensacaoDevolvida ? 'Compensação devolvida' : switch (l.tipo) {
-                  'retencao' => 'valor retido',
+                  'retencao' => 'entrada do pagamento',
                   'repasse' => 'valor liberado',
                   'cobranca' => 'pagamento',
                   'taxa' => 'custo do parcelamento',
@@ -3051,7 +3052,10 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
                   : null,
           // A compensação sai do que seria repassado: aparece com sinal de menos.
           liquidoCentavos: l.ehCompensacao ? -l.valorCentavos : l.valorCentavos,
-          status: StatusExtrato.liberado,
+          // O lançamento é histórico: a entrada do pagamento não quer dizer "liberado".
+          status: const {'retencao', 'cobranca'}.contains(l.tipo) && l.estornoDe == null
+              ? StatusExtrato.registrado
+              : StatusExtrato.liberado,
         ),
     ];
   }
@@ -3103,6 +3107,9 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       pagoPeloClienteCentavos: cent(saldo['cliente_pagou_centavos']),
       voceRecebeCentavos: retido + aLiberar + liberado,
       situacao: situacao,
+      retidoCentavos: retido,
+      aLiberarCentavos: aLiberar,
+      liberadoCentavos: liberado,
       liberaEm: DateTime.tryParse('${saldo['liberacao_prevista_em'] ?? ''}')?.toLocal(),
       podeAvaliarCliente: concluidoSemAvaliar && !prazo.encerrado,
       avaliarAte: prazo.ate,
@@ -3693,6 +3700,14 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
     return true;
   }
 
+  /// A API não manda um `codigo` para o código errado: vale o texto ("O código de início não
+  /// confere.").
+  static bool _ehCodigoErrado(ErroTrato erro) =>
+      erro.tipo == TipoErro.recusado &&
+      erro.codigo != 'checkin_offline_em_analise' &&
+      RegExp(r'c[óo]digo\b.*(n[ãa]o confere|errado|incorreto)', caseSensitive: false)
+          .hasMatch(erro.mensagem);
+
   @override
   Future<ResultadoInicio> iniciarServico(String codigo) async {
     if (remoto) {
@@ -3700,7 +3715,7 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
         await _postarSoComCodigo('fazer_check_in', 'codigo_inicio', codigo);
         return ResultadoInicio.iniciado;
       } on ErroTrato catch (erro) {
-        if (erro.tipo == TipoErro.recusado) return ResultadoInicio.codigoIncorreto;
+        if (_ehCodigoErrado(erro)) return ResultadoInicio.codigoIncorreto;
         rethrow;
       }
     }
@@ -3726,8 +3741,8 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
       if (erro.tipo == TipoErro.semInternet && _guardar(acao)) {
         return ResultadoInicio.guardadoOffline;
       }
-      // O backend recusou a prova (código errado, longe do local...): o app não decide.
-      if (erro.tipo == TipoErro.recusado) {
+      // Só o código errado vira "código incorreto"; outra recusa sobe com o texto do servidor.
+      if (_ehCodigoErrado(erro)) {
         return ResultadoInicio.codigoIncorreto;
       }
       rethrow;
@@ -3781,24 +3796,44 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
   }
 
   /// Tenta enviar o que ficou guardado deste pedido. Devolve quantas ações saíram. Chamar ao
-  /// abrir a tela e quando a conexão voltar. Ação recusada pelo backend sai da fila.
+  /// abrir a tela e quando a conexão voltar. Ação recusada pelo backend só sai da fila depois
+  /// que o profissional vê o motivo ([RecusaDeReenvio]).
   @override
   Future<int> reenviarPendentes() async {
     final f = fila;
     if (f == null) return 0;
     var enviadas = 0;
     for (final a in f.pendentes.where((a) => a.pedidoId == pedidoId).toList()) {
+      if (_recusasNaTela.contains(a)) continue;
       try {
         await _postar(a, tardio: true);
         f.remover(a);
         enviadas++;
       } on ErroTrato catch (erro) {
         if (erro.tipo == TipoErro.semInternet) break;
-        if (erro.tipo == TipoErro.recusado) f.remover(a);
+        // 503 `indisponivel` é erro de servidor: sobe e o item fica na fila.
         if (erro.tipo != TipoErro.recusado) rethrow;
+        unawaited(_avisarRecusa(f, a, erro));
       }
     }
     return enviadas;
+  }
+
+  /// Compartilhado entre instâncias: o mesmo item não abre dois avisos.
+  static final _recusasNaTela = <AcaoOffline>{};
+
+  Future<void> _avisarRecusa(FilaOffline f, AcaoOffline a, ErroTrato erro) async {
+    final mostrar = RecusaDeReenvio.mostrar;
+    if (mostrar == null) return;
+    _recusasNaTela.add(a);
+    try {
+      if (await mostrar(erro)) {
+        f.remover(a);
+        RecusaDeReenvio.vista.value = erro;
+      }
+    } finally {
+      _recusasNaTela.remove(a);
+    }
   }
 }
 

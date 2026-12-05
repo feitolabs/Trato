@@ -219,6 +219,7 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RecusaDeReenvio.vista.addListener(_aoRecusarReenvio);
     _buscarCaso();
   }
 
@@ -229,6 +230,17 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
       if (_aviso != null) setState(() => _aviso = null);
       if (_timerOffline != null) _tentarReenviarOffline();
     }
+  }
+
+  /// O envio guardado foi recusado e visto: o aviso de "enviamos depois" não vale mais.
+  void _aoRecusarReenvio() {
+    if (!mounted || _timerOffline == null) return;
+    _timerOffline?.cancel();
+    _timerOffline = null;
+    setState(() {
+      _aviso = null;
+      _erroPasso = RecusaDeReenvio.vista.value?.mensagem;
+    });
   }
 
   void _iniciarTimerOffline() {
@@ -264,6 +276,7 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     _timerOffline?.cancel();
     _relogio?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    RecusaDeReenvio.vista.removeListener(_aoRecusarReenvio);
     _codigo.dispose();
     super.dispose();
   }

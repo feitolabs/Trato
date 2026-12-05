@@ -37,7 +37,13 @@ class DetalheValoresTela extends StatelessWidget {
             const SizedBox(height: EspacosTrato.x2),
             Text(d.situacao, style: secundario),
             const SizedBox(height: EspacosTrato.x1),
-            RegraLiberacao(libera: d.liberaEm, chave: const ValueKey('regra-liberacao')),
+            RegraLiberacao(
+              libera: d.liberaEm,
+              retidoCentavos: d.retidoCentavos,
+              aLiberarCentavos: d.aLiberarCentavos,
+              liberadoCentavos: d.liberadoCentavos,
+              chave: const ValueKey('regra-liberacao'),
+            ),
             const SizedBox(height: EspacosTrato.x4),
             CartaoTrato(
               key: const ValueKey('valores-do-pedido'),

@@ -63,6 +63,7 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RecusaDeReenvio.vista.addListener(_aoRecusarReenvio);
   }
 
   /// Ao voltar ao primeiro plano o "Sem internet" antigo sai: a conexão pode ter voltado.
@@ -72,6 +73,17 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
       if (_aviso != null) setState(() => _aviso = null);
       if (_timerOffline != null) _tentarReenviarOffline();
     }
+  }
+
+  /// O envio guardado foi recusado e visto: o aviso de "enviamos depois" não vale mais.
+  void _aoRecusarReenvio() {
+    if (!mounted || _timerOffline == null) return;
+    _timerOffline?.cancel();
+    _timerOffline = null;
+    setState(() {
+      _aviso = null;
+      _erro = RecusaDeReenvio.vista.value?.mensagem;
+    });
   }
 
   void _iniciarTimerOffline() {
@@ -106,6 +118,7 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
   void dispose() {
     _timerOffline?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    RecusaDeReenvio.vista.removeListener(_aoRecusarReenvio);
     _codigo.dispose();
     _justificativa.dispose();
     super.dispose();

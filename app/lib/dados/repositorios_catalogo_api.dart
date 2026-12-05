@@ -528,7 +528,7 @@ class RepositorioServicosClienteApi implements RepositorioServicosCliente {
       }
     }
     final (texto, tipo) = switch (pedido.estado) {
-      'aberto' => ('Aguardando orçamentos', TipoStatus.info),
+      'aberto' => (pedido.textoAberto, TipoStatus.info),
       'orcamento_aceito' => ('Aguardando pagamento', TipoStatus.alerta),
       'pago_e_retido' => ('Pagamento confirmado · a agendar', TipoStatus.info),
       'agendado' => ('Agendado', TipoStatus.info),

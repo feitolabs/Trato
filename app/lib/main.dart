@@ -9,6 +9,8 @@ import 'auth/config_auth.dart';
 import 'auth/ligacao_sessao.dart';
 import 'auth/servico_auth.dart';
 import 'auth/servico_auth_supabase.dart';
+import 'telas/profissional/aviso_recusa_reenvio.dart';
+import 'telas/profissional/servico_check_in.dart';
 import 'telas/auth/login_tela.dart';
 import 'telas/auth/nova_senha_tela.dart';
 import 'dados/aparelho_do_acesso.dart';
@@ -129,6 +131,7 @@ Future<void> main() async {
     fila: await _abrirFilaOffline(),
   );
   RotasTrato.folhaCartao = FolhaCartaoStripe();
+  RecusaDeReenvio.mostrar = (erro) => mostrarRecusaDeReenvio(navegadorTrato.currentContext, erro);
   // Sem internet, testa a rede de tempos em tempos; ao voltar, recarrega as telas com dados novos.
   final sondaApi = ClienteApi(urlBase: config.apiUrl, sessao: sessaoTrato);
   MonitorConexao(

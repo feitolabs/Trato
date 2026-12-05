@@ -16,6 +16,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+from trato.financeiro.periodo import BRASILIA
+
 
 class Estado(StrEnum):
     ABERTO = "aberto"
@@ -141,6 +143,10 @@ class CodigoNaoConfere(ProvaInvalida):
 
 class ForaDoPrazo(TransicaoInvalida):
     """O prazo ainda não venceu (rotina) ou já venceu (pedido do usuário)."""
+
+
+class ForaDoDiaDaVisita(ForaDoPrazo):
+    """Check-in em outro dia que não o da visita."""
 
 
 class PrazoNaoConfigurado(TransicaoInvalida):
@@ -681,6 +687,21 @@ CHECK_IN_SEM_CODIGO_RETIRADO = (
 )
 
 
+def _exigir_dia_da_visita(janela: Janela | None, agora: datetime) -> None:
+    """Termos 5.5: o check-in é feito ao chegar, então só no(s) dia(s) da visita marcada,
+    contados no fuso de São Paulo."""
+    if janela is None:
+        return
+    primeiro = janela.inicio.astimezone(BRASILIA).date()
+    ultimo = janela.fim.astimezone(BRASILIA).date()
+    if not primeiro <= agora.astimezone(BRASILIA).date() <= ultimo:
+        raise ForaDoDiaDaVisita(
+            f"O check-in só pode ser feito no dia da visita ({primeiro:%d/%m/%Y}). "
+            "Se a data mudou, peça o reagendamento pelo aplicativo. Se o aplicativo falhou, "
+            "fale com o suporte (SAC), Termos 22.3."
+        )
+
+
 def _fazer_check_in(pedido, ator, agora, prova: ProvaCheckIn, prazos, gerar):
     if not pedido.remoto:
         if prova.foto is None or prova.localizacao is None:
@@ -689,7 +710,9 @@ def _fazer_check_in(pedido, ator, agora, prova: ProvaCheckIn, prazos, gerar):
         _exigir_localizacao(prova.localizacao)
     if prova.sem_codigo:
         raise ProvaInvalida(CHECK_IN_SEM_CODIGO_RETIRADO)
+    # o código primeiro: só quem o recebeu do cliente chega à análise do dia (22.3)
     _exigir_codigo(prova.codigo_inicio, pedido.codigo_inicio, "início")
+    _exigir_dia_da_visita(pedido.janela, agora)
     return replace(pedido, estado=Estado.EM_ANDAMENTO, check_in_em=agora, codigo_conclusao=gerar())
 
 

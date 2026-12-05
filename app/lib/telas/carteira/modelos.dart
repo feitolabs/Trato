@@ -34,7 +34,7 @@ class ResumoCarteira {
   final DateTime? proximaLiberacao;
 }
 
-enum StatusExtrato { liberado, aLiberar }
+enum StatusExtrato { liberado, aLiberar, registrado }
 
 class ItemExtrato {
   const ItemExtrato({
@@ -86,6 +86,9 @@ class DetalheValoresPedido {
     required this.pagoPeloClienteCentavos,
     required this.voceRecebeCentavos,
     required this.situacao,
+    this.retidoCentavos,
+    this.aLiberarCentavos,
+    this.liberadoCentavos,
     this.liberaEm,
     this.aditivos = const [],
     this.notas = const [],
@@ -109,6 +112,11 @@ class DetalheValoresPedido {
 
   /// Ex.: "Retido até o serviço ser confirmado".
   final String situacao;
+
+  /// Saldos do pedido como o servidor mandou; só escolhem o texto do repasse.
+  final int? retidoCentavos;
+  final int? aLiberarCentavos;
+  final int? liberadoCentavos;
 
   /// Data prevista da liberação (opcional: `liberacao_prevista_em` do saldo do pedido).
   final DateTime? liberaEm;
@@ -146,9 +154,21 @@ class ContaRecebimento {
 /// Tudo que a tela precisa. [erro] preenchido mostra a mensagem com "Tentar de novo".
 /// Quando o repasse cai na conta. A data (`DD/MM`) vem do backend; sem ela, só a regra geral,
 /// sem citar número de horas ou dias (o prazo é da configuração e pode mudar).
-String textoRegraLiberacao(DateTime? libera) => libera == null
-    ? 'Cai na sua conta depois que o cliente confirmar o serviço'
-    : 'Cai na sua conta em ${diaMesDoAparelho(libera)}';
+/// Sem data, os saldos do servidor dizem se ainda há algo esperando o cliente.
+String textoRegraLiberacao(DateTime? libera, {
+  int? retidoCentavos,
+  int? aLiberarCentavos,
+  int? liberadoCentavos,
+}) {
+  if (libera != null) return 'Cai na sua conta em ${diaMesDoAparelho(libera)}';
+  if (retidoCentavos == 0 && (aLiberarCentavos ?? 0) > 0) {
+    return 'Serviço confirmado. A data do repasse ainda não foi informada';
+  }
+  if (retidoCentavos == 0 && aLiberarCentavos == 0 && (liberadoCentavos ?? 0) > 0) {
+    return 'Nenhum valor esperando a confirmação do cliente';
+  }
+  return 'Cai na sua conta depois que o cliente confirmar o serviço';
+}
 
 /// Resposta do toque em "Por quê?" na regra de liberação.
 const textoPorQueLiberacao =

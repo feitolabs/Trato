@@ -2,7 +2,10 @@
 enum TipoErro { semInternet, sessaoExpirada, servidor, recusado, naoEncontrado, indisponivel }
 
 class ErroTrato implements Exception {
-  const ErroTrato(this.tipo, this.mensagem, {this.codigoHttp, this.codigo});
+  const ErroTrato(this.tipo, this.mensagem, {this.codigoHttp, this.codigo, this.protocolo});
+
+  /// Protocolo do chamado que a API abriu junto com a recusa, quando houver.
+  final String? protocolo;
 
   final TipoErro tipo;
   final String mensagem;

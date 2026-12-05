@@ -25,6 +25,7 @@ class PedidoExecucaoTela extends StatefulWidget {
     this.aoVerAditivo,
     this.aoVerContrato,
     this.aoAbrirProblema,
+    this.textoAbrirProblema = 'Relatar problema',
     this.aoCancelarPedido,
     this.aoDesistir,
     this.secaoAusencia,
@@ -105,6 +106,7 @@ class PedidoExecucaoTela extends StatefulWidget {
   final VoidCallback? aoVerAditivo;
   final VoidCallback? aoVerContrato;
   final VoidCallback? aoAbrirProblema;
+  final String textoAbrirProblema;
   final VoidCallback? aoCancelarPedido;
 
   /// Termos 7.2: "Desistir do pedido" (ou ver o comprovante), quando o servidor tem a rota.
@@ -592,7 +594,7 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
             children: [
               if (widget.aoAbrirProblema != null)
                 BotaoLink(
-                  texto: 'Relatar problema',
+                  texto: widget.textoAbrirProblema,
                   destrutivo: true,
                   aoTocar: widget.aoAbrirProblema!,
                 ),

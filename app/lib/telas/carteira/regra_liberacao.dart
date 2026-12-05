@@ -7,7 +7,18 @@ import 'modelos.dart';
 /// "Cai na sua conta em dd/mm" com o toque em "Por quê?". A data vem da API; o texto da
 /// explicação não cita número de horas ou dias (o prazo é da configuração e pode mudar).
 class RegraLiberacao extends StatelessWidget {
-  const RegraLiberacao({super.key, required this.libera, this.chave});
+  const RegraLiberacao({
+    super.key,
+    required this.libera,
+    this.retidoCentavos,
+    this.aLiberarCentavos,
+    this.liberadoCentavos,
+    this.chave,
+  });
+
+  final int? retidoCentavos;
+  final int? aLiberarCentavos;
+  final int? liberadoCentavos;
 
   final DateTime? libera;
 
@@ -20,7 +31,12 @@ class RegraLiberacao extends StatelessWidget {
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(textoRegraLiberacao(libera), key: chave, style: secundario),
+        Text(
+          textoRegraLiberacao(libera,
+              retidoCentavos: retidoCentavos, aLiberarCentavos: aLiberarCentavos, liberadoCentavos: liberadoCentavos),
+          key: chave,
+          style: secundario,
+        ),
         const SizedBox(width: EspacosTrato.x2),
         BotaoLink(
           key: const Key('regra-liberacao-por-que'),

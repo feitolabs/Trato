@@ -88,7 +88,13 @@ class CarteiraTela extends StatelessWidget {
               style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
             ),
             const SizedBox(height: EspacosTrato.x1),
-            RegraLiberacao(libera: dados.proximaLiberacao, chave: const Key('regra-liberacao')),
+            RegraLiberacao(
+              libera: dados.proximaLiberacao,
+              retidoCentavos: dados.resumo?.retidoCentavos,
+              aLiberarCentavos: dados.resumo?.aLiberarCentavos,
+              liberadoCentavos: dados.resumo?.disponivelCentavos,
+              chave: const Key('regra-liberacao'),
+            ),
             const SizedBox(height: EspacosTrato.x1),
             Text(
               // A quantidade é do servidor, que ainda não a informa aqui.
@@ -393,7 +399,6 @@ class _LinhaExtrato extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final liberado = item.status == StatusExtrato.liberado;
     final secundario = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,8 +424,16 @@ class _LinhaExtrato extends StatelessWidget {
             ),
             const SizedBox(width: EspacosTrato.x2),
             ChipStatus(
-              texto: liberado ? 'Confirmado' : 'A liberar',
-              tipo: liberado ? TipoStatus.sucesso : TipoStatus.alerta,
+              texto: switch (item.status) {
+                StatusExtrato.liberado => 'Confirmado',
+                StatusExtrato.aLiberar => 'A liberar',
+                StatusExtrato.registrado => 'Registrado',
+              },
+              tipo: switch (item.status) {
+                StatusExtrato.liberado => TipoStatus.sucesso,
+                StatusExtrato.aLiberar => TipoStatus.alerta,
+                StatusExtrato.registrado => TipoStatus.info,
+              },
             ),
           ],
         ),

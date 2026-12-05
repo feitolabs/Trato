@@ -3,7 +3,18 @@
 Itens que precisam de resposta do João (ou de advogado/contador) antes de virar código.
 Não inventar regra: enquanto estiver aqui, não implementar.
 
-## Estado em 20/11/2026 (atualização D2)
+## Revisão de 05/12/2026 (vale sobre as seções de 20/11 e anteriores)
+
+Conferido só nos arquivos; produção, banco real e Stripe não foram consultados.
+
+- Decidido: Stripe, caminho A (D15/D16); app gratuito desde 18/11; P1 = 48 h + 7 dias (D16); sem SMS no piloto.
+- Piloto: D16 fixa BH e 3 categorias; seeds aplicados em 31/10. A confirmar: PROGRESSO registra depois 22 categorias e 2 cidades, e os Termos v1.2 citam BH e Divinópolis.
+- Termos v1.2 em `docs/juridico/publicacao-v1.2/`: 20 marcas `[PREENCHER]` nos Termos e 7 na Privacidade; o código registra 1.1.
+- Agendador: `backend/fly.toml:17` está `"true"` desde 22/11 (`d380c67`). **Falta conferir em produção.**
+- O texto de 20/11 sobre código só local está velho (há commits posteriores enviados); o que está em produção não foi conferido.
+- Os 7 bloqueios de `docs/checklist-lancamento.md` seguem sem resolução.
+
+## Estado em 20/11/2026 (atualização D2) — histórico
 
 Fonte: `harness/PROGRESSO.md`, `git log`, arquivos no disco e `flyctl releases`. Legenda: ✅ resolvida, 🔶 parcial, ⏳ aberta.
 Tudo abaixo desta seção até "Para o João decidir" é novo; as seções antigas continuam como histórico, com marcas ✅/⏳ de 20/11 onde houve mudança.
@@ -24,8 +35,8 @@ Tudo abaixo desta seção até "Para o João decidir" é novo; as seções antig
 
 ### ⏳ Abertas (decisão ou ação necessária)
 
-- ⏳ **Código local sem push nem deploy:** `origin/develop` está em `3977e3d`; `develop` local tem 10 commits à frente (B12, B13, B14, F21 a F24, A4, correção da dica "Digite um número" e testes QA3/QA4). Backend no ar (v37) = B11, sem B12 a B14. Precisa de OK do João para push, deploy do backend no Fly e do painel na Vercel (e novo build do app, se for entregar F21 a F24).
-- ⏳ **Agendador desligado no Fly (`TRATO_AGENDADOR_EMBUTIDO="false"`, `backend/fly.toml` linha 17):** sem ele as reservas de Tratinhos não expiram, os bônus de avaliação não são liberados, e também não rodam confirmação automática por prazo, expiração de pedido e de pagamento, lembretes, reenvio de notificações e exclusão LGPD. Hoje a decisão do João é manter desligado (informado pelo Mestre em 20/11). Como ligar: ver "Auditoria do app (15/11/2026)" abaixo.
+- (Velho, ver revisão de 05/12) **Código local sem push nem deploy:** `origin/develop` está em `3977e3d`; `develop` local tem 10 commits à frente (B12, B13, B14, F21 a F24, A4, correção da dica "Digite um número" e testes QA3/QA4). Backend no ar (v37) = B11, sem B12 a B14. Precisa de OK do João para push, deploy do backend no Fly e do painel na Vercel (e novo build do app, se for entregar F21 a F24).
+- 🔶 **Agendador no Fly:** ligado em `backend/fly.toml:17` desde 22/11 (`d380c67`); não conferido em produção.
 - ⏳ **Contabilidade do desconto (cupom e Tratinhos):** como lançar no ledger/fechamento o desconto pago pela empresa (próxima rodada, PROGRESSO 20/11).
 - ⏳ **Bônus em pedido estornado:** o que fazer com o bônus de avaliação quando o pedido é estornado (PROGRESSO 20/11).
 - ⏳ **`UPDATE` da validade de 90 dias** dos Tratinhos (PROGRESSO 20/11): ajuste de dados pendente.
@@ -189,7 +200,7 @@ Detalhe item a item em `docs/sobras-seguranca.md`; testes em ambiente real em `d
 
 Detalhe em `harness/AUDITORIA-APP.md`.
 
-- ⏳ Em 20/11 segue desligado (`backend/fly.toml` linha 17; ver "Estado em 20/11/2026"). **Ligar o agendador (decisão do João: ainda não).** Código pronto e testado. Para ligar: trocar
+- 🔶 Ligado no `backend/fly.toml:17` desde 22/11 (não conferido em produção). Texto de 15/11, histórico: **Ligar o agendador (decisão do João: ainda não).** Código pronto e testado. Para ligar: trocar
   `TRATO_AGENDADOR_EMBUTIDO` para `"true"` em `backend/fly.toml` (ou `fly secrets set TRATO_AGENDADOR_EMBUTIDO=true`),
   fazer o deploy e conferir que `select count(*) from agendador_execucoes` cresce a cada minuto; vigiar a memória
   (512 MB). **Enquanto estiver desligado não acontecem:** confirmação automática por prazo, expiração de pedido e de

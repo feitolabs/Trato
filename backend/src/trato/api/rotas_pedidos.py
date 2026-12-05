@@ -18,10 +18,11 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 
 from trato import disputas
-from trato.api import acordo_disputa, offline
+from trato.api import acordo_disputa, checkin_offline, offline
 from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.avisos import (
+    avisar_evento,
     avisar_exclusividade_encerrada,
     avisar_orcamentos_nao_escolhidos,
     avisar_partes,
@@ -589,6 +590,38 @@ def mudar_estado(
             pedido.id, ip, acao=acao.value, ator_id=usuario.id, dispositivo=dispositivo
         )
         raise
+    except (estados.ForaDoDiaDaVisita, estados.EstadoInvalido) as erro:
+        # 22.3: check-in guardado sem internet não se perde: vai para o analista
+        if acao is not Acao.FAZER_CHECK_IN or offline_em is None:
+            raise
+        if not isinstance(erro, estados.ForaDoDiaDaVisita):
+            if pedido.profissional_id != usuario.id or not checkin_offline.cancelado_por_falta(
+                contexto, pedido
+            ):
+                raise
+            if not checkin_offline.codigo_confere(prova.codigo_inicio, pedido):
+                contexto.limite_codigo.errou(
+                    pedido.id, ip, acao=acao.value, ator_id=usuario.id, dispositivo=dispositivo
+                )
+                raise
+        offline.registrar(contexto, usuario, pedido, acao, offline_em, contexto.agora())
+        resposta = checkin_offline.encaminhar(
+            contexto,
+            usuario.id,
+            pedido.id,
+            offline_em,
+            lambda cliente, caso: avisar_evento(
+                request,
+                contexto,
+                EventoAviso.CHECKIN_EM_ANALISE,
+                cliente,
+                pedido_id=pedido.id,
+                chave=f"checkin-offline:{caso}",
+            ),
+        )
+        if resposta is None:
+            raise
+        return resposta
     if com_codigo:
         contexto.limite_codigo.acertou(pedido.id)
     # 4.6 e 19.1: orçamento antigo de quem não tem MEI válido não vira contrato. O texto ao

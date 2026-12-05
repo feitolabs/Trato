@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 from trato.config import Config, obter_config
 
 Config.model_config["env_file"] = None  # nunca ler o `.env` da raiz nos testes
@@ -19,3 +21,11 @@ obter_config.cache_clear()
 # MEI é obrigatório por padrão no produto. Os testes que não são sobre MEI usam profissionais sem
 # CNPJ: desligam aqui, antes de importar `trato`. Os testes de MEI ligam de forma explícita.
 os.environ.setdefault("TRATO_MEI_OBRIGATORIO", "false")
+
+
+@pytest.fixture(autouse=True)
+def _check_in_em_qualquer_dia(request, monkeypatch):
+    """Os testes que não são sobre o dia do check-in marcam a visita para dias à frente e iniciam
+    o serviço "agora". A regra é ligada só em `test_checkin_no_dia.py`."""
+    if request.path.name != "test_checkin_no_dia.py":
+        monkeypatch.setattr("trato.pedidos.estados._exigir_dia_da_visita", lambda *_: None)
