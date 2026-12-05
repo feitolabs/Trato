@@ -125,6 +125,10 @@ class RepositorioUploads(Protocol):
     def documento_por_caminho(self, caminho: str) -> DocumentoGuardado | None: ...
     def definir_foto_perfil(self, usuario_id: str, caminho: str) -> None: ...
     def foto_perfil(self, usuario_id: str) -> str | None: ...
+    def transacao(self) -> AbstractContextManager[None]:
+        """O que for salvo dentro entra todo ou nada."""
+        ...
+
     def trava_avatar(self, usuario_id: str) -> AbstractContextManager[None]:
         """Quem troca e quem remove (21.9) a foto de perfil de alguém: um de cada vez."""
         ...
@@ -147,6 +151,10 @@ class UploadsEmMemoria:
         self.documentos: dict[str, DocumentoGuardado] = {}
         self.fotos_de_perfil: dict[str, str] = {}
         self._filas: dict[str, threading.RLock] = {}
+
+    @contextmanager
+    def transacao(self) -> Iterator[None]:
+        yield  # memória: não há gravação que falhe pela metade
 
     @contextmanager
     def trava_avatar(self, usuario_id: str) -> Iterator[None]:
@@ -304,7 +312,8 @@ class ServicoUploads:
         if DESTINOS[sol.destino].registro == "avatar":
             return self._concluir_avatar(sol, dados, sha, removidos)
         self.armazenamento.gravar(sol.bucket, sol.caminho, dados, sol.content_type)
-        return self._registrar(dono_id, sol, len(dados), sha, lat, lng)[0]
+        with self.repo.transacao():  # a foto e o envio concluído entram juntos ou nenhum
+            return self._registrar(dono_id, sol, len(dados), sha, lat, lng)[0]
 
     def _revalidar(self, sol: Solicitacao) -> bytes:
         """Os bytes conferidos e sem metadados."""

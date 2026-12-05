@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from trato.persistencia.comum import como_uuid
-from trato.persistencia.conexao import _EM_CURSO, Banco
+from trato.persistencia.conexao import Banco
 from trato.persistencia.erros import BancoIndisponivel
 from trato.uploads.servico import DocumentoGuardado, Midia, Solicitacao, UploadsEmMemoria
 
@@ -41,7 +41,6 @@ class UploadsPostgres:
             self._memoria.salvar_solicitacao(s)
             return
 
-        em_transacao = _EM_CURSO.get() is not None
         try:
             with self._banco.transacao() as con:
                 # Remove tentativa pendente anterior no mesmo caminho para evitar colisão
@@ -79,11 +78,8 @@ class UploadsPostgres:
                     ),
                 )
         except Exception as err:
-            # engolir aqui deixaria a transação de fora abortada: o COMMIT vira ROLLBACK calado
-            if em_transacao:
-                raise
-            logger.warning("Falha ao salvar solicitacao de upload no banco: %s", err)
-            self._memoria.salvar_solicitacao(s)
+            # guardar só na memória responderia sucesso a um envio que some no reinício
+            raise BancoIndisponivel("Não foi possível registrar o envio.") from err
 
     def solicitacao(self, solicitacao_id: str, estrito: bool = False) -> Solicitacao | None:
         sol_id = como_uuid(solicitacao_id)
@@ -193,6 +189,11 @@ class UploadsPostgres:
             for r in linhas
         ]
 
+    @contextmanager
+    def transacao(self) -> Iterator[None]:
+        with self._banco.transacao():
+            yield
+
     def salvar_midia(self, m: Midia) -> None:
         midia_id = como_uuid(m.id)
         pedido_id = como_uuid(m.pedido_id)
@@ -229,8 +230,8 @@ class UploadsPostgres:
                         m.criada_em,
                     ),
                 )
-        except Exception:
-            self._memoria.salvar_midia(m)
+        except Exception as err:
+            raise BancoIndisponivel("Não foi possível registrar a foto.") from err
 
     def midia(self, midia_id: str) -> Midia | None:
         m_id = como_uuid(midia_id)
