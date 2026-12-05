@@ -366,10 +366,14 @@ abstract interface class ApiAdmin {
   Future<Chamado> assumirChamado(String id, {bool substituir = false});
   Future<Chamado> responderChamado(String id, {required String texto, bool interna = false, bool aguardarUsuario = false});
   Future<Chamado> estenderPrazoChamado(String id, {required DateTime ate, required String motivo});
-  Future<Chamado> encerrarChamado(String id, {required String mensagem});
+  /// [decisao] (`procedente` ou `improcedente`) só no relato de garantia, onde é obrigatória.
+  Future<Chamado> encerrarChamado(String id, {required String mensagem, String? decisao});
 
   /// Check-in sem internet (22.3): a falta desta visita não é registrada. Motivo de 10 a 4000.
   Future<Chamado> reconhecerCheckin(String id, {required String motivo});
+
+  /// Anexos do relato de garantia. Acesso auditado; motivo de 10 a 500. Pede `sac_responder`.
+  Future<List<AnexoRelato>> abrirAnexosDoRelato(String chamadoId, {required String motivo});
   Future<List<CategoriaAdmin>> listarCategorias();
   Future<CategoriaAdmin> criarCategoria({
     required String nome,

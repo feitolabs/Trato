@@ -1586,6 +1586,7 @@ class Chamado {
     this.contestacaoRetencao = false,
     this.checkinOffline = false,
     this.checkinReconhecido = false,
+    this.garantiaDecisao,
     this.novoPrazoAte,
     this.motivoExtensao,
     this.primeiraRespostaEm,
@@ -1619,6 +1620,9 @@ class Chamado {
   /// Caso de check-in sem internet (22.3). [checkinReconhecido] só vem no detalhe.
   final bool checkinOffline;
   final bool checkinReconhecido;
+
+  /// `procedente` ou `improcedente`, no relato de garantia encerrado. Só vem no detalhe.
+  final String? garantiaDecisao;
   final DateTime? novoPrazoAte;
   final String? motivoExtensao;
   final DateTime? primeiraRespostaEm;
@@ -1632,6 +1636,15 @@ class Chamado {
 
   DateTime get prazo => novoPrazoAte ?? responderAte;
   bool get encerrado => status == 'encerrado';
+}
+
+/// Anexo do relato de garantia. O link é curto e não é guardado.
+class AnexoRelato {
+  const AnexoRelato({required this.tamanhoBytes, this.tipoConteudo, this.url, this.expiraEmSegundos});
+  final int tamanhoBytes;
+  final String? tipoConteudo;
+  final String? url;
+  final int? expiraEmSegundos;
 }
 
 class MensagemChamado {

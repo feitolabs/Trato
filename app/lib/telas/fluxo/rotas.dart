@@ -153,6 +153,7 @@ import '../perfil_cliente/modelos.dart';
 import '../perfil_cliente/perfil_cliente_tela.dart';
 import '../perfil_cliente/extrato_tratinhos_tela.dart';
 import '../profissional_inicio/tratinhos_profissional_tela.dart';
+import '../pedidos/garantia_relato.dart';
 import '../pedidos/documentos_contratacao.dart';
 import '../pedidos/chat_pedido_tela.dart';
 import '../pedidos/modelos.dart';
@@ -4335,6 +4336,14 @@ abstract final class RotasTrato {
                   _secaoContestacao(context, pedido, profissional: false, id: pedidoId),
               secaoEstorno: _secaoEstorno(pedido.estadoApi, pedidoId),
               secaoForcaMaior: _secaoForcaMaior(pedido.estadoApi, pedidoId),
+              secaoGarantiaRelato: pedido.estadoApi == 'concluido' && repos.garantiaRelato != null
+                  ? SecaoGarantiaRelato(
+                      key: ValueKey('garantia-relato-$pedidoId'),
+                      servico: repos.garantiaRelato!,
+                      pedidoId: pedidoId,
+                      capturarFoto: _fotografar,
+                    )
+                  : null,
               aoBuscarOutroProfissional: repos.pedidos is SubstituicaoDePedido
                   ? () async {
                       final novoId =

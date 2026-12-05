@@ -12,6 +12,7 @@ from trato.api import (
     compensacoes,
     conta,
     desistencia,
+    garantia_relato,
     pessoa_diferente,
     rotas_a_caminho,
     rotas_acessos,
@@ -72,6 +73,7 @@ def criar_router() -> APIRouter:
     roteador.include_router(rotas_cadastro.router)
     roteador.include_router(rotas_cep.router)
     roteador.include_router(rotas_mei.router)
+    roteador.include_router(garantia_relato.router)
     roteador.include_router(rotas_pedidos.router)
     roteador.include_router(rotas_config_publica.router)
     roteador.include_router(rotas_config_publica.router_catalogo)

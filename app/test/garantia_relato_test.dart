@@ -1,0 +1,145 @@
+// APP-GARANTIA-RELATO (Termos 8.3 e 8.4).
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:trato/dados/cliente_api.dart';
+import 'package:trato/dados/sessao.dart';
+import 'package:trato/telas/fluxo/rotas.dart';
+import 'package:trato/telas/pedidos/garantia_relato.dart';
+import 'package:trato/telas/pedidos/modelos.dart';
+import 'package:trato/tema/tema.dart';
+
+import 'apoio/exemplos/dados/repositorios_fake.dart';
+import 'apoio/exemplos/demo.dart';
+import 'apoio/fontes.dart';
+
+class _Servidor {
+  _Servidor(this.situacao, {this.erroDoEnvio});
+  Map<String, Object?> situacao;
+  (int, String)? erroDoEnvio;
+  final corpos = <Map<String, dynamic>>[];
+
+  late final servico = ServicoGarantiaRelatoApi(ClienteApi(
+    urlBase: 'https://api.teste',
+    sessao: SessaoTrato()..entrar('t'),
+    cliente: MockClient((r) async {
+      expect(r.url.path, '/v1/pedidos/p1/garantia/relato');
+      var status = 200;
+      Object corpo = situacao;
+      if (r.method == 'POST') {
+        corpos.add(jsonDecode(r.body) as Map<String, dynamic>);
+        if (erroDoEnvio != null) {
+          status = erroDoEnvio!.$1;
+          corpo = {'detail': erroDoEnvio!.$2};
+        } else {
+          status = 201;
+          corpo = situacao = {
+            'pode_abrir': false,
+            'protocolo': 'SAC-77',
+            'status': 'aberto',
+            'responder_ate': '2026-12-14T15:00:00Z',
+          };
+        }
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(corpo)), status,
+          headers: const {'content-type': 'application/json'});
+    }),
+  ));
+}
+
+class _Pedidos extends RepositorioPedidosFake {
+  @override
+  Future<PedidoEmExecucao> acompanhar(String pedidoId) async =>
+      const PedidoEmExecucao(
+        numero: '#1',
+        titulo: 'Serviço finalizado',
+        etapas: [],
+        fotos: [],
+        estadoApi: 'concluido',
+      );
+}
+
+final _relatar = find.byKey(const ValueKey('relatar-na-garantia'));
+final _oculto = find.byKey(const ValueKey('relatar-vicio-oculto'));
+
+Future<void> _abrir(WidgetTester t, _Servidor s) async {
+  t.view.physicalSize = const Size(390, 3200);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  ligarDemoNosTestes();
+  RotasTrato.repos =
+      repositoriosDemo(pedidos: _Pedidos(), garantiaRelato: s.servico);
+  await t.pumpWidget(
+    MaterialApp(
+        theme: TemaTrato.claro,
+        home: RotasTrato.pedidoDoClienteParaTeste('p1')),
+  );
+  await t.pumpAndSettle();
+}
+
+Future<void> _preencher(WidgetTester t) async {
+  await t.enterText(
+      find.byType(TextField).first, 'A pintura descascou na sala.');
+  await t.tap(find.byKey(const ValueKey('garantia-resultado')));
+  await t.pumpAndSettle();
+  await t.tap(find.text('Reembolso parcial').last);
+  await t.pumpAndSettle();
+  await t.tap(find.byKey(const ValueKey('enviar-relato-garantia')));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(carregarFontesTrato);
+
+  testWidgets('no prazo: relata e mostra protocolo e prazo de resposta',
+      (t) async {
+    final s =
+        _Servidor({'pode_abrir': true, 'prazo_ate': '2099-01-01T00:00:00Z'});
+    await _abrir(t, s);
+    expect(_oculto, findsNothing);
+    await t.tap(_relatar);
+    await t.pumpAndSettle();
+    await _preencher(t);
+    expect(s.corpos.single, {
+      'descricao': 'A pintura descascou na sala.',
+      'resultado_esperado': 'reembolso_parcial',
+    });
+    expect(find.text('Protocolo: SAC-77'), findsOneWidget);
+    expect(find.textContaining('Prazo de resposta: 14/12'), findsOneWidget);
+    expect(_relatar, findsNothing);
+  });
+
+  testWidgets(
+      'fora do prazo: só o defeito que apareceu agora, com vicio_oculto',
+      (t) async {
+    final s = _Servidor(
+        {'pode_abrir': false, 'prazo_ate': '2020-01-01T00:00:00Z'},
+        erroDoEnvio: (409, 'Fora do prazo.'));
+    await _abrir(t, s);
+    expect(_relatar, findsNothing);
+    await t.tap(_oculto);
+    await t.pumpAndSettle();
+    await _preencher(t);
+    expect(s.corpos.single['vicio_oculto'], isTrue);
+    expect(find.text('Fora do prazo.'), findsOneWidget);
+    expect(find.text('A pintura descascou na sala.'), findsOneWidget);
+  });
+
+  testWidgets('com relato em aberto fora do prazo: sem botões', (t) async {
+    await _abrir(
+      t,
+      _Servidor({
+        'pode_abrir': false,
+        'prazo_ate': '2020-01-01T00:00:00Z',
+        'protocolo': 'SAC-1',
+        'status': 'aberto',
+      }),
+    );
+    expect(find.text('Protocolo: SAC-1'), findsOneWidget);
+    expect(_relatar, findsNothing);
+    expect(_oculto, findsNothing);
+  });
+}

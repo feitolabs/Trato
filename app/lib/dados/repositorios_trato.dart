@@ -20,6 +20,7 @@ import '../telas/aditivo/aditivo.dart';
 import '../telas/disputa_acordo/acordo.dart';
 import '../telas/disputa_acordo/pedidos_info.dart';
 import '../telas/pedidos/forca_maior.dart';
+import '../telas/pedidos/garantia_relato.dart';
 import '../telas/disputa_profissional/disputa.dart';
 import '../telas/lgpd/modelos.dart';
 import '../telas/mensagens/modelos.dart';
@@ -60,6 +61,7 @@ class RepositoriosTrato {
     this.acordoDisputa,
     this.pedidosInfoDisputa,
     this.forcaMaior,
+    this.garantiaRelato,
     this.cadastroProfissional,
     this.perfilPublico,
     this.primeirosPassos,
@@ -92,6 +94,7 @@ class RepositoriosTrato {
 
   /// Solicitações de isenção por força maior no pedido (Termos 7.8 e 22.6).
   final ServicoForcaMaior? forcaMaior;
+  final ServicoGarantiaRelato? garantiaRelato;
   final ServicoCadastroProfissional? cadastroProfissional;
   final ServicoPerfilPublico? perfilPublico;
 
@@ -180,6 +183,7 @@ class RepositoriosTrato {
       acordoDisputa: ServicoAcordoDisputaApi(api),
       pedidosInfoDisputa: ServicoPedidosInfoDisputaApi(api),
       forcaMaior: ServicoForcaMaiorApi(api),
+      garantiaRelato: ServicoGarantiaRelatoApi(api, upload: upload),
       cadastroProfissional: ServicoCadastroProfissionalApi(api, upload: upload),
       perfilPublico: ServicoPerfilPublicoApi(api),
       primeirosPassos: ServicoPrimeirosPassosApi(api),

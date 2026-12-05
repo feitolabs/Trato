@@ -9,6 +9,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from trato.api.contexto import Contexto
+from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
+from trato.api.garantia_relato import IMPROCEDENTE, decisao_do_relato
 from trato.disputas import Estado as EstadoDisputa
 from trato.pedidos.estados import Acao, Estado, Pedido
 from trato.persistencia.contestacoes_decisao import PENDENTES
@@ -29,7 +31,8 @@ class Fatos:
     disputa_aberta: bool = False
     # pedido cancelado com retenção de ausência confirmada: quando foi confirmada
     retencao_em: datetime | None = None
-    # 8.8 e 9.6: o que mantém o valor retido (incidente, chamado_seguranca, denuncia_grave)
+    # o que mantém o valor retido: 8.8 e 9.6 (incidente, chamado_seguranca, denuncia_grave) e
+    # 8.3 (relato_de_garantia)
     relato: str | None = None
 
 
@@ -74,8 +77,27 @@ def relato_de_seguranca(contexto: Contexto, pedido_id: str) -> str | None:
     return None
 
 
+RELATO_DE_GARANTIA = "relato_de_garantia"
+
+
+def relato_de_garantia(contexto: Contexto, pedido_id: str) -> bool:
+    """8.3: relato do cliente na garantia em aberto, ou decidido a favor dele. Só encerrado como
+    improcedente devolve o fluxo. Segura só o que não foi liberado."""
+    if not contexto.sac.disponivel():
+        return False
+    achados, _ = contexto.sac.listar(Filtro(pedido_id=pedido_id, categoria="reclamacao"), 100, 0)
+    return any(
+        c.assunto == ASSUNTO_GARANTIA
+        and (c.status != ENCERRADO or decisao_do_relato(contexto, str(c.id)) != IMPROCEDENTE)
+        for c in achados
+    )
+
+
 def fatos_da_liberacao(contexto: Contexto, pedido: Pedido) -> Fatos:
-    return replace(_fatos(contexto, pedido), relato=relato_de_seguranca(contexto, pedido.id))
+    relato = relato_de_seguranca(contexto, pedido.id)
+    if relato is None and relato_de_garantia(contexto, pedido.id):
+        relato = RELATO_DE_GARANTIA
+    return replace(_fatos(contexto, pedido), relato=relato)
 
 
 def _fatos(contexto: Contexto, pedido: Pedido) -> Fatos:

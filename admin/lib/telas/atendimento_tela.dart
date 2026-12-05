@@ -9,6 +9,17 @@ import '../nucleo/papeis.dart';
 import '../tema/tema.dart';
 import 'atendimento_modais.dart';
 import 'contestacao_disputa_registro.dart';
+import 'provas_modal.dart';
+
+/// Assunto reservado pelo backend ao relato de garantia.
+const kAssuntoGarantia = 'Garantia do serviço: problema relatado pelo cliente';
+
+const kDecisoesGarantia = {'procedente': 'Procedente', 'improcedente': 'Improcedente'};
+
+const kEfeitoDecisaoGarantia = {
+  'procedente': 'Procedente: o valor continua retido até o financeiro resolver. Ainda não há ação no painel para isso.',
+  'improcedente': 'Improcedente: o valor é liberado ao profissional no ciclo normal.',
+};
 
 const kStatusChamado = {
   'aberto': 'Aberto',
@@ -343,6 +354,10 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
         ),
         if (c.pedidoId != null) Linha('Pedido', c.pedidoId!),
         if (c.encerradoEm != null) Linha('Encerrado em', formatarData(c.encerradoEm!)),
+        if (c.garantiaDecisao case final d?) ...[
+          Linha('Decisão da garantia', kDecisoesGarantia[d] ?? d),
+          if (kEfeitoDecisaoGarantia[d] case final efeito?) Text(efeito, style: TipografiaTrato.legenda),
+        ],
         if (c.contestacaoRetencao) ...[
           const SizedBox(height: EspacosTrato.x3),
           const BannerInfo(
@@ -386,6 +401,14 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
               ),
             ],
           ],
+        ],
+        if (pode && c.assunto == kAssuntoGarantia && c.pedidoId != null) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: BotaoTrato.secundario('Ver fotos',
+                aoPressionar: () => abrirFotosDoRelato(context, c.id, c.protocolo)),
+          ),
         ],
         const SizedBox(height: EspacosTrato.x5),
         Text('Mensagens', style: TipografiaTrato.secao),

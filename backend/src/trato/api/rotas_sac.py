@@ -17,6 +17,7 @@ from trato.api.auth import Usuario
 from trato.api.avisos import avisar_partes
 from trato.api.checkin_offline import PREFIXO_ASSUNTO
 from trato.api.contexto import Contexto, obter_contexto, usuario_do_suporte
+from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
 from trato.disputas.prazos import adicionar_dias_uteis
 from trato.financeiro import periodo
 from trato.notificacoes.eventos import Evento
@@ -165,6 +166,8 @@ def abrir(
         raise HTTPException(422, "Escreva o assunto e a mensagem.")
     if assunto.casefold().startswith(PREFIXO_ASSUNTO.casefold()):
         raise HTTPException(422, "Este assunto é reservado. Escreva outro.")
+    if assunto.casefold() == ASSUNTO_GARANTIA.casefold():
+        raise HTTPException(422, "Para relatar problema na garantia, use a opção no pedido.")
     if assunto.casefold() == ASSUNTO_RESERVADO.casefold():
         raise HTTPException(422, "Para contestar a retenção, use a opção dentro do pedido.")
     if corpo.pedido_id:

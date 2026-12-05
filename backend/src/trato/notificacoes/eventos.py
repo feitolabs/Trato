@@ -47,6 +47,7 @@ class Evento(StrEnum):
     AVISO_MUDANCA_TERMOS = "conta.mudanca_termos"  # 23.2
     CHECKIN_EM_ANALISE = "pedido.checkin_em_analise"  # 22.3, para o cliente
     CHECKIN_RECONHECIDO = "pedido.checkin_reconhecido"  # 22.3, para o cliente
+    GARANTIA_RELATO = "pedido.garantia_relato"  # 8.3 e 8.4
     AVISO_MEI = "conta.exigencia_mei"  # 4.6, com a antecedência do 23.2
     TERMOS_ACEITOS = "conta.termos_aceitos"  # 1.5: cópia dos Termos por e-mail
     AVISO_MUDANCA_TRATINHOS = "conta.mudanca_tratinhos"  # 13.11 e I.12
@@ -388,6 +389,13 @@ MODELOS: dict[Evento, ModeloEvento] = {
         "Um analista reconheceu o check-in, e a falta do profissional nesta visita não será "
         "registrada. Se algo não aconteceu como combinado, abra um problema no pedido, pelo "
         "aplicativo.",
+        "pedido",
+        essencial=True,
+    ),
+    Evento.GARANTIA_RELATO: ModeloEvento(
+        Categoria.DISPUTAS,
+        "Problema relatado na garantia",
+        "Um analista vai avaliar. Veja o pedido no aplicativo.",
         "pedido",
         essencial=True,
     ),

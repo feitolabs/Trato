@@ -22,7 +22,7 @@ from trato.api.indisponibilidade import (
     fim_do_congelamento,
     impedimento_por_falha,
 )
-from trato.api.liberacao import Fatos, fatos_da_liberacao
+from trato.api.liberacao import RELATO_DE_GARANTIA, Fatos, fatos_da_liberacao
 from trato.api.medidas import desbloqueada_em
 from trato.disputas import Estado as EstadoDisputa
 from trato.financeiro.ledger import Lancamento, TipoLancamento, a_liberar, liberado
@@ -680,6 +680,8 @@ class ExecutorContexto:
                 return "disputa_aberta"
         if fatos.disputa_aberta:
             return "disputa_aberta"
+        if fatos.relato == RELATO_DE_GARANTIA:
+            return RELATO_DE_GARANTIA  # 8.3: retido até o chamado ser encerrado
         if fatos.relato:
             return "relato_de_seguranca"  # 8.8 e 9.6: retido até a análise terminar
         if fatos.contestacao_pendente:

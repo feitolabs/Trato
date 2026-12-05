@@ -31,7 +31,7 @@ from functools import partial
 from trato.api.avisos import avisar_partes
 from trato.api.contexto import Contexto
 from trato.api.exclusividades import encerrar_na_contratacao
-from trato.api.liberacao import relato_de_seguranca
+from trato.api.liberacao import relato_de_garantia, relato_de_seguranca
 from trato.api.moedas import (
     chave_reserva,
     confirmar_reserva_desconto,
@@ -917,6 +917,10 @@ class ServicoPagamento:
         if relato_de_seguranca(contexto, pedido.id):
             contexto.eventos_webhook.marcar_revisao(
                 bruto, f"repasse liberado com relato de segurança aberto no pedido {pedido.id}"
+            )
+        if relato_de_garantia(contexto, pedido.id):
+            contexto.eventos_webhook.marcar_revisao(
+                bruto, f"repasse liberado com relato de garantia aberto no pedido {pedido.id}"
             )
         agora = contexto.agora()
         gravados: Sequence = ()

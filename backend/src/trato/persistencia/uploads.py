@@ -233,7 +233,7 @@ class UploadsPostgres:
         except Exception as err:
             raise BancoIndisponivel("Não foi possível registrar a foto.") from err
 
-    def midia(self, midia_id: str) -> Midia | None:
+    def midia(self, midia_id: str, estrito: bool = False) -> Midia | None:
         m_id = como_uuid(midia_id)
         if not m_id:
             return self._memoria.midia(midia_id)
@@ -266,6 +266,8 @@ class UploadsPostgres:
                         lng=row["lng"],
                     )
         except Exception as err:
+            if estrito:
+                raise BancoIndisponivel("Não foi possível ler a foto.") from err
             logger.debug("Falha ao buscar midia no banco: %s", err)
 
         return self._memoria.midia(midia_id)

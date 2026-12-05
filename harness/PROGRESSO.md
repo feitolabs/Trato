@@ -1318,3 +1318,14 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: BE-CHECKIN-AVISO entregue (local; relato 24 ok). Em andamento: APP-ABRIR-PROBLEMA. Depois: Seguranca, envio.
 - 05/12: APP-ABRIR-PROBLEMA ok (caminho ja existe; so teste novo). Em andamento: SEG-LOTE-24.
 - 05/12: SEG-LOTE-24 aprovado. Em andamento: PUB-LOTE-25. Aberto antes de producao: reconhecimento sem desfazer/proximo passo; N1 pode reconhecer; aviso nao reenvia; conftest; Termos pos-liberacao (BE-POS-LIBERACAO).
+- 05/12: PUB-LOTE-25 = 21b9946, CI 47564263879 verde (integracao pulada). Em andamento: BE-POS-LIBERACAO. Depois: app/painel, Seguranca, envio, teste final.
+- 05/12: BE-POS-LIBERACAO entregue (local; relato 50 ok). Em andamento: APP-GARANTIA-RELATO. Aberto: estorno de valor liberado, segurar valor, encerramento 8.4 (10 dias uteis), CDC 26, contestacao 8.7, painel abrir anexos.
+- 05/12: Joao 'entao resolva' (garantia). Em andamento: BE-GARANTIA-RETER, ADM-GARANTIA-FOTOS, APP-GARANTIA-RELATO. Fila: encerramento 8.4, contestacao 8.7, estorno de valor liberado (desenho; Stripe depende do Joao).
+- 05/12: ADM-GARANTIA-FOTOS bloqueado por falta de rota. Em andamento: BE-GARANTIA-RETER, BE-GARANTIA-ANEXOS (fila), APP-GARANTIA-RELATO. Depois: tela Admin.
+- 05/12: APP-GARANTIA-RELATO entregue (local; relato: analyze ok, +70; sem anexo real). Em andamento: BE-GARANTIA-RETER, BE-GARANTIA-ANEXOS.
+- 05/12: BE-GARANTIA-RETER entregue (local; relato 10 + 65 ok). Em andamento: BE-GARANTIA-ANEXOS, BE-GARANTIA-DECISAO (fila). Depois: Admin (fotos + decisao), Seguranca, envio.
+- 05/12: BE-GARANTIA-ANEXOS entregue (local). Em andamento: ADM-GARANTIA-FOTOS-2, BE-GARANTIA-DECISAO. Depois: tela da decisao, Seguranca, envio.
+- 05/12: ADM-GARANTIA-FOTOS-2 entregue (local; relato: +21 e +53). Em andamento: BE-GARANTIA-DECISAO.
+- 05/12: BE-GARANTIA-DECISAO entregue (local; relato 66 e 362 ok). Em andamento: ADM-GARANTIA-DECISAO. Depois: Seguranca, envio. Aberto: financeiro resolver procedente; permissao maior p/ decidir.
+- 05/12: ADM-GARANTIA-DECISAO entregue (local; +22). Em andamento: SEG-LOTE-25. Depois: envio.
+- 05/12: SEG-LOTE-25 pode enviar, NAO producao. Em andamento: PUB-LOTE-26. ALTA: procedente retem sem saida. Medias: profissional nao informado; sem janela de contestacao 8.7; N1 decide.

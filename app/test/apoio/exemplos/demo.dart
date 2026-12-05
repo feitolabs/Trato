@@ -1,5 +1,6 @@
 // Só para testes: o app não tem modo de demonstração. Monta os repositórios e serviços de
 // mentira que os testes de widget usam no lugar da API.
+import 'package:trato/telas/pedidos/garantia_relato.dart';
 import 'package:trato/dados/repositorios.dart';
 import 'package:trato/telas/compensacoes/modelos.dart';
 import 'package:trato/telas/contestacao_decisao/modelos.dart';
@@ -47,6 +48,7 @@ RepositoriosTrato repositoriosDemo({
   RepositorioOrcamentos? orcamentos,
   RepositorioChat? chat,
   RepositorioPerfil? perfil,
+  ServicoGarantiaRelato? garantiaRelato,
 }) =>
     RepositoriosTrato(
       pedidos: pedidos ?? RepositorioPedidosFake(),
@@ -58,6 +60,7 @@ RepositoriosTrato repositoriosDemo({
       profissional: profissional ?? RepositorioProfissionalFake(),
       catalogo: catalogo ?? RepositorioCatalogoFake(),
       mei: mei,
+      garantiaRelato: garantiaRelato,
       servicos: RepositorioServicosClienteFake(),
       agenda: RepositorioAgendaFake(),
       aditivo: ServicoAditivoFake(detalhe: aditivoExemplo),

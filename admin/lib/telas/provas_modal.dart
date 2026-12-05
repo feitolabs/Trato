@@ -69,12 +69,30 @@ Future<void> abrirAnexosDoMaterial(BuildContext context, String contestacaoId, S
       maximoMotivo: 2000,
     );
 
+/// Fotos citadas no relato de garantia de um chamado (Termos 8.3).
+Future<void> abrirFotosDoRelato(BuildContext context, String chamadoId, String protocolo) => _abrir(
+      context,
+      'Fotos do relato · $protocolo',
+      (ctx, motivo) async => [
+        for (final (i, a) in (await ctx.api.abrirAnexosDoRelato(chamadoId, motivo: motivo)).indexed)
+          (
+            rotulo: 'Anexo ${i + 1} · ${formatoDoArquivo(a.tipoConteudo) ?? 'arquivo'} · '
+                '${tamanhoLegivel(a.tamanhoBytes)}',
+            url: a.url,
+            segundos: a.expiraEmSegundos,
+          ),
+      ],
+      acao: 'Ver fotos do relato',
+      vazio: 'Nenhuma foto neste relato.',
+    );
+
 /// [maximoMotivo] é o limite do motivo na rota do backend.
-Future<void> _abrir(BuildContext context, String titulo, BuscarProvas buscar, {int maximoMotivo = 500}) =>
+Future<void> _abrir(BuildContext context, String titulo, BuscarProvas buscar,
+        {int maximoMotivo = 500, String acao = 'Ver provas do caso', String vazio = 'Nenhuma prova neste caso.'}) =>
     mostrarModal<void>(
       context,
       largura: 560,
-      construir: (_) => _ProvasModal(titulo: titulo, buscar: buscar, maximoMotivo: maximoMotivo),
+      construir: (_) => _ProvasModal(titulo: titulo, buscar: buscar, maximoMotivo: maximoMotivo, acao: acao, vazio: vazio),
     );
 
 /// "image/jpeg" -> "foto". Tipo ausente ou desconhecido não ganha rótulo.
@@ -113,7 +131,10 @@ String _autor(String? a) => switch (a) {
     };
 
 class _ProvasModal extends StatefulWidget {
-  const _ProvasModal({required this.titulo, required this.buscar, required this.maximoMotivo});
+  const _ProvasModal(
+      {required this.titulo, required this.buscar, required this.maximoMotivo, required this.acao, required this.vazio});
+  final String acao;
+  final String vazio;
   final int maximoMotivo;
   final String titulo;
   final BuscarProvas buscar;
@@ -201,7 +222,7 @@ class _ProvasModalState extends State<_ProvasModal> with SomeComASessao {
           const SizedBox(height: EspacosTrato.x1),
           Text('Até $_maximo caracteres. Não escreva dado pessoal no motivo.', style: TipografiaTrato.legenda),
         ] else if (anexos.isEmpty)
-          Text('Nenhuma prova neste caso.', style: TipografiaTrato.corpo)
+          Text(widget.vazio, style: TipografiaTrato.corpo)
         else
           for (final a in anexos)
             Padding(
@@ -224,7 +245,7 @@ class _ProvasModalState extends State<_ProvasModal> with SomeComASessao {
         BotaoTrato.secundario('Fechar', aoPressionar: () => Navigator.of(context).pop()),
         if (anexos == null)
           BotaoTrato.primario(
-            'Ver provas do caso',
+            widget.acao,
             aoPressionar: _motivoValido && !_carregando ? _carregar : null,
             carregando: _carregando,
             rotuloCarregando: 'Buscando',

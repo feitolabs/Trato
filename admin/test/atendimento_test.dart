@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:trato_admin/componentes/base.dart';
 import 'package:trato_admin/dados/api_http.dart';
 import 'package:trato_admin/telas/atendimento_modais.dart';
+import 'package:trato_admin/telas/atendimento_tela.dart';
 import 'package:trato_admin/dados/modelos.dart';
 
 import 'ajuda.dart';
@@ -18,6 +19,7 @@ Chamado exemplo({
   String assunto = 'Assunto de exemplo',
   String? responsavel,
   String? usuario,
+  String? pedido,
   bool retencao = false,
   bool checkin = false,
   bool reconhecido = false,
@@ -39,6 +41,7 @@ Chamado exemplo({
       checkinOffline: checkin,
       checkinReconhecido: reconhecido,
       usuarioId: usuario,
+      pedidoId: pedido,
       contato: '31 0000-0000',
     );
 
@@ -94,6 +97,62 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('garantia: fotos pedem motivo, mostram erro e não ficam guardadas', (tester) async {
+    final api = ApiFake()..chamados = [exemplo(assunto: kAssuntoGarantia, pedido: 'ped-1')];
+    await abrir(tester, api: api);
+    await tocar(tester, find.text('Ver fotos'));
+    expect(api.chamadasSac, isEmpty);
+    api.falhaChamado = const ErroApi('Ninguém acessa o próprio caso.', status: 403);
+    await tester.enterText(campoNoModal('Motivo do acesso'), 'Analisar o relato');
+    await tester.pumpAndSettle();
+    await tester.tap(noModal('Ver fotos do relato'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('próprio caso', findRichText: true), findsOneWidget);
+    api.falhaChamado = null;
+    await tester.tap(noModal('Ver fotos do relato'));
+    await tester.pumpAndSettle();
+    expect(api.chamadasSac.last.$2, {'motivo': 'Analisar o relato'});
+    expect(noModal('Anexo 1 · foto · 2 KB'), findsOneWidget);
+    await tester.tap(noModal('Fechar'));
+    await tester.pumpAndSettle();
+    await tocar(tester, find.text('Ver fotos'));
+    expect(noModal('Anexo 1 · foto · 2 KB'), findsNothing);
+    expect(campoNoModal('Motivo do acesso'), findsOneWidget);
+  });
+
+  testWidgets('garantia: encerrar exige a decisão, avisa o efeito e mostra o 409', (tester) async {
+    final api = ApiFake()..chamados = [exemplo(assunto: kAssuntoGarantia, pedido: 'ped-1')];
+    await abrir(tester, api: api);
+    await tocar(tester, find.text('Encerrar'));
+    Finder aviso(String d) => find.descendant(
+        of: find.byType(CorpoModal), matching: find.textContaining(kEfeitoDecisaoGarantia[d]!, findRichText: true));
+    expect(aviso('procedente'), findsOneWidget);
+    expect(aviso('improcedente'), findsOneWidget);
+    await tester.enterText(campoNoModal('Resposta final ao usuário'), 'Analisamos o seu relato.');
+    await tester.pumpAndSettle();
+    Future<void> clicar(String rotulo) async {
+      await tester.ensureVisible(noModal(rotulo));
+      await tester.tap(noModal(rotulo));
+      await tester.pumpAndSettle();
+    }
+
+    await clicar('Encerrar chamado');
+    expect(api.chamadasSac, isEmpty); // falta a decisão
+    await clicar('Improcedente');
+    expect(aviso('procedente'), findsNothing);
+    api.falhaChamado = const ErroApi('Este chamado já foi encerrado com outra decisão.', status: 409);
+    await clicar('Encerrar chamado');
+    expect(find.textContaining('outra decisão', findRichText: true), findsOneWidget);
+    api.falhaChamado = null;
+    await clicar('Encerrar chamado');
+    expect(api.chamadasSac.last.$2, {'mensagem': 'Analisamos o seu relato.', 'decisao': 'improcedente'});
+  });
+
+  testWidgets('chamado comum não oferece fotos', (tester) async {
+    await abrir(tester, api: ApiFake()..chamados = [exemplo(pedido: 'ped-1')]);
+    expect(find.text('Ver fotos'), findsNothing);
+  });
 
   testWidgets('check-in: encerrar sem reconhecer avisa', (tester) async {
     await abrir(tester, api: ApiFake()..chamados = [exemplo(checkin: true)]);

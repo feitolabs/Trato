@@ -11,7 +11,7 @@ from contextlib import nullcontext
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from trato.api import checkin_offline
@@ -20,6 +20,8 @@ from trato.api.admin.modelos import Pagina
 from trato.api.admin.papeis import Permissao
 from trato.api.avisos import avisar_partes
 from trato.api.contexto import Contexto, obter_contexto
+from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
+from trato.api.garantia_relato import MARCA_DECISAO, anexos_citados, decisao_do_relato
 from trato.api.rotas_sac import (
     Categoria,
     confirmar_ao_usuario,
@@ -31,6 +33,7 @@ from trato.financeiro import periodo
 from trato.notificacoes.eventos import Evento
 from trato.pedidos.estados import Estado
 from trato.persistencia.chamados import ASSUNTO as ASSUNTO_CONTESTACAO
+from trato.persistencia.erros import ErroPersistencia
 from trato.persistencia.sac import ENCERRADO, Chamado, Filtro, MensagemChamado
 
 router = APIRouter(prefix="/v1/admin/chamados", tags=["admin: atendimento"])
@@ -75,12 +78,35 @@ class EncerrarIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mensagem: str = Field(min_length=10, max_length=4000, description="Resposta final ao usuário.")
+    decisao: Literal["procedente", "improcedente"] | None = Field(
+        None,
+        description="Obrigatória no relato de garantia (e só nele): `procedente` mantém o valor "
+        "retido para o financeiro; `improcedente` libera no ciclo normal.",
+    )
 
 
 class ReconhecerCheckinIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     motivo: str = Field(min_length=10, max_length=4000, description="Nota interna e auditoria.")
+
+
+_URL_SEGUNDOS = 300
+
+
+class AbrirAnexosIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: str = Field(min_length=10, max_length=500, description="Vai para a auditoria.")
+
+
+class AnexoDoRelatoOut(BaseModel):
+    arquivo_id: str
+    content_type: str
+    tamanho_bytes: int
+    enviado_em: datetime
+    url: str | None = Field(description="Link assinado curto; nulo se o arquivo não abriu.")
+    expira_em_segundos: int
 
 
 class ChamadoAdminOut(BaseModel):
@@ -120,6 +146,7 @@ class MensagemAdminOut(BaseModel):
 
 class ChamadoAdminDetalheOut(ChamadoAdminOut):
     checkin_reconhecido: bool = False
+    garantia_decisao: Literal["procedente", "improcedente"] | None = None
     mensagens: list[MensagemAdminOut]
 
 
@@ -174,6 +201,9 @@ def _detalhe(contexto: Contexto, admin: AdminContexto, chamado_id: str) -> Chama
         **_out(contexto, c, _nomes(admin, [c])).model_dump(),
         checkin_reconhecido=checkin_offline.eh_caso_de_checkin(c)
         and checkin_offline.reconhecido(contexto, chamado_id),
+        garantia_decisao=decisao_do_relato(contexto, chamado_id)
+        if c.assunto == ASSUNTO_GARANTIA
+        else None,
         mensagens=[
             MensagemAdminOut(
                 id=m.id or "",
@@ -279,6 +309,8 @@ def registrar_contato(
         raise HTTPException(422, "Informe a conta do usuário ou um contato.")
     if corpo.assunto.strip().casefold().startswith(checkin_offline.PREFIXO_ASSUNTO.casefold()):
         raise HTTPException(422, "Este assunto é reservado ao check-in enviado pelo aplicativo.")
+    if corpo.assunto.strip().casefold() == ASSUNTO_GARANTIA.casefold():
+        raise HTTPException(422, "Este assunto é reservado ao relato feito pelo cliente.")
     if corpo.assunto.strip().casefold() == ASSUNTO_CONTESTACAO.casefold():
         raise HTTPException(422, "Este assunto é reservado à contestação feita no pedido.")
     if corpo.usuario_id and contexto.usuarios.detalhe(corpo.usuario_id) is None:
@@ -421,6 +453,92 @@ def novo_prazo(
     return _detalhe(contexto, admin, chamado_id)
 
 
+@router.post(
+    "/{chamado_id}/anexos",
+    response_model=list[AnexoDoRelatoOut],
+    summary="Anexos do relato de garantia, com link curto (acesso auditado)",
+    description="É POST para o motivo ir no corpo (não fica em log de URL).",
+)
+def anexos_do_relato(
+    chamado_id: str,
+    corpo: AbrirAnexosIn,
+    request: Request,
+    response: Response,
+    operador: Operador = Depends(exigir(Permissao.SAC_RESPONDER)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+) -> list[AnexoDoRelatoOut]:
+    motivo = corpo.motivo.strip()
+    if len(motivo) < 10:
+        raise HTTPException(422, "Explique o motivo do acesso.")
+    chamado = _obter(contexto, chamado_id)
+    if chamado.assunto != ASSUNTO_GARANTIA or not chamado.pedido_id:
+        raise HTTPException(409, "Este chamado não é um relato de garantia.")
+    pedido = contexto.pedidos.obter(chamado.pedido_id)
+    if pedido is None:
+        raise HTTPException(404, "Pedido não encontrado.")
+    if operador.id in (pedido.cliente_id, pedido.profissional_id, chamado.usuario_id):
+        raise HTTPException(403, "Ninguém acessa o próprio caso.")
+    servico = getattr(request.app.state, "servico_uploads", None)
+    if servico is None:
+        raise HTTPException(503, "O envio de arquivos não está disponível.")
+    primeira = next(
+        (
+            m
+            for m in contexto.sac.mensagens(chamado_id, com_internas=True)
+            if m.autor_tipo == "usuario"
+        ),
+        None,
+    )
+
+    def sem_hifen(valor: object) -> str:
+        return str(valor).replace("-", "")
+
+    achados = []
+    try:  # lista curta por falha de leitura enganaria o analista: 503
+        for midia_id in anexos_citados(primeira.texto if primeira else ""):
+            midia = servico.repo.midia(midia_id, estrito=True)
+            if (
+                midia is not None
+                and sem_hifen(midia.pedido_id) == sem_hifen(pedido.id)
+                and sem_hifen(midia.enviada_por) == sem_hifen(pedido.cliente_id)
+            ):
+                achados.append(midia)
+    except ErroPersistencia:
+        raise HTTPException(503, "Não foi possível ler os anexos agora.") from None
+    with contexto.transacao():  # os links só saem depois de a auditoria gravar quais foram
+        admin.auditoria.registrar(
+            ator_id=operador.id,
+            acao="dado_pessoal.garantia_anexos_vistos",
+            entidade="pedidos",
+            entidade_id=pedido.id,
+            antes={},
+            depois={"protocolo": chamado.protocolo, "arquivos": [m.id for m in achados]},
+            motivo=motivo,
+        )
+
+    def url(midia) -> str | None:  # type: ignore[no-untyped-def]
+        try:
+            return servico.armazenamento.url_leitura(
+                midia.bucket, midia.storage_path, _URL_SEGUNDOS
+            )
+        except Exception:  # noqa: BLE001 - sem o log do erro: pode citar o caminho
+            return None
+
+    response.headers["Cache-Control"] = "no-store"
+    return [
+        AnexoDoRelatoOut(
+            arquivo_id=m.id,
+            content_type=m.mime,
+            tamanho_bytes=m.tamanho_bytes,
+            enviado_em=m.criada_em,
+            url=url(m),
+            expira_em_segundos=_URL_SEGUNDOS,
+        )
+        for m in achados
+    ]
+
+
 _TRAVA_RECONHECIMENTO = threading.Lock()  # em memória não há trava de linha
 
 
@@ -513,6 +631,10 @@ def encerrar(
     mensagem = corpo.mensagem.strip()
     if len(mensagem) < 10:
         raise HTTPException(422, "Escreva a resposta final ao usuário.")
+    if chamado.assunto == ASSUNTO_GARANTIA:
+        return _encerrar_garantia(contexto, admin, operador, chamado, corpo.decisao, mensagem)
+    if corpo.decisao is not None:
+        raise HTTPException(422, "Decisão só existe no relato de garantia.")
     agora = contexto.agora()
     with contexto.transacao():
         if not contexto.sac.mudar(
@@ -527,4 +649,54 @@ def encerrar(
             raise HTTPException(409, "Este chamado já está encerrado.")
         _auditar(admin, operador, "encerrado", chamado_id, mensagem[:500])
         _avisar(contexto, chamado, Evento.SAC_RESPOSTA, "encerrado", "o atendimento foi encerrado.")
+    return _detalhe(contexto, admin, chamado_id)
+
+
+def _encerrar_garantia(
+    contexto: Contexto,
+    admin: AdminContexto,
+    operador: Operador,
+    chamado: Chamado,
+    decisao: str | None,
+    mensagem: str,
+) -> ChamadoAdminDetalheOut:
+    """Encerra com a decisão, na mesma trava da liberação. Não move dinheiro."""
+    from trato.agendador.executor import _TRAVA_DA_LIBERACAO  # tardio: evita ciclo
+
+    if decisao is None:
+        raise HTTPException(422, "Informe a decisão: procedente ou improcedente.")
+    chamado_id, pedido_id = str(chamado.id), str(chamado.pedido_id)
+    travar = getattr(contexto.pedidos, "travar", None)
+    with _TRAVA_DA_LIBERACAO if travar is None else nullcontext(), contexto.transacao():
+        if travar is not None:
+            travar(pedido_id)
+        pedido = contexto.pedidos.obter(pedido_id)
+        if pedido is None:
+            raise HTTPException(404, "Pedido não encontrado.")
+        if operador.id in (pedido.cliente_id, pedido.profissional_id, chamado.usuario_id):
+            raise HTTPException(403, "Ninguém decide o próprio caso.")
+        atual = _obter(contexto, chamado_id)
+        if atual.status == ENCERRADO:
+            if decisao_do_relato(contexto, chamado_id) != decisao:
+                raise HTTPException(409, "Este chamado já foi encerrado com outra decisão.")
+            return _detalhe(contexto, admin, chamado_id)
+        agora = contexto.agora()
+        marca = MensagemChamado("sistema", f"{MARCA_DECISAO}{decisao}", agora, interna=True)
+        fechou = contexto.sac.mudar(chamado_id, {}, marca) and contexto.sac.mudar(
+            chamado_id,
+            {
+                "status": ENCERRADO,
+                "encerrado_em": agora,
+                "primeira_resposta_em": atual.primeira_resposta_em or agora,
+            },
+            MensagemChamado("equipe", mensagem, agora, autor_id=operador.id),
+        )
+        if not fechou:
+            raise HTTPException(409, "Este chamado já está encerrado.")
+        saldo = contexto.ledger.saldos_pedido(pedido_id, pedido.profissional_id)
+        _auditar(
+            admin, operador, f"garantia_{decisao}", chamado_id, mensagem[:500],
+            pedido_id=pedido_id, a_liberar_centavos=saldo.a_liberar,
+        )  # fmt: skip
+    _avisar(contexto, chamado, Evento.SAC_RESPOSTA, "encerrado", "o atendimento foi encerrado.")
     return _detalhe(contexto, admin, chamado_id)

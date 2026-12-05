@@ -143,6 +143,7 @@ class _ModalEncerrar extends StatefulWidget {
 
 class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
   final _mensagem = TextEditingController();
+  String? _decisao;
 
   @override
   void dispose() {
@@ -152,7 +153,9 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
 
   @override
   Widget build(BuildContext context) {
-    final valido = _mensagem.text.trim().length >= kMotivoMinimo;
+    final garantia = widget.chamado.assunto == kAssuntoGarantia;
+    final tamanho = _mensagem.text.trim().length;
+    final valido = tamanho >= kMotivoMinimo && tamanho <= 4000 && (!garantia || _decisao != null);
     return CorpoModal(
       titulo: 'Encerrar o chamado ${widget.chamado.protocolo}?',
       consequencia: 'A mensagem é a resposta final ao usuário. Encerrado não recebe novas mensagens.',
@@ -161,6 +164,30 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
         if (widget.chamado.checkinOffline && !widget.chamado.checkinReconhecido) ...[
           const BannerInfo(kAvisoEncerrarCheckin, tom: Tom.alerta),
           const SizedBox(height: EspacosTrato.x3),
+        ],
+        if (garantia) ...[
+          Text('Decisão sobre a garantia (obrigatória)', style: TipografiaTrato.corpoForte),
+          const SizedBox(height: EspacosTrato.x2),
+          Wrap(
+            spacing: EspacosTrato.x2,
+            runSpacing: EspacosTrato.x2,
+            children: [
+              for (final e in kDecisoesGarantia.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: _decisao == e.key,
+                  onSelected: enviando ? null : (_) => setState(() => _decisao = e.key),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                ),
+            ],
+          ),
+          const SizedBox(height: EspacosTrato.x2),
+          // Antes da escolha, os dois efeitos; depois, só o escolhido.
+          for (final e in kEfeitoDecisaoGarantia.entries)
+            if (_decisao == null || _decisao == e.key) ...[
+              BannerInfo(e.value, tom: Tom.alerta),
+              const SizedBox(height: EspacosTrato.x2),
+            ],
         ],
         CampoMotivo(controle: _mensagem, aoMudar: () => setState(() {}), rotulo: 'Resposta final ao usuário'),
         if (widget.chamado.usuarioId == null) ...[
@@ -179,7 +206,8 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
           aoPressionar: !valido || enviando
               ? null
               : () => enviar(() async {
-                    await context.api.encerrarChamado(widget.chamado.id, mensagem: _mensagem.text.trim());
+                    await context.api.encerrarChamado(widget.chamado.id,
+                        mensagem: _mensagem.text.trim(), decisao: garantia ? _decisao : null);
                     if (!context.mounted) return;
                     mostrarAviso(context, 'Chamado encerrado.');
                     Navigator.of(context).pop(true);

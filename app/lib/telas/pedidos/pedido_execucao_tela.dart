@@ -32,6 +32,7 @@ class PedidoExecucaoTela extends StatefulWidget {
     this.secaoContestacao,
     this.secaoEstorno,
     this.secaoForcaMaior,
+    this.secaoGarantiaRelato,
     this.secaoAcordo,
     this.secaoPedidosInfo,
     this.secaoDocumentos,
@@ -121,6 +122,9 @@ class PedidoExecucaoTela extends StatefulWidget {
   /// Termos 6.10: status e prazo do estorno (só o cliente).
   final Widget? secaoEstorno;
   final Widget? secaoForcaMaior;
+
+  /// Termos 8.3: relato na garantia (só o cliente, pedido concluído).
+  final Widget? secaoGarantiaRelato;
 
   /// Proposta de devolução ou acordo da disputa (Termos 8.2).
   final Widget? secaoAcordo;
@@ -401,6 +405,7 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
         if (widget.secaoContestacao != null) widget.secaoContestacao!,
         if (widget.secaoEstorno != null) widget.secaoEstorno!,
         if (widget.secaoForcaMaior != null) widget.secaoForcaMaior!,
+        if (widget.secaoGarantiaRelato != null) widget.secaoGarantiaRelato!,
         if (pedido.codigoInicio != null) ...[
           const SizedBox(height: EspacosTrato.x4),
           CartaoTrato(

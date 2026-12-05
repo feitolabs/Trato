@@ -2177,12 +2177,26 @@ class ApiAdminHttp implements ApiAdmin {
       _acaoChamado('POST', '/$id/prazo', {'novo_prazo_ate': ate.toUtc().toIso8601String(), 'motivo': motivo});
 
   @override
-  Future<Chamado> encerrarChamado(String id, {required String mensagem}) =>
-      _acaoChamado('POST', '/$id/encerrar', {'mensagem': mensagem});
+  Future<Chamado> encerrarChamado(String id, {required String mensagem, String? decisao}) =>
+      _acaoChamado('POST', '/$id/encerrar', {'mensagem': mensagem, 'decisao': ?decisao});
 
   @override
   Future<Chamado> reconhecerCheckin(String id, {required String motivo}) =>
       _acaoChamado('POST', '/$id/reconhecer-checkin', {'motivo': motivo});
+
+  @override
+  Future<List<AnexoRelato>> abrirAnexosDoRelato(String chamadoId, {required String motivo}) async {
+    final r = await _chamar('POST', '/v1/admin/chamados/$chamadoId/anexos', corpo: {'motivo': motivo});
+    return [
+      for (final a in (r as List).map(_mapa))
+        AnexoRelato(
+          tamanhoBytes: _int(a['tamanho_bytes']),
+          tipoConteudo: a['content_type'] as String?,
+          url: a['url'] as String?,
+          expiraEmSegundos: (a['expira_em_segundos'] as num?)?.toInt(),
+        ),
+    ];
+  }
 
   Chamado _chamado(Map<String, dynamic> c) {
     DateTime? data(String k) => c[k] == null ? null : _data(c[k]);
@@ -2206,6 +2220,7 @@ class ApiAdminHttp implements ApiAdmin {
       contestacaoRetencao: c['contestacao_retencao'] == true,
       checkinOffline: c['checkin_offline'] == true,
       checkinReconhecido: c['checkin_reconhecido'] == true,
+      garantiaDecisao: c['garantia_decisao'] as String?,
       novoPrazoAte: data('novo_prazo_ate'),
       motivoExtensao: c['motivo_extensao'] as String?,
       primeiraRespostaEm: data('primeira_resposta_em'),
