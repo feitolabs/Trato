@@ -100,7 +100,8 @@ def contestar_ate(contexto: Contexto, decidido_em: datetime) -> datetime:
 
 
 def ainda_segura(contexto: Contexto, chamado: Chamado) -> bool:
-    """Em aberto; ou procedente sem solução; ou decidido e ainda no prazo de contestação."""
+    """Em aberto; ou procedente sem solução; ou decidido e ainda no prazo de contestação. A
+    contestação (8.7) segura até a resposta; respondida, não há outro prazo."""
     if chamado.status != ENCERRADO or chamado.encerrado_em is None:
         return True
     chamado_id = str(chamado.id)
@@ -109,6 +110,8 @@ def ainda_segura(contexto: Contexto, chamado: Chamado) -> bool:
         decisao != PROCEDENTE or solucao_do_relato(contexto, chamado_id) is None
     ):
         return True
+    if eh_contestacao_de_garantia(chamado):
+        return False
     return contexto.agora() <= contestar_ate(contexto, chamado.encerrado_em)
 
 
@@ -124,6 +127,39 @@ def proposta_do_relato(contexto: Contexto, chamado_id: str) -> tuple[str, str, s
             if len(partes) == 4:
                 return partes[0], partes[1], partes[2], partes[3]
     return None
+
+
+# 8.7: contestação da decisão, num chamado próprio. Assunto reservado: "<prefixo> (<protocolo>)"
+PREFIXO_CONTESTACAO = "Contestação da decisão de garantia"
+MARCA_DECIDIDO_POR = "Garantia decidida por: "
+_RESPOSTA_CONTESTACAO_DIAS_UTEIS = 10  # Termos 8.7
+
+
+def eh_contestacao_de_garantia(chamado: Chamado) -> bool:
+    return chamado.assunto.startswith(PREFIXO_CONTESTACAO)
+
+
+def assunto_de_garantia(chamado: Chamado) -> bool:
+    """Chamado que decide dinheiro da garantia: o relato ou a contestação dele."""
+    return chamado.assunto == ASSUNTO or eh_contestacao_de_garantia(chamado)
+
+
+def decidido_por(contexto: Contexto, chamado_id: str) -> str | None:
+    for m in contexto.sac.mensagens(chamado_id, com_internas=True):
+        if m.autor_tipo == "sistema" and m.texto.startswith(MARCA_DECIDIDO_POR):
+            return m.texto[len(MARCA_DECIDIDO_POR) :]
+    return None
+
+
+def relato_contestado(contexto: Contexto, contestacao: Chamado) -> Chamado | None:
+    return next(
+        (
+            c
+            for c in _casos(contexto, str(contestacao.pedido_id))
+            if contestacao.assunto == f"{PREFIXO_CONTESTACAO} ({c.protocolo})"
+        ),
+        None,
+    )
 
 
 _LINHA_ANEXOS = "Anexos (mídias do pedido): "
@@ -419,3 +455,86 @@ def manifestar(
                     depois={"pedido_id": pedido_id},
                 )
     return _manifestacao_out(contexto, caso)
+
+
+class ContestarIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    texto: str = Field(
+        min_length=10, max_length=2000, description="O que a análise não considerou (8.7)."
+    )
+
+
+class ContestarOut(BaseModel):
+    protocolo: str
+    status: str
+    responder_ate: datetime
+
+
+@router.post(
+    "/{pedido_id}/garantia/relato/contestacao",
+    response_model=ContestarOut,
+    status_code=201,
+    summary="Contestar a decisão da garantia (8.7): cliente ou profissional",
+    description="Até 5 dias úteis da decisão; outro Analista responde em até 10. Enquanto não "
+    "responder, o que não foi liberado fica retido. Uma por pessoa: repetir devolve 200.",
+)
+def contestar(
+    pedido_id: str,
+    corpo: ContestarIn,
+    response: Response,
+    usuario: Usuario = Depends(usuario_atual),
+    contexto: Contexto = Depends(obter_contexto),
+) -> ContestarOut:
+    from trato.agendador.executor import _TRAVA_DA_LIBERACAO  # tardio: evita ciclo
+
+    texto = limpar_texto(corpo.texto, "texto", 2000) or ""
+    if len(texto.strip()) < 10:
+        raise HTTPException(422, "Diga o que a análise não considerou.")
+    travar = getattr(contexto.pedidos, "travar", None)
+    with _TRAVA_DA_LIBERACAO if travar is None else nullcontext(), contexto.transacao():
+        if travar is not None:
+            travar(pedido_id)
+        pedido = contexto.pedidos.obter(pedido_id)
+        if (
+            pedido is None
+            or usuario.papel is PapelUsuario.EQUIPE
+            or usuario.id not in (pedido.cliente_id, pedido.profissional_id)
+        ):
+            raise HTTPException(404, "Pedido não encontrado.")
+        casos = _casos(contexto, pedido.id) if contexto.sac.disponivel() else []
+        decididos = [c for c in casos if c.status == ENCERRADO and c.encerrado_em]
+        if not decididos:
+            raise HTTPException(409, "Não há decisão de garantia para contestar.")
+        relato = decididos[-1]
+        assunto = f"{PREFIXO_CONTESTACAO} ({relato.protocolo})"
+        todos, _ = contexto.sac.listar(Filtro(pedido_id=pedido.id), 100, 0)
+        minha = next(
+            (c for c in todos if c.assunto == assunto and c.usuario_id == usuario.id), None
+        )
+        agora = contexto.agora()
+        if minha is None:
+            if agora > contestar_ate(contexto, relato.encerrado_em):
+                raise HTTPException(409, "O prazo de 5 dias úteis para contestar terminou.")
+            minha, _ = contexto.sac.abrir(
+                Chamado(
+                    categoria="contestacao",
+                    assunto=assunto,
+                    canal="app",
+                    criado_em=agora,
+                    responder_ate=adicionar_dias_uteis(
+                        agora.astimezone(periodo.BRASILIA),
+                        _RESPOSTA_CONTESTACAO_DIAS_UTEIS,
+                        contexto.config.carregar().disputas.feriados,
+                    ),
+                    usuario_id=usuario.id,
+                    pedido_id=pedido.id,
+                    prioridade="alta",
+                ),
+                MensagemChamado("usuario", texto, agora, autor_id=usuario.id),
+            )
+        else:
+            response.status_code = 200
+    return ContestarOut(
+        protocolo=str(minha.protocolo), status=minha.status, responder_ate=minha.prazo
+    )

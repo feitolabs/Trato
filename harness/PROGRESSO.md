@@ -1339,3 +1339,9 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: APP-ANOTACAO entregue. Em andamento: ADM-GARANTIA-ALCADA.
 - 05/12: ADM-GARANTIA-ALCADA entregue (local; +29). Em andamento: SEG-LOTE-27. Aberto: mediador talvez nao chegue ao Atendimento.
 - 05/12: SEG-LOTE-27 pode enviar. Em andamento: PUB-LOTE-27. Antes de producao: contestacao 8.7 nao segura/reembolso imediato (Joao); mediador sem acesso; alcada_centavos cadastrada.
+- 05/12: PUB-LOTE-27 = 369f94e, CI 47570941431 verde (integracao pulada). Sem agente em andamento. Falta: decisoes do Joao, teste final no emulador, rodar integracao Postgres antes de producao.
+- 05/12: Joao: 'pode seguir conforme os termos' (4 decisoes pendentes: vale o texto dos Termos). Em andamento: BE-TERMOS-4. Depois: app/painel, Seguranca, envio, teste final no emulador.
+- 05/12: BE-TERMOS-4 entregue (local): reconhecer = disputas_decidir (16.5/22.3); reembolso imediato e contestacao segura nao liberado (8.7); check-in reconhecido nao poe em execucao (22.4); 72h mantido (22.3 sem prazo). Em andamento: APP-CONTESTAR, ADM-CONTESTAR.
+- 05/12: ADM-CONTESTAR entregue (local; +32; aceite com reembolso sem teste). Em andamento: APP-CONTESTAR.
+- 05/12: APP-CONTESTAR entregue (local; +73). Em andamento: SEG-LOTE-28. Proxima rodada: GET do relato devolver contestar_ate/decisao/contestacao.
+- 05/12: SEG-LOTE-28 pode enviar. Em andamento: PUB-LOTE-28. Depois do push: BE (media 1: resultado proprio da contestacao, sem reembolso extra contra profissional; media 2: excluir quem propos; baixa 1; GET do relato), painel, Seguranca, envio, teste no emulador.

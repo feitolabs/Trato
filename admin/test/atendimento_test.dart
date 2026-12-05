@@ -72,7 +72,7 @@ void main() {
   for (final largura in [1400.0, 360.0]) {
     testWidgets('check-in: aviso, motivo e confirmação em ${largura.toInt()} px', (tester) async {
       final api = ApiFake()..chamados = [exemplo(checkin: true)];
-      await abrirPainel(tester, papel: 'atendente_n1', api: api, largura: largura, secao: largura < 600 ? null : 'atendimento');
+      await abrirPainel(tester, papel: 'lider_suporte', api: api, largura: largura, secao: largura < 600 ? null : 'atendimento');
       if (largura < 600) {
         await tester.tap(find.text('Mais'));
         await tester.pumpAndSettle();
@@ -272,6 +272,46 @@ void main() {
     expect(find.textContaining('nada foi movido', findRichText: true), findsWidgets);
     expect(find.text('Chamado encerrado.'), findsNothing);
   });
+
+  Chamado contestacaoGarantia() => exemplo(
+      categoria: 'contestacao',
+      assunto: '$kPrefixoContestacaoGarantia (SAC-EXEMPLO-000030)',
+      pedido: 'ped-1',
+      naoLiberado: 90000);
+
+  testWidgets('contestação de garantia: mesmo modal, textos próprios e 403 de quem decidiu', (tester) async {
+    final api = ApiFake()..chamados = [contestacaoGarantia()];
+    await abrir(tester, api: api, papel: 'lider_suporte');
+    expect(find.text('Ver fotos'), findsNothing);
+    await tocar(tester, find.text('Encerrar'));
+    Future<void> escolher(Finder alvo) async {
+      await tester.ensureVisible(alvo);
+      await tester.pump();
+      await tester.tap(alvo);
+      await tester.pumpAndSettle();
+    }
+
+    Finder noCorpo(Finder f) => find.descendant(of: find.byType(CorpoModal), matching: f);
+    expect(find.widgetWithText(ChoiceChip, 'Contestação aceita'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Procedente'), findsNothing);
+    await tester.enterText(noCorpo(find.widgetWithText(TextField, 'Resposta final ao usuário')), 'Revisamos o caso.');
+    await tester.pumpAndSettle();
+    await escolher(find.widgetWithText(ChoiceChip, 'Decisão mantida'));
+    api.falhaChamado = const ErroApi('Quem decidiu o relato não julga a contestação.', status: 403);
+    await escolher(noCorpo(find.text('Encerrar chamado')));
+    expect(find.textContaining('não julga a contestação', findRichText: true), findsOneWidget);
+    api.falhaChamado = null;
+    await escolher(noCorpo(find.text('Encerrar chamado')));
+    expect(api.chamadasSac.last.$2, {'mensagem': 'Revisamos o caso.', 'decisao': 'improcedente'});
+  });
+
+  for (final (papel, botao) in [('lider_suporte', true), ('atendente_n2', false)]) {
+    testWidgets('reconhecer check-in com $papel: botão $botao', (tester) async {
+      await abrir(tester, api: ApiFake()..chamados = [exemplo(checkin: true)], papel: papel);
+      await rolarListaAte(tester, find.text('Estender prazo'));
+      expect(find.text('Reconhecer check-in'), botao ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('chamado comum não oferece fotos', (tester) async {
     await abrir(tester, api: ApiFake()..chamados = [exemplo(pedido: 'ped-1')]);

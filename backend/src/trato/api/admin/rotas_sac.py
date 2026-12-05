@@ -22,14 +22,20 @@ from trato.api.avisos import avisar_partes
 from trato.api.contexto import Contexto, obter_contexto
 from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
 from trato.api.garantia_relato import (
+    MARCA_DECIDIDO_POR,
     MARCA_DECISAO,
     MARCA_PROPOSTA,
     MARCA_SOLUCAO,
+    PREFIXO_CONTESTACAO,
     PROCEDENTE,
     anexos_citados,
+    assunto_de_garantia,
     contestar_ate,
+    decidido_por,
     decisao_do_relato,
+    eh_contestacao_de_garantia,
     proposta_do_relato,
+    relato_contestado,
     solucao_do_relato,
 )
 from trato.api.rotas_sac import (
@@ -225,16 +231,16 @@ def _detalhe(contexto: Contexto, admin: AdminContexto, chamado_id: str) -> Chama
         checkin_reconhecido=checkin_offline.eh_caso_de_checkin(c)
         and checkin_offline.reconhecido(contexto, chamado_id),
         garantia_decisao=decisao_do_relato(contexto, chamado_id)
-        if c.assunto == ASSUNTO_GARANTIA
+        if assunto_de_garantia(c)
         else None,
         garantia_solucao=solucao_do_relato(contexto, chamado_id)
-        if c.assunto == ASSUNTO_GARANTIA
+        if assunto_de_garantia(c)
         else None,
         garantia_proposta="|".join(proposta_do_relato(contexto, chamado_id) or ()) or None
-        if c.assunto == ASSUNTO_GARANTIA and c.status != ENCERRADO
+        if assunto_de_garantia(c) and c.status != ENCERRADO
         else None,
         garantia_nao_liberado_centavos=_nao_liberado(contexto, c.pedido_id)
-        if c.assunto == ASSUNTO_GARANTIA
+        if assunto_de_garantia(c)
         else None,
         mensagens=[
             MensagemAdminOut(
@@ -341,6 +347,8 @@ def registrar_contato(
         raise HTTPException(422, "Informe a conta do usuário ou um contato.")
     if corpo.assunto.strip().casefold().startswith(checkin_offline.PREFIXO_ASSUNTO.casefold()):
         raise HTTPException(422, "Este assunto é reservado ao check-in enviado pelo aplicativo.")
+    if corpo.assunto.strip().casefold().startswith(PREFIXO_CONTESTACAO.casefold()):
+        raise HTTPException(422, "Este assunto é reservado à contestação feita no pedido.")
     if corpo.assunto.strip().casefold() == ASSUNTO_GARANTIA.casefold():
         raise HTTPException(422, "Este assunto é reservado ao relato feito pelo cliente.")
     if corpo.assunto.strip().casefold() == ASSUNTO_CONTESTACAO.casefold():
@@ -583,7 +591,7 @@ _TRAVA_RECONHECIMENTO = threading.Lock()  # em memória não há trava de linha
 def reconhecer_checkin(
     chamado_id: str,
     corpo: ReconhecerCheckinIn,
-    operador: Operador = Depends(exigir(Permissao.SAC_RESPONDER)),
+    operador: Operador = Depends(exigir(Permissao.DISPUTAS_DECIDIR)),
     admin: AdminContexto = Depends(obter_admin),
     contexto: Contexto = Depends(obter_contexto),
 ) -> ChamadoAdminDetalheOut:
@@ -659,9 +667,7 @@ def encerrar(
     chamado = _obter(contexto, chamado_id)
     # relato de garantia decide dinheiro: permissão das disputas; os demais, a do atendimento
     exigida = (
-        Permissao.DISPUTAS_DECIDIR
-        if chamado.assunto == ASSUNTO_GARANTIA
-        else Permissao.SAC_RESPONDER
+        Permissao.DISPUTAS_DECIDIR if assunto_de_garantia(chamado) else Permissao.SAC_RESPONDER
     )
     if not pode(operador.membro.papel, exigida):
         raise HTTPException(403, "Seu papel na equipe não permite isso.")
@@ -672,7 +678,7 @@ def encerrar(
     mensagem = corpo.mensagem.strip()
     if len(mensagem) < 10:
         raise HTTPException(422, "Escreva a resposta final ao usuário.")
-    if chamado.assunto == ASSUNTO_GARANTIA:
+    if assunto_de_garantia(chamado):
         servico = getattr(request.app.state, "servico_pagamento", None)
         return _encerrar_garantia(contexto, admin, operador, chamado, corpo, mensagem, servico)
     if corpo.decisao is not None or corpo.solucao or corpo.valor_centavos:
@@ -732,6 +738,10 @@ def _encerrar_garantia(
         if operador.id in (pedido.cliente_id, pedido.profissional_id, chamado.usuario_id):
             raise HTTPException(403, "Ninguém decide o próprio caso.")
         atual = _obter(contexto, chamado_id)
+        if eh_contestacao_de_garantia(chamado):  # 8.7: outro Analista
+            relato = relato_contestado(contexto, chamado)
+            if relato is not None and decidido_por(contexto, str(relato.id)) == operador.id:
+                raise HTTPException(403, "A contestação é examinada por outro Analista (8.7).")
         if pedido.estado is not Estado.CONCLUIDO:
             raise HTTPException(409, "O relato de garantia se decide com o pedido concluído.")
         if atual.status == ENCERRADO:
@@ -816,7 +826,7 @@ def _encerrar_garantia(
                 gatilho="decisao_disputa",
                 incluir_custo=com_custo is not None,
             )
-        marcas = [f"{MARCA_DECISAO}{decisao}"]
+        marcas = [f"{MARCA_DECISAO}{decisao}", f"{MARCA_DECIDIDO_POR}{operador.id}"]
         if solucao is not None:
             marcas.append(f"{MARCA_SOLUCAO}{solucao}:{devolver}")
         fechou = all(
@@ -848,7 +858,11 @@ def _encerrar_garantia(
         chave=f"garantia-decisao:{chamado_id}",
         corpo=f"Protocolo {chamado.protocolo}: relato de garantia julgado {decisao}"
         + (f", com devolução de {devolver / 100:.2f} reais ao cliente" if devolver else "")
-        + f". Para contestar, fale com o suporte até {ate:%d/%m/%Y}.",
+        + (
+            ". Resposta à contestação."
+            if eh_contestacao_de_garantia(chamado)
+            else f". Para contestar, use o pedido no aplicativo até {ate:%d/%m/%Y}."
+        ),
         dados={"chamado_id": chamado_id},
     )
     return _detalhe(contexto, admin, chamado_id)

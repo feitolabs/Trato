@@ -9,8 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from trato.api.contexto import Contexto
-from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
-from trato.api.garantia_relato import ainda_segura
+from trato.api.garantia_relato import ainda_segura, assunto_de_garantia
 from trato.disputas import Estado as EstadoDisputa
 from trato.pedidos.estados import Acao, Estado, Pedido
 from trato.persistencia.contestacoes_decisao import PENDENTES
@@ -85,8 +84,8 @@ def relato_de_garantia(contexto: Contexto, pedido_id: str) -> bool:
     Segura só o que não foi liberado."""
     if not contexto.sac.disponivel():
         return False
-    achados, _ = contexto.sac.listar(Filtro(pedido_id=pedido_id, categoria="reclamacao"), 100, 0)
-    return any(c.assunto == ASSUNTO_GARANTIA and ainda_segura(contexto, c) for c in achados)
+    achados, _ = contexto.sac.listar(Filtro(pedido_id=pedido_id), 100, 0)
+    return any(assunto_de_garantia(c) and ainda_segura(contexto, c) for c in achados)
 
 
 def fatos_da_liberacao(contexto: Contexto, pedido: Pedido) -> Fatos:

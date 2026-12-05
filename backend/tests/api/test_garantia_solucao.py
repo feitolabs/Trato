@@ -12,6 +12,7 @@ from test_fixseg import com_equipe
 from test_fluxo_pagamento_e2e import fluxo  # noqa: F401
 from test_garantia_relato import encerrar
 
+from trato.api.garantia_relato import PREFIXO_CONTESTACAO
 from trato.pedidos.estados import Estado
 from trato.persistencia.sac import Filtro
 
@@ -108,3 +109,44 @@ def test_contestacao_de_cartao_e_pedido_nao_concluido(fluxo, monkeypatch):
     )
     assert encerrar(fluxo.amb, caso.id, "improcedente").status_code == 409
     assert pedido is not None and _livro(fluxo, pid) == linhas
+
+
+def _contestar(fluxo, pid, quem="t-cliente"):
+    url = f"/v1/pedidos/{pid}/garantia/relato/contestacao"
+    return fluxo.chamar("POST", url, quem, {"texto": "A análise não viu as fotos da parede."})
+
+
+def test_contestacao_segura_o_resto_e_outro_analista_responde(fluxo):
+    from trato.api.liberacao import relato_de_garantia
+
+    com_equipe(fluxo.amb)
+    pid, caso = _com_relato(fluxo)
+    assert _contestar(fluxo, pid).status_code == 409  # ainda sem decisão
+    encerrar(fluxo.amb, caso.id, "improcedente")
+    r = _contestar(fluxo, pid)
+    assert r.status_code == 201, r.text
+    de_novo = _contestar(fluxo, pid)
+    assert (de_novo.status_code, de_novo.json()["protocolo"]) == (200, r.json()["protocolo"])
+    fluxo.amb.relogio.agora += timedelta(days=30)
+    assert relato_de_garantia(fluxo.ctx, pid)  # sem resposta, continua retido
+    assert _contestar(fluxo, pid, "t-prof").status_code == 409  # prazo passou
+    achados, _ = fluxo.ctx.sac.listar(Filtro(pedido_id=pid, categoria="contestacao"), 5, 0)
+    (contest,) = achados
+    extra = {"solucao": "reembolso_total"}
+    r = encerrar(fluxo.amb, contest.id, "procedente", **extra)
+    assert r.status_code == 403 and "outro Analista" in r.json()["detail"], r.text
+    r = encerrar(fluxo.amb, contest.id, "procedente", "t-lider", **extra)
+    assert r.status_code == 200, r.text
+    saldo = fluxo.saldo(pid)
+    assert saldo["a_liberar_centavos"] + saldo["retido_centavos"] == 0
+    assert not relato_de_garantia(fluxo.ctx, pid)
+
+
+def test_contestacao_fora_do_prazo_e_assunto_reservado(fluxo):
+    pid, caso = _com_relato(fluxo)
+    encerrar(fluxo.amb, caso.id, "improcedente")
+    corpo = {"categoria": "contestacao", "assunto": PREFIXO_CONTESTACAO + " (x)", "texto": "oi"}
+    assert fluxo.chamar("POST", "/v1/sac/chamados", "t-cliente", corpo).status_code == 422
+    fluxo.amb.relogio.agora += timedelta(days=12)
+    assert _contestar(fluxo, pid).status_code == 409
+    assert _contestar(fluxo, pid, "t-outro-cliente").status_code == 404

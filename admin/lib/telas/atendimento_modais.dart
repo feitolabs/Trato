@@ -162,7 +162,8 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
 
   @override
   Widget build(BuildContext context) {
-    final garantia = widget.chamado.assunto == kAssuntoGarantia;
+    final garantia = decideGarantia(widget.chamado);
+    final contestacao = ehContestacaoDeGarantia(widget.chamado);
     final tamanho = _mensagem.text.trim().length;
     final solucao = _decisao == 'procedente' ? _solucao : null;
     final parcial = solucao == 'reembolso_parcial';
@@ -235,20 +236,22 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
         ],
         if (proposta != null) ...[
           const BannerInfo('Há uma proposta. A decisão que você enviar é a que vale.', tom: Tom.alerta),
-          ...linhasDaProposta(proposta, context.eu?.id),
+          ...linhasDaProposta(proposta, context.eu?.id, decisoesDe(widget.chamado)),
           const SizedBox(height: EspacosTrato.x3),
         ] else if (garantia) ...[
           const BannerInfo(kAvisoAlcada),
           const SizedBox(height: EspacosTrato.x3),
         ],
         if (garantia) ...[
-          Text('Decisão sobre a garantia (obrigatória)', style: TipografiaTrato.corpoForte),
+          Text(contestacao ? 'Resultado da contestação (obrigatório)' : 'Decisão sobre a garantia (obrigatória)',
+              style: TipografiaTrato.corpoForte),
+          if (contestacao) Text('Quem decidiu o relato não pode julgar a contestação.', style: TipografiaTrato.legenda),
           const SizedBox(height: EspacosTrato.x2),
           Wrap(
             spacing: EspacosTrato.x2,
             runSpacing: EspacosTrato.x2,
             children: [
-              for (final e in kDecisoesGarantia.entries)
+              for (final e in decisoesDe(widget.chamado).entries)
                 ChoiceChip(
                   label: Text(e.value),
                   selected: _decisao == e.key,
@@ -259,7 +262,7 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
           ),
           const SizedBox(height: EspacosTrato.x2),
           // Antes da escolha, os dois efeitos; depois, só o escolhido.
-          for (final e in kEfeitoDecisaoGarantia.entries)
+          for (final e in efeitosDe(widget.chamado).entries)
             if (_decisao == null || _decisao == e.key) ...[
               BannerInfo(e.value, tom: Tom.alerta),
               const SizedBox(height: EspacosTrato.x2),

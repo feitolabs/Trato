@@ -4350,7 +4350,7 @@ abstract final class RotasTrato {
                   _secaoContestacao(context, pedido, profissional: false, id: pedidoId),
               secaoEstorno: _secaoEstorno(pedido.estadoApi, pedidoId),
               secaoForcaMaior: _secaoForcaMaior(pedido.estadoApi, pedidoId),
-              secaoGarantiaRelato: pedido.estadoApi == 'concluido' && repos.garantiaRelato != null
+              secaoGarantiaRelato: const {'concluido', 'retrabalho'}.contains(pedido.estadoApi) && repos.garantiaRelato != null
                   ? SecaoGarantiaRelato(
                       key: ValueKey('garantia-relato-$pedidoId'),
                       servico: repos.garantiaRelato!,

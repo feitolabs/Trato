@@ -24,6 +24,7 @@ class _Servidor {
   Map<String, Object?> situacao;
   (int, String)? erroDoEnvio;
   final corpos = <Map<String, dynamic>>[];
+  Map<String, Object?>? respostaDoEnvio;
   String rota = '/v1/pedidos/p1/garantia/relato';
 
   late final servico = ServicoGarantiaRelatoApi(ClienteApi(
@@ -40,7 +41,7 @@ class _Servidor {
           corpo = {'detail': erroDoEnvio!.$2};
         } else {
           status = 201;
-          corpo = situacao = {
+          corpo = situacao = respostaDoEnvio ?? {
             'pode_abrir': false,
             'protocolo': 'SAC-77',
             'status': 'aberto',
@@ -138,12 +139,13 @@ void _profissional() {
       ..._caso,
       'pode_manifestar': false,
       'decisao': 'Retrabalho pelo profissional.',
-      'contestar_ate': '2026-12-14T15:00:00Z',
+      'contestar_ate': '2099-12-14T15:00:00Z',
     })
       ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
     await _abrirPro(t, s);
     expect(find.text('Retrabalho pelo profissional.'), findsOneWidget);
-    expect(find.text('Para contestar, fale com o suporte até 14/12.'), findsOneWidget);
+    expect(find.text('Você pode contestar até 14/12.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('contestar-decisao')), findsOneWidget);
     expect(enviar, findsNothing);
   });
 
@@ -156,8 +158,67 @@ void _profissional() {
   });
 }
 
+void _contestacao() {
+  final botao = find.byKey(const ValueKey('contestar-decisao'));
+  const texto = 'A análise não olhou as fotos de antes.';
+
+  Future<void> enviar(WidgetTester t) async {
+    await t.tap(botao);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, texto);
+    await t.tap(find.byKey(const ValueKey('enviar-contestacao')));
+    await t.pumpAndSettle();
+  }
+
+  const encerrado = <String, Object?>{
+    'pode_abrir': false,
+    'protocolo': 'SAC-77',
+    'status': 'encerrado',
+  };
+
+  testWidgets('cliente: contesta e vê protocolo e prazo', (t) async {
+    final s = _Servidor({...encerrado});
+    await _abrir(t, s);
+    s
+      ..rota = '/v1/pedidos/p1/garantia/relato/contestacao'
+      ..respostaDoEnvio = {
+        'protocolo': 'SAC-90',
+        'status': 'aberto',
+        'responder_ate': '2026-12-21T15:00:00Z',
+      };
+    await enviar(t);
+    expect(s.corpos.single, {'texto': texto});
+    expect(find.text('Contestação enviada. Protocolo: SAC-90'), findsOneWidget);
+    expect(find.textContaining('Prazo de resposta: 21/12'), findsOneWidget);
+    expect(botao, findsNothing);
+  });
+
+  testWidgets('cliente: 409 mostra o detail e mantém o texto', (t) async {
+    final s = _Servidor({...encerrado}, erroDoEnvio: (409, 'O prazo para contestar terminou.'));
+    await _abrir(t, s);
+    s.rota = '/v1/pedidos/p1/garantia/relato/contestacao';
+    await enviar(t);
+    expect(find.text('O prazo para contestar terminou.'), findsOneWidget);
+    expect(find.text(texto), findsOneWidget);
+  });
+
+  testWidgets('profissional: prazo vencido não oferece contestar', (t) async {
+    final s = _Servidor({
+      ..._caso,
+      'pode_manifestar': false,
+      'decisao': 'procedente',
+      'contestar_ate': '2020-01-10T15:00:00Z',
+    })
+      ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
+    await _abrirPro(t, s);
+    expect(botao, findsNothing);
+    expect(find.textContaining('O prazo para contestar terminou'), findsOneWidget);
+  });
+}
+
 void main() {
   setUpAll(carregarFontesTrato);
+  _contestacao();
   _profissional();
 
   testWidgets('no prazo: relata e mostra protocolo e prazo de resposta',

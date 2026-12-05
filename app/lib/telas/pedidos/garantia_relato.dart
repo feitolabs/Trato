@@ -79,7 +79,25 @@ class ManifestacaoGarantia {
   final DateTime? contestarAte;
 }
 
+/// Contestação da decisão (Termos 8.7): o que o servidor devolve.
+class ContestacaoGarantia {
+  const ContestacaoGarantia({required this.protocolo, this.responderAte});
+
+  factory ContestacaoGarantia.deJson(Object? json) {
+    final j = json is Map ? json : const {};
+    return ContestacaoGarantia(
+      protocolo: '${j['protocolo'] ?? ''}',
+      responderAte: DateTime.tryParse('${j['responder_ate']}'),
+    );
+  }
+
+  final String protocolo;
+  final DateTime? responderAte;
+}
+
 abstract interface class ServicoGarantiaRelato {
+  Future<ContestacaoGarantia> contestar(String pedidoId, String texto);
+
   /// Lado do profissional. Nulo: sem relato (404), sem acesso ou servidor sem a rota.
   Future<ManifestacaoGarantia?> verManifestacao(String pedidoId);
 
@@ -106,6 +124,12 @@ class ServicoGarantiaRelatoApi implements ServicoGarantiaRelato {
 
   static String _rota(String pedidoId) =>
       '/v1/pedidos/$pedidoId/garantia/relato';
+
+  @override
+  Future<ContestacaoGarantia> contestar(String pedidoId, String texto) async =>
+      ContestacaoGarantia.deJson(
+        await _api.post('${_rota(pedidoId)}/contestacao', corpo: {'texto': texto}),
+      );
 
   @override
   Future<ManifestacaoGarantia?> verManifestacao(String pedidoId) async {
@@ -257,6 +281,9 @@ class _SecaoGarantiaRelatoState extends State<SecaoGarantiaRelato> {
             ],
           ),
         ),
+      // Caso encerrado: se não houver decisão ou o prazo passou, o servidor explica (409).
+      if (s?.protocolo != null && s!.status == 'encerrado')
+        ContestarDecisaoGarantia(servico: widget.servico, pedidoId: widget.pedidoId),
       if (s != null && s.podeAbrir)
         BotaoSecundario(
           key: const ValueKey('relatar-na-garantia'),
@@ -559,9 +586,13 @@ class _SecaoManifestacaoGarantiaState extends State<SecaoManifestacaoGarantia> {
               Text(
                 ate == null
                     ? 'Este caso foi encerrado.'
-                    : 'Para contestar, fale com o suporte até ${diaMesDoAparelho(ate)}.',
+                    : DateTime.now().isAfter(ate)
+                        ? 'O prazo para contestar terminou em ${diaMesDoAparelho(ate)}.'
+                        : 'Você pode contestar até ${diaMesDoAparelho(ate)}.',
                 style: secundario,
               ),
+              if (caso.decisao != null && (ate == null || !DateTime.now().isAfter(ate)))
+                ContestarDecisaoGarantia(servico: widget.servico, pedidoId: widget.pedidoId),
               if (widget.aoSuporte != null)
                 BotaoLink(texto: 'Falar com o suporte', aoTocar: widget.aoSuporte!),
             ] else ...[
@@ -586,6 +617,139 @@ class _SecaoManifestacaoGarantiaState extends State<SecaoManifestacaoGarantia> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Contestar decisão" para os dois lados; depois de enviar, o protocolo e o prazo de resposta.
+class ContestarDecisaoGarantia extends StatefulWidget {
+  const ContestarDecisaoGarantia({super.key, required this.servico, required this.pedidoId});
+
+  final ServicoGarantiaRelato servico;
+  final String pedidoId;
+
+  @override
+  State<ContestarDecisaoGarantia> createState() => _ContestarDecisaoGarantiaState();
+}
+
+class _ContestarDecisaoGarantiaState extends State<ContestarDecisaoGarantia> {
+  ContestacaoGarantia? _enviada;
+
+  Future<void> _abrir() async {
+    final nova = await Navigator.of(context).push<ContestacaoGarantia>(
+      MaterialPageRoute(
+        builder: (_) => _ContestarTela(servico: widget.servico, pedidoId: widget.pedidoId),
+      ),
+    );
+    if (nova != null && mounted) setState(() => _enviada = nova);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _enviada;
+    if (c == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: EspacosTrato.x2),
+        child: BotaoSecundario(
+          key: const ValueKey('contestar-decisao'),
+          texto: 'Contestar decisão',
+          aoTocar: _abrir,
+        ),
+      );
+    }
+    final ate = c.responderAte?.toLocal();
+    return Padding(
+      padding: const EdgeInsets.only(top: EspacosTrato.x2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Contestação enviada. Protocolo: ${c.protocolo}',
+              style: TipografiaTrato.corpoForte),
+          Text(
+            ate == null
+                ? 'Outro analista vai avaliar.'
+                : 'Outro analista vai avaliar. Prazo de resposta: ${diaMesDoAparelho(ate)}.',
+            style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ContestarTela extends StatefulWidget {
+  const _ContestarTela({required this.servico, required this.pedidoId});
+
+  final ServicoGarantiaRelato servico;
+  final String pedidoId;
+
+  @override
+  State<_ContestarTela> createState() => _ContestarTelaState();
+}
+
+class _ContestarTelaState extends State<_ContestarTela> {
+  final _texto = TextEditingController();
+  var _enviando = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _texto.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enviar() async {
+    if (_enviando) return;
+    final texto = _texto.text.trim();
+    if (texto.length < 10 || texto.length > 2000) {
+      setState(() => _erro = 'Diga o que a análise não considerou, em 10 a 2000 letras.');
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _erro = null;
+    });
+    try {
+      final nova = await widget.servico.contestar(widget.pedidoId, texto);
+      if (mounted) Navigator.of(context).pop(nova);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _enviando = false;
+        _erro = e is ErroTrato ? e.mensagem : 'Não foi possível enviar. Tente de novo.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cores;
+    return MolduraTelaComum(
+      titulo: 'Contestar decisão',
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: EspacosTrato.x6),
+        children: [
+          CampoLongo(
+            rotulo: 'O que a análise não considerou?',
+            controlador: _texto,
+            linhas: 5,
+            aoMudar: (_) => setState(() => _erro = null),
+          ),
+          if (_erro != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(_erro!,
+                  style: TipografiaTrato.corpoPequeno.copyWith(color: c.vermelhoTexto)),
+            ),
+          const SizedBox(height: EspacosTrato.x4),
+          BotaoPrimario(
+            key: const ValueKey('enviar-contestacao'),
+            texto: 'Enviar contestação',
+            carregando: _enviando,
+            aoTocar: _enviar,
+          ),
+        ],
       ),
     );
   }

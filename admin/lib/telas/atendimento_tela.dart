@@ -14,6 +14,28 @@ import 'provas_modal.dart';
 /// Assunto reservado pelo backend ao relato de garantia.
 const kAssuntoGarantia = 'Garantia do serviço: problema relatado pelo cliente';
 
+const kPrefixoContestacaoGarantia = 'Contestação da decisão de garantia';
+
+bool ehContestacaoDeGarantia(Chamado c) =>
+    c.categoria == 'contestacao' && c.assunto.startsWith(kPrefixoContestacaoGarantia);
+
+/// Chamado que decide dinheiro da garantia: o relato ou a contestação da decisão (8.7).
+bool decideGarantia(Chamado c) => c.assunto == kAssuntoGarantia || ehContestacaoDeGarantia(c);
+
+const kDecisoesContestacaoGarantia = {'procedente': 'Contestação aceita', 'improcedente': 'Decisão mantida'};
+
+const kEfeitoContestacaoGarantia = {
+  'procedente': 'Contestação aceita: escolha a solução. Ela vale só sobre o que ainda não foi liberado ao '
+      'profissional.',
+  'improcedente': 'Decisão mantida: a contestação não muda a decisão do relato.',
+};
+
+Map<String, String> decisoesDe(Chamado c) =>
+    ehContestacaoDeGarantia(c) ? kDecisoesContestacaoGarantia : kDecisoesGarantia;
+
+Map<String, String> efeitosDe(Chamado c) =>
+    ehContestacaoDeGarantia(c) ? kEfeitoContestacaoGarantia : kEfeitoDecisaoGarantia;
+
 const kDecisoesGarantia = {'procedente': 'Procedente', 'improcedente': 'Improcedente'};
 
 const kEfeitoDecisaoGarantia = {
@@ -236,12 +258,12 @@ List<Widget> _solucaoGravada(String gravada) {
 const kAguardandoSegunda = 'Aguardando segunda pessoa';
 
 /// Linhas da decisão proposta. Formato desconhecido aparece como veio.
-List<Widget> linhasDaProposta(String proposta, String? euId) {
+List<Widget> linhasDaProposta(String proposta, String? euId, Map<String, String> decisoes) {
   final p = proposta.split('|');
   if (p.length != 4) return [Linha('Proposta', proposta)];
   final centavos = int.tryParse(p[2]);
   return [
-    Linha('Decisão proposta', _rotulo(kDecisoesGarantia, p[0])),
+    Linha('Decisão proposta', _rotulo(decisoes, p[0])),
     if (p[1].isNotEmpty) Linha('Solução proposta', _rotulo(kSolucoesGarantia, p[1])),
     if (centavos != null) Linha('Valor proposto', formatarReais(centavos)),
     Linha('Quem propôs', p[3] == euId ? 'Você' : 'Outra pessoa da equipe'),
@@ -357,7 +379,7 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
     final pode = context.pode(Permissao.sacResponder);
     final meu = c.responsavelId != null && c.responsavelId == context.eu?.id;
     // A garantia decide dinheiro: vale a permissão das disputas. A alçada quem confere é o servidor.
-    final garantia = c.assunto == kAssuntoGarantia;
+    final garantia = decideGarantia(c);
     final proposta = garantia && !c.encerrado ? c.garantiaProposta : null;
     final euPropus = proposta != null && proposta.split('|').last == context.eu?.id;
     final podeEncerrar = !garantia
@@ -398,17 +420,17 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
         if (c.pedidoId != null) Linha('Pedido', c.pedidoId!),
         if (c.encerradoEm != null) Linha('Encerrado em', formatarData(c.encerradoEm!)),
         if (c.garantiaDecisao case final d?) ...[
-          Linha('Decisão da garantia', kDecisoesGarantia[d] ?? d),
-          if (d == 'improcedente') Text(kEfeitoDecisaoGarantia[d]!, style: TipografiaTrato.legenda),
+          Linha(ehContestacaoDeGarantia(c) ? 'Resultado da contestação' : 'Decisão da garantia', decisoesDe(c)[d] ?? d),
+          if (d == 'improcedente') Text(efeitosDe(c)[d]!, style: TipografiaTrato.legenda),
         ],
         if (c.garantiaSolucao case final gravada?) ..._solucaoGravada(gravada),
-        if (c.assunto == kAssuntoGarantia && !c.encerrado)
+        if (garantia && !c.encerrado)
           if (c.garantiaNaoLiberadoCentavos case final teto?) Linha('Ainda não liberado (teto)', formatarReais(teto)),
         if (proposta != null) ...[
           const SizedBox(height: EspacosTrato.x3),
           const BannerInfo('Acima da alçada de quem propôs. O chamado segue aberto e nada foi movido.',
               titulo: '$kAguardandoSegunda.', tom: Tom.alerta),
-          ...linhasDaProposta(proposta, context.eu?.id),
+          ...linhasDaProposta(proposta, context.eu?.id, decisoesDe(c)),
         ],
         if (c.contestacaoRetencao) ...[
           const SizedBox(height: EspacosTrato.x3),
@@ -444,7 +466,7 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
                 tom: Tom.alerta)
           else ...[
             const BannerInfo(kAvisoEncerrarCheckin, titulo: 'Check-in sem internet.', tom: Tom.alerta),
-            if (pode) ...[
+            if (context.pode(Permissao.disputasDecidir)) ...[
               const SizedBox(height: EspacosTrato.x2),
               Align(
                 alignment: Alignment.centerLeft,

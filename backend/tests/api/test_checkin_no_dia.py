@@ -207,7 +207,7 @@ def test_o_cliente_e_avisado_uma_vez(amb):
 # --- o analista reconhece -----------------------------------------------------------------
 
 
-def _reconhecer(amb, chamado_id, quem="t-n1"):
+def _reconhecer(amb, chamado_id, quem="t-mediador"):
     return amb.cliente.post(
         f"/v1/admin/chamados/{chamado_id}/reconhecer-checkin",
         json={"motivo": "As fotos e a conversa mostram que ele estava lá."},
@@ -240,7 +240,7 @@ def test_reconhecer_tem_limites(amb):
     _visita_de_ontem(amb)
     _reenviar(amb)
     (chamado,) = _chamados(amb)
-    for quem in ("t-prof", "t-cliente", "t-financeiro"):
+    for quem in ("t-prof", "t-cliente", "t-financeiro", "t-n1"):
         assert _reconhecer(amb, chamado.id, quem).status_code == 403, quem
     amb.contexto.sac.mudar(chamado.id, {"status": "encerrado", "encerrado_em": AGORA})
     assert _reconhecer(amb, chamado.id).status_code == 409  # encerrado sem reconhecer
