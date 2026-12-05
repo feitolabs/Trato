@@ -277,6 +277,8 @@ def registrar_contato(
     contato = (corpo.contato or "").strip() or None
     if not corpo.usuario_id and not contato:
         raise HTTPException(422, "Informe a conta do usuário ou um contato.")
+    if corpo.assunto.strip().casefold().startswith(checkin_offline.PREFIXO_ASSUNTO.casefold()):
+        raise HTTPException(422, "Este assunto é reservado ao check-in enviado pelo aplicativo.")
     if corpo.assunto.strip().casefold() == ASSUNTO_CONTESTACAO.casefold():
         raise HTTPException(422, "Este assunto é reservado à contestação feita no pedido.")
     if corpo.usuario_id and contexto.usuarios.detalhe(corpo.usuario_id) is None:
@@ -476,6 +478,13 @@ def reconhecer_checkin(
             )  # fmt: skip
             novo = True
     if novo:
+        avisar_partes(  # o cliente, uma vez por chamado
+            contexto,
+            Evento.CHECKIN_RECONHECIDO,
+            (pedido.cliente_id,),
+            pedido_id=pedido_id,
+            chave=f"checkin-reconhecido:{chamado_id}",
+        )
         _avisar(
             contexto,
             chamado,

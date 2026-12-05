@@ -31,7 +31,7 @@ Future<void> abrirPdfSalvo(
 }
 
 /// Ao sair da conta: apaga os PDFs com dados pessoais (os salvos pelo app e as cópias em cache
-/// feitas para abrir ou compartilhar). Nunca lança.
+/// feitas para abrir ou compartilhar) e a exportação LGPD. Nunca lança.
 Future<void> apagarPdfsDoAparelho() async {
   Future<void> tentar(Future<void> Function() acao) async {
     try {
@@ -47,6 +47,8 @@ Future<void> apagarPdfsDoAparelho() async {
       final pasta = Directory('${cache.path}/$nome');
       if (pasta.existsSync()) await tentar(() => pasta.delete(recursive: true));
     }
+    // Exportação LGPD ("meus dados").
+    await tentar(() => File('${cache.path}/trato_meus_dados.json').delete());
   });
   await tentar(() async {
     final documentos = await getApplicationDocumentsDirectory();

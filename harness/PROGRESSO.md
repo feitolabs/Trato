@@ -1313,3 +1313,8 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: BE-CHECKIN-ANALISTA entregue (local). Em andamento: ADM-CHECKIN. Depois: Seguranca (backend+app+admin), envio, teste final. PENDENTE Joao: 72h vs 5 dias uteis; check-in reconhecido deixa pedido 'agendado' (por em execucao?). Aberto baixa: conftest.
 - 05/12: ADM-CHECKIN entregue (local). Em andamento: SEG-LOTE-23. Depois: envio, teste final no emulador.
 - 05/12: SEG-LOTE-23 pode enviar. Em andamento: PUB-LOTE-24. Depois do push: BE (avisar cliente no reconhecimento; reservar prefixo em registrar contato), app apagar trato_meus_dados.json. PENDENTE Joao: quem pode reconhecer (N1 ou analista).
+- 05/12: PUB-LOTE-24 = a850871 enviado (CI em andamento). Em andamento: BE-CHECKIN-AVISO, APP-LGPD-CACHE.
+- 05/12: APP-LGPD-CACHE entregue (local; relato +2). Em andamento: BE-CHECKIN-AVISO, CI a850871.
+- 05/12: BE-CHECKIN-AVISO entregue (local; relato 24 ok). Em andamento: APP-ABRIR-PROBLEMA. Depois: Seguranca, envio.
+- 05/12: APP-ABRIR-PROBLEMA ok (caminho ja existe; so teste novo). Em andamento: SEG-LOTE-24.
+- 05/12: SEG-LOTE-24 aprovado. Em andamento: PUB-LOTE-25. Aberto antes de producao: reconhecimento sem desfazer/proximo passo; N1 pode reconhecer; aviso nao reenvia; conftest; Termos pos-liberacao (BE-POS-LIBERACAO).

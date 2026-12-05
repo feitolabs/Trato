@@ -46,7 +46,7 @@ void main() {
     expect(fila.pendentes, hasLength(1));
   });
 
-  test('apaga os PDFs e as cópias em cache, e mais nada', () async {
+  test('apaga os PDFs, as cópias em cache e a exportação LGPD, e mais nada', () async {
     final raiz = Directory.systemTemp.createTempSync('trato_pdf');
     addTearDown(() => raiz.deleteSync(recursive: true));
     final docs = Directory('${raiz.path}/docs')..createSync();
@@ -63,6 +63,7 @@ void main() {
       criar('${docs.path}/trato_recibo_p1.pdf'),
       criar('${cache.path}/pdf/trato_recibo_p1.pdf'),
       criar('${cache.path}/share_plus/trato_recibo_p1.pdf'),
+      criar('${cache.path}/trato_meus_dados.json'),
     ];
     final ficar = [
       criar('${docs.path}/fila_offline/fila.json'),

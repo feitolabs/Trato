@@ -247,3 +247,42 @@ def test_reconhecer_tem_limites(amb):
     assert _falta_automatica(amb) is Estado.CANCELADO
     assert _reconhecer(amb, chamado.id).status_code == 409  # falta já registrada
     assert _auditorias(amb) == []
+
+
+def test_o_cliente_e_avisado_do_reconhecimento_uma_vez_e_pode_abrir_problema(amb):
+    _, repo = _executor(amb)
+    _visita_de_ontem(amb)
+    amb.semear_dinheiro()  # agendado é pedido pago
+    _reenviar(amb)
+    (chamado,) = _chamados(amb)
+    assert _reconhecer(amb, chamado.id).status_code == 200
+    assert _reconhecer(amb, chamado.id).status_code == 200
+    (aviso,) = [
+        n for n in repo.listar("cli-1", False, 20) if n.tipo == "pedido.checkin_reconhecido"
+    ]
+    assert "abra um problema" in aviso.corpo
+    # o que o aviso promete existe com o pedido ainda agendado
+    r = amb.cliente.get("/v1/pedidos/ped-1", headers=cab("t-cliente")).json()
+    assert r["estado"] == "agendado" and "abrir_disputa" in r["acoes_permitidas"]
+    r = amb.cliente.post(
+        "/v1/pedidos/ped-1/disputa",
+        json={"motivo": "nao_compareceu", "descricao": "Ninguém apareceu no endereço."},
+        headers=cab("t-cliente"),
+    )
+    assert r.status_code == 201, r.text
+
+
+@pytest.mark.parametrize(
+    "assunto", [PREFIXO_ASSUNTO + " (visita de x)", "  " + PREFIXO_ASSUNTO.upper()]
+)
+def test_o_painel_tambem_nao_registra_o_assunto_reservado(amb, assunto):
+    corpo = {
+        "canal": "telefone",
+        "categoria": "contestacao",
+        "assunto": assunto,
+        "texto": "Ligou sobre a visita.",
+        "usuario_id": "pro-1",
+    }
+    r = amb.cliente.post("/v1/admin/chamados", json=corpo, headers=cab("t-n1"))
+    assert r.status_code == 422, r.text
+    assert amb.contexto.sac.listar(Filtro(), 10, 0)[1] == 0
