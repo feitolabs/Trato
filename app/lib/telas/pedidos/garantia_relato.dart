@@ -126,6 +126,10 @@ class ItemContestacao {
   final bool podeManifestar;
 }
 
+const avisoTextoDaContestacao =
+    'A outra parte vai ler este texto. Não inclua dados pessoais '
+    'nem contato.';
+
 /// Só cabe contestar com decisão, dentro do prazo e sem ter contestado.
 bool cabeContestar(
         String? decisao, DateTime? ate, List<ItemContestacao> lista) =>
@@ -778,6 +782,7 @@ class _ContestarDecisaoGarantiaState extends State<ContestarDecisaoGarantia> {
           titulo: 'Contestar decisão',
           rotulo: 'O que a análise não considerou?',
           botao: 'Enviar contestação',
+          nota: avisoTextoDaContestacao,
           enviar: (texto) => widget.servico.contestar(widget.pedidoId, texto),
         ),
       ),
@@ -977,7 +982,8 @@ class _ListaContestacoesState extends State<ListaContestacoes> {
             style: TipografiaTrato.corpoForte,
           ),
           Text('Protocolo: ${c.protocolo}', style: secundario),
-          Text(c.texto, style: TipografiaTrato.corpo),
+          if (c.texto.trim().isNotEmpty)
+            Text(c.texto, style: TipografiaTrato.corpo),
           Text(
             switch (c.resultado) {
               'mantida' => 'Resultado: decisão mantida.',

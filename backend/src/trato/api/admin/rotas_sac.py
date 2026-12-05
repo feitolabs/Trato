@@ -711,10 +711,14 @@ def encerrar(
     return _detalhe(contexto, admin, chamado_id)
 
 
-def _quem_contestou(contexto: Contexto, chamado: Chamado) -> str:
+def _quem_contestou(contexto: Contexto, chamado: Chamado) -> str | None:
+    """`None`: o autor não é nenhuma das duas partes (não se trata como cliente)."""
     pedido = contexto.pedidos.obter(str(chamado.pedido_id))
-    do_profissional = pedido is not None and chamado.usuario_id == pedido.profissional_id
-    return "profissional" if do_profissional else "cliente"
+    if pedido is None or chamado.usuario_id is None:
+        return None
+    if chamado.usuario_id == pedido.profissional_id:
+        return "profissional"
+    return "cliente" if chamado.usuario_id == pedido.cliente_id else None
 
 
 def _impedidos(contexto: Contexto, contestacao: Chamado) -> set[str]:
@@ -758,7 +762,12 @@ def _encerrar_garantia(
         if decisao is not None or corpo.resultado is None:
             raise HTTPException(422, "Na contestação, informe o resultado: mantida ou revista.")
         decisao, com_solucao = corpo.resultado, REVISTA
-        if _quem_contestou(contexto, chamado) == "profissional" and solucao not in (
+        autor = _quem_contestou(contexto, chamado)
+        if autor is None:
+            raise HTTPException(
+                409, "Esta contestação não é de nenhuma das partes do pedido: confira o chamado."
+            )
+        if autor == "profissional" and solucao not in (
             None,
             "liberar_restante",
         ):

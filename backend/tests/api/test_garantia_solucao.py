@@ -221,3 +221,49 @@ def test_relato_antigo_segura_mesmo_com_mais_de_cem_chamados(fluxo):
             MensagemChamado("equipe", "x", depois),
         )
     assert relato_de_garantia(fluxo.ctx, pid)
+
+
+def test_a_outra_parte_le_mascarado_e_nada_com_contato_bloqueado(fluxo, monkeypatch):
+    from trato.api import garantia_relato
+
+    com_equipe(fluxo.amb)
+    pid, caso = _com_relato(fluxo)
+    encerrar(fluxo.amb, caso.id, "improcedente")
+    assert _contestar(fluxo, pid).status_code == 201
+    contest = _contestacoes(fluxo, pid)["cli-1"]
+    cru = "Meu telefone é 31 99999-8888, ligue."
+    original = fluxo.ctx.sac.mensagens
+    monkeypatch.setattr(
+        fluxo.ctx.sac,
+        "mensagens",
+        lambda i, com_internas: [
+            replace(m, texto=cru) if i == contest.id and m.autor_tipo == "usuario" else m
+            for m in original(i, com_internas)
+        ],
+    )
+    url = f"/v1/pedidos/{pid}/garantia/relato/contestacao"
+    (lido,) = fluxo.chamar("GET", url, "t-prof").json()
+    assert "99999" not in lido["texto"]
+    monkeypatch.setattr(garantia_relato, "contato_bloqueado", lambda *_: True)
+    (lido,) = fluxo.chamar("GET", url, "t-prof").json()
+    assert lido["texto"] == garantia_relato.RELATO_RETIDO
+    relato = fluxo.chamar("GET", f"/v1/pedidos/{pid}/garantia/relato/manifestacao", "t-prof")
+    assert relato.json()["relato"] == garantia_relato.RELATO_RETIDO
+    (meu,) = fluxo.chamar("GET", url, "t-cliente").json()
+    assert meu["texto"] == cru  # o autor lê o próprio
+
+
+def test_contestacao_de_quem_nao_e_parte_nao_e_decidida(fluxo):
+    com_equipe(fluxo.amb)
+    pid, caso = _com_relato(fluxo)
+    encerrar(fluxo.amb, caso.id, "improcedente")
+    _contestar(fluxo, pid)
+    contest = _contestacoes(fluxo, pid)["cli-1"]
+    fluxo.ctx.sac._itens[contest.id] = replace(contest, usuario_id="outra-pessoa")
+    linhas = _livro(fluxo, pid)
+    r = encerrar(
+        fluxo.amb, contest.id, None, "t-lider", resultado="revista", solucao="reembolso_total"
+    )
+    assert r.status_code == 409 and _livro(fluxo, pid) == linhas, r.text
+    url = f"/v1/pedidos/{pid}/garantia/relato/contestacao"
+    assert fluxo.chamar("GET", url, "t-prof").json() == []

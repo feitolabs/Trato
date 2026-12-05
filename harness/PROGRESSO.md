@@ -1349,3 +1349,6 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: ADM-CONTESTACAO-2 entregue (local; +34). Em andamento: APP-CONTESTACAO-2.
 - 05/12: APP-CONTESTACAO-2 entregue (local; +76). Em andamento: SEG-LOTE-29. Depois: envio e teste final no emulador.
 - 05/12: SEG-LOTE-29 pode enviar. Em andamento: PUB-LOTE-29; na fila apos commit: BE-CONTESTACAO-PRIV, APP-CONTESTACAO-NOTA. Antes de producao: analistas suficientes (Joao). Depois: Seguranca, envio, teste no emulador.
+- 05/12: PUB-LOTE-29 = 0a41ef7 (CI em andamento). APP-CONTESTACAO-NOTA entregue (local; +16). Em andamento: BE-CONTESTACAO-PRIV.
+- 05/12: BE-CONTESTACAO-PRIV entregue (local; 27 ok). Em andamento: SEG-LOTE-30. Depois: envio e teste final no emulador.
+- 05/12: SEG-LOTE-30 aprovado. Em andamento: PUB-LOTE-30 (apos CI 0a41ef7). Baixa: aviso no relato do cliente. Depois: teste final no emulador.

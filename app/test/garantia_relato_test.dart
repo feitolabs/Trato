@@ -229,6 +229,42 @@ void _contestacao() {
     expect(botao, findsNothing);
   });
 
+  testWidgets('antes de enviar, avisa que a outra parte vai ler', (t) async {
+    await _abrir(t, _Servidor({...encerrado}));
+    await t.tap(botao);
+    await t.pumpAndSettle();
+    expect(find.text(avisoTextoDaContestacao), findsOneWidget);
+  });
+
+  for (final vazio in [
+    <String, Object?>{'texto': ''},
+    <String, Object?>{'texto': null},
+    <String, Object?>{}
+  ]) {
+    testWidgets(
+        'contestação da outra parte sem texto ($vazio) aparece sem erro',
+        (t) async {
+      await _abrir(
+        t,
+        _Servidor({
+          ...encerrado,
+          'contestacoes': [
+            {
+              'protocolo': 'SAC-91',
+              'de': 'profissional',
+              'status': 'aberto',
+              ...vazio
+            }
+          ],
+        }),
+      );
+      expect(find.text('Contestação do profissional'), findsOneWidget);
+      expect(find.text('Protocolo: SAC-91'), findsOneWidget);
+      expect(find.text('null'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+
   testWidgets('cliente: 409 mostra o detail e mantém o texto', (t) async {
     final s = _Servidor({...encerrado},
         erroDoEnvio: (409, 'O prazo para contestar terminou.'));

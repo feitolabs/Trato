@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.avisos import avisar_partes
+from trato.api.cautela import RELATO_RETIDO, contato_bloqueado
 from trato.api.contexto import Contexto, obter_contexto, usuario_atual
 from trato.disputas.prazos import adicionar_dias_uteis
 from trato.financeiro import periodo
@@ -27,6 +28,7 @@ from trato.garantias.config import (
 )
 from trato.notificacoes.eventos import Evento
 from trato.pedidos.estados import Estado, Pedido
+from trato.persistencia.conversas import mascarar_contatos
 from trato.persistencia.sac import ENCERRADO, Chamado, Filtro, MensagemChamado
 from trato.seguranca.texto_livre import limpar_texto
 
@@ -418,7 +420,7 @@ def _do_profissional(
     return pedido, casos[-1]
 
 
-def _manifestacao_out(contexto: Contexto, caso: Chamado) -> ManifestacaoOut:
+def _manifestacao_out(contexto: Contexto, pedido: Pedido, caso: Chamado) -> ManifestacaoOut:
     chamado_id = str(caso.id)
     primeira = next(
         m
@@ -429,7 +431,7 @@ def _manifestacao_out(contexto: Contexto, caso: Chamado) -> ManifestacaoOut:
     relato = primeira.texto.split("\nPrazo da garantia:")[0]
     return ManifestacaoOut(
         protocolo=str(caso.protocolo),
-        relato=relato,
+        relato=_para_a_outra_parte(contexto, pedido, relato),
         pode_manifestar=caso.status != ENCERRADO,
         decisao=decisao_do_relato(contexto, chamado_id),
         contestar_ate=contestar_ate(contexto, caso.encerrado_em) if caso.encerrado_em else None,
@@ -446,8 +448,8 @@ def ver_manifestacao(
     usuario: Usuario = Depends(usuario_atual),
     contexto: Contexto = Depends(obter_contexto),
 ) -> ManifestacaoOut:
-    _, caso = _do_profissional(contexto, pedido_id, usuario)
-    return _manifestacao_out(contexto, caso)
+    pedido, caso = _do_profissional(contexto, pedido_id, usuario)
+    return _manifestacao_out(contexto, pedido, caso)
 
 
 @router.post(
@@ -462,7 +464,7 @@ def manifestar(
     usuario: Usuario = Depends(usuario_atual),
     contexto: Contexto = Depends(obter_contexto),
 ) -> ManifestacaoOut:
-    _, caso = _do_profissional(contexto, pedido_id, usuario)
+    pedido, caso = _do_profissional(contexto, pedido_id, usuario)
     texto = limpar_texto(corpo.texto, "texto", 2000) or ""
     if len(texto.strip()) < 10:
         raise HTTPException(422, "Escreva a sua versão.")
@@ -492,7 +494,7 @@ def manifestar(
                     entidade_id=chamado_id,
                     depois={"pedido_id": pedido_id},
                 )
-    return _manifestacao_out(contexto, caso)
+    return _manifestacao_out(contexto, pedido, caso)
 
 
 class ContestarIn(BaseModel):
@@ -506,11 +508,21 @@ class ContestarIn(BaseModel):
 _MARCA_RESPOSTA = "Manifestação sobre a contestação: "
 
 
+def _para_a_outra_parte(contexto: Contexto, pedido: Pedido, texto: str) -> str:
+    """O que uma parte lê do que a outra escreveu: retido com contato bloqueado (9.6) e sempre
+    com a máscara de contato do chat. Sem conseguir conferir o bloqueio, a falha sobe."""
+    if contato_bloqueado(contexto, pedido.cliente_id, str(pedido.profissional_id)):
+        return RELATO_RETIDO
+    return mascarar_contatos(texto)
+
+
 def _contestacoes_out(
     contexto: Contexto, pedido: Pedido, relato: Chamado, usuario_id: str
 ) -> list[ContestacaoOut]:
     saida = []
     for c in contestacoes_do_relato(contexto, relato):
+        if c.usuario_id not in (pedido.cliente_id, pedido.profissional_id):
+            continue  # não é de nenhuma das partes: não se atribui a ninguém
         mensagens = contexto.sac.mensagens(str(c.id), com_internas=True)
         texto = next((m.texto for m in mensagens if m.autor_tipo == "usuario"), "")
         minha = c.usuario_id == usuario_id
@@ -518,7 +530,7 @@ def _contestacoes_out(
             ContestacaoOut(
                 protocolo=str(c.protocolo),
                 de="profissional" if c.usuario_id == pedido.profissional_id else "cliente",
-                texto=texto,
+                texto=texto if minha else _para_a_outra_parte(contexto, pedido, texto),
                 status=c.status,
                 resultado=decisao_do_relato(contexto, str(c.id)),
                 responder_ate=c.prazo,
