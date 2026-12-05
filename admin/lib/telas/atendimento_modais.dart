@@ -30,6 +30,11 @@ Future<bool> abrirNovoPrazo(BuildContext context, Chamado chamado) async =>
 Future<bool> abrirEncerramento(BuildContext context, Chamado chamado) async =>
     await mostrarModal<bool>(context, construir: (_) => _ModalEncerrar(chamado)) ?? false;
 
+const kAvisoReembolsoTotal = 'Devolve só o que ainda não foi liberado ao profissional. Com o custo de '
+    'parcelamento, o valor devolvido pode passar do teto.';
+
+const kAvisoAlcada = 'Acima da sua alçada, a decisão fica aguardando uma segunda pessoa e nada é movido.';
+
 const kAvisoEncerrarCheckin =
     'Encerrar sem reconhecer o check-in libera o registro da falta desta visita e o reembolso.';
 
@@ -144,9 +149,13 @@ class _ModalEncerrar extends StatefulWidget {
 class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
   final _mensagem = TextEditingController();
   String? _decisao;
+  String? _solucao;
+  final _valor = TextEditingController();
+  bool _confirmando = false;
 
   @override
   void dispose() {
+    _valor.dispose();
     _mensagem.dispose();
     super.dispose();
   }
@@ -155,7 +164,66 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
   Widget build(BuildContext context) {
     final garantia = widget.chamado.assunto == kAssuntoGarantia;
     final tamanho = _mensagem.text.trim().length;
-    final valido = tamanho >= kMotivoMinimo && tamanho <= 4000 && (!garantia || _decisao != null);
+    final solucao = _decisao == 'procedente' ? _solucao : null;
+    final parcial = solucao == 'reembolso_parcial';
+    final centavos = parcial ? lerReaisEmCentavos(_valor.text) : null;
+    final reembolso = parcial || solucao == 'reembolso_total';
+    final teto = widget.chamado.garantiaNaoLiberadoCentavos;
+    final valido = tamanho >= kMotivoMinimo &&
+        tamanho <= 4000 &&
+        (!garantia || _decisao != null) &&
+        (_decisao != 'procedente' || solucao != null) &&
+        (!parcial || (centavos != null && centavos > 0));
+
+    final proposta = garantia ? widget.chamado.garantiaProposta : null;
+
+    Future<void> encerrar() => enviar(() async {
+          final r = await context.api.encerrarChamado(widget.chamado.id,
+              mensagem: _mensagem.text.trim(),
+              decisao: garantia ? _decisao : null,
+              solucao: solucao,
+              valorCentavos: centavos);
+          if (!context.mounted) return;
+          // 200 sem encerrar: ficou como proposta.
+          mostrarAviso(
+              context,
+              r.garantiaProposta != null && !r.encerrado
+                  ? '$kAguardandoSegunda: o chamado segue aberto e nada foi movido.'
+                  : 'Chamado encerrado.');
+          Navigator.of(context).pop(true);
+        });
+
+    if (_confirmando) {
+      return PopScope(
+        canPop: !enviando,
+        child: CorpoModal(
+          titulo: 'Confirmar o reembolso?',
+          consequencia: 'O estorno é enviado de verdade ao cliente e não dá para desfazer por aqui. O chamado é '
+              'encerrado. $kAvisoAlcada',
+          filhos: [
+            ...avisoDeErro(),
+            Linha('Solução', kSolucoesGarantia[solucao]!),
+            if (centavos != null) Linha('Valor a devolver', formatarReais(centavos)),
+            if (teto != null) Linha('Ainda não liberado (teto)', formatarReais(teto)),
+            BannerInfo(parcial ? kPrazoDoRestante : kAvisoReembolsoTotal, tom: Tom.alerta),
+            Linha('Resposta final ao usuário', _mensagem.text.trim()),
+            const SizedBox(height: EspacosTrato.x3),
+            const AvisoAuditoria(),
+          ],
+          acoes: [
+            BotaoTrato.secundario('Voltar',
+                aoPressionar: enviando ? null : () => setState(() => _confirmando = false)),
+            BotaoTrato.destrutivo(
+              'Reembolsar e encerrar',
+              carregando: enviando,
+              rotuloCarregando: 'Enviando',
+              aoPressionar: enviando ? null : encerrar,
+            ),
+          ],
+        ),
+      );
+    }
+
     return CorpoModal(
       titulo: 'Encerrar o chamado ${widget.chamado.protocolo}?',
       consequencia: 'A mensagem é a resposta final ao usuário. Encerrado não recebe novas mensagens.',
@@ -163,6 +231,14 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
         ...avisoDeErro(),
         if (widget.chamado.checkinOffline && !widget.chamado.checkinReconhecido) ...[
           const BannerInfo(kAvisoEncerrarCheckin, tom: Tom.alerta),
+          const SizedBox(height: EspacosTrato.x3),
+        ],
+        if (proposta != null) ...[
+          const BannerInfo('Há uma proposta. A decisão que você enviar é a que vale.', tom: Tom.alerta),
+          ...linhasDaProposta(proposta, context.eu?.id),
+          const SizedBox(height: EspacosTrato.x3),
+        ] else if (garantia) ...[
+          const BannerInfo(kAvisoAlcada),
           const SizedBox(height: EspacosTrato.x3),
         ],
         if (garantia) ...[
@@ -189,6 +265,43 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
               const SizedBox(height: EspacosTrato.x2),
             ],
         ],
+        if (garantia && _decisao == 'procedente') ...[
+          Text('Solução (obrigatória)', style: TipografiaTrato.corpoForte),
+          if (teto != null) Linha('Ainda não liberado (teto)', formatarReais(teto)),
+          const SizedBox(height: EspacosTrato.x2),
+          Wrap(
+            spacing: EspacosTrato.x2,
+            runSpacing: EspacosTrato.x2,
+            children: [
+              for (final e in kSolucoesGarantia.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: _solucao == e.key,
+                  onSelected: enviando ? null : (_) => setState(() => _solucao = e.key),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                ),
+            ],
+          ),
+          if (parcial) ...[
+            const SizedBox(height: EspacosTrato.x2),
+            TextField(
+              controller: _valor,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Valor a devolver (R\$)',
+                helperText: 'Menor que o ainda não liberado',
+                errorText: _valor.text.trim().isNotEmpty && centavos == null ? kErroReais : null,
+                errorMaxLines: 3,
+              ),
+            ),
+          ],
+          if (parcial || solucao == 'liberar_restante') ...[
+            const SizedBox(height: EspacosTrato.x2),
+            const BannerInfo(kPrazoDoRestante, tom: Tom.alerta),
+          ],
+          const SizedBox(height: EspacosTrato.x2),
+        ],
         CampoMotivo(controle: _mensagem, aoMudar: () => setState(() {}), rotulo: 'Resposta final ao usuário'),
         if (widget.chamado.usuarioId == null) ...[
           const SizedBox(height: EspacosTrato.x2),
@@ -200,18 +313,17 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
       acoes: [
         BotaoTrato.secundario('Cancelar', aoPressionar: () => Navigator.of(context).pop(false)),
         BotaoTrato.destrutivo(
-          'Encerrar chamado',
+          reembolso ? 'Revisar reembolso' : 'Encerrar chamado',
           carregando: enviando,
           rotuloCarregando: 'Encerrando',
           aoPressionar: !valido || enviando
               ? null
-              : () => enviar(() async {
-                    await context.api.encerrarChamado(widget.chamado.id,
-                        mensagem: _mensagem.text.trim(), decisao: garantia ? _decisao : null);
-                    if (!context.mounted) return;
-                    mostrarAviso(context, 'Chamado encerrado.');
-                    Navigator.of(context).pop(true);
-                  }),
+              : reembolso
+                  ? () => setState(() {
+                        erro = null;
+                        _confirmando = true;
+                      })
+                  : encerrar,
         ),
       ],
     );

@@ -10,7 +10,6 @@ import pytest
 from conftest import AGORA, PROFISSIONAL, cab
 
 from trato.agendador.executor import Adiada, ExecutorContexto
-from trato.api.admin.repositorios import FiltroAuditoria
 from trato.api.garantia_relato import ASSUNTO
 from trato.pedidos.estados import Estado
 from trato.persistencia.sac import Filtro
@@ -28,8 +27,8 @@ def relatar(amb, quem="t-cliente", **extra):
     return amb.cliente.post(URL, json=CORPO | extra, headers=cab(quem))
 
 
-def encerrar(amb, chamado_id, decisao, quem="t-n1"):
-    corpo = {"mensagem": "Analisamos as provas do pedido."}
+def encerrar(amb, chamado_id, decisao, quem="t-mediador", **extra):
+    corpo = {"mensagem": "Analisamos as provas do pedido.", **extra}
     if decisao:
         corpo["decisao"] = decisao
     return amb.cliente.post(
@@ -157,8 +156,12 @@ def test_relato_segura_o_nao_liberado_e_encerrar_devolve_o_fluxo(amb):
     assert carteira["proxima_liberacao_em"] is None  # a tela não promete data
     (caso,) = casos(amb)
     assert encerrar(amb, caso.id, "improcedente").status_code == 200
-    executor.executar(_acao_liberar(), AGORA)
-    executor.executar(_acao_liberar(), AGORA)
+    amb.relogio.agora = AGORA + timedelta(days=5)  # 8.7: ainda dá para contestar
+    with pytest.raises(Adiada, match="relato_de_garantia"):
+        executor.executar(_acao_liberar(), amb.relogio.agora)
+    amb.relogio.agora = AGORA + timedelta(days=12)
+    executor.executar(_acao_liberar(), amb.relogio.agora)
+    executor.executar(_acao_liberar(), amb.relogio.agora)
     assert _saldo(amb) == (0, VALOR)
 
 
@@ -191,19 +194,43 @@ def test_relato_e_liberacao_ao_mesmo_tempo_nunca_os_dois(amb):
     )
 
 
-def test_procedente_mantem_retido_e_o_encerramento_exige_decisao(amb):
+def test_encerramento_exige_decisao_e_solucao(amb):
     _com_valor_a_liberar(amb)
     relatar(amb)
     (caso,) = casos(amb)
-    antes = list(amb.contexto.ledger.lancamentos())
     assert encerrar(amb, caso.id, None).status_code == 422
-    assert encerrar(amb, caso.id, "procedente", "t-cliente").status_code == 403
-    r = encerrar(amb, caso.id, "procedente")
-    assert r.status_code == 200 and r.json()["garantia_decisao"] == "procedente", r.text
-    assert encerrar(amb, caso.id, "procedente").status_code == 200  # repetir não duplica
-    assert encerrar(amb, caso.id, "improcedente").status_code == 409
-    filtro = FiltroAuditoria(acao="suporte.chamado_garantia")
-    assert len(amb.admin.auditoria.listar(filtro, 20, 0)[0]) == 1
-    with pytest.raises(Adiada, match="relato_de_garantia"):
-        ExecutorContexto(amb.contexto).executar(_acao_liberar(), AGORA + timedelta(days=60))
-    assert _saldo(amb) == (VALOR, 0) and list(amb.contexto.ledger.lancamentos()) == antes
+    assert encerrar(amb, caso.id, "procedente").status_code == 422
+    assert encerrar(amb, caso.id, "improcedente", solucao="liberar_restante").status_code == 422
+    for valor in (None, 0, VALOR, VALOR + 1):
+        extra = {"solucao": "reembolso_parcial"} | (
+            {"valor_centavos": valor} if valor is not None else {}
+        )
+        assert encerrar(amb, caso.id, "procedente", **extra).status_code == 422, valor
+    r = encerrar(amb, caso.id, "procedente", "t-cliente", solucao="liberar_restante")
+    assert r.status_code == 403
+    assert casos(amb)[0].status == "aberto"
+
+
+def test_profissional_ve_o_relato_e_se_manifesta_so_para_a_equipe(amb):
+    concluido(amb)
+    assert relatar(amb).status_code == 201
+    url = URL + "/manifestacao"
+    visto = amb.cliente.get(url, headers=cab("t-prof")).json()
+    assert "descascou" in visto["relato"] and visto["pode_manifestar"] is True
+    corpo = {"texto": "A parede já estava com infiltração."}
+    for _ in range(2):
+        assert amb.cliente.post(url, json=corpo, headers=cab("t-prof")).status_code == 200
+    assert amb.cliente.post(url, json=corpo, headers=cab("t-cliente")).status_code == 403
+    (caso,) = casos(amb)
+    todas = amb.contexto.sac.mensagens(caso.id, com_internas=True)
+    assert len([m for m in todas if "infiltração" in m.texto]) == 1
+    assert not [
+        m for m in amb.contexto.sac.mensagens(caso.id, com_internas=False) if "infiltr" in m.texto
+    ]
+    encerrar(amb, caso.id, "improcedente")
+    assert (
+        amb.cliente.post(
+            url, json={"texto": "Outra coisa aqui."}, headers=cab("t-prof")
+        ).status_code
+        == 409
+    )

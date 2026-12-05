@@ -9,19 +9,29 @@ from __future__ import annotations
 import threading
 from contextlib import nullcontext
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt
 
 from trato.api import checkin_offline
 from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admin
 from trato.api.admin.modelos import Pagina
-from trato.api.admin.papeis import Permissao
+from trato.api.admin.papeis import PapelEquipe, Permissao, pode
 from trato.api.avisos import avisar_partes
 from trato.api.contexto import Contexto, obter_contexto
 from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
-from trato.api.garantia_relato import MARCA_DECISAO, anexos_citados, decisao_do_relato
+from trato.api.garantia_relato import (
+    MARCA_DECISAO,
+    MARCA_PROPOSTA,
+    MARCA_SOLUCAO,
+    PROCEDENTE,
+    anexos_citados,
+    contestar_ate,
+    decisao_do_relato,
+    proposta_do_relato,
+    solucao_do_relato,
+)
 from trato.api.rotas_sac import (
     Categoria,
     confirmar_ao_usuario,
@@ -30,6 +40,7 @@ from trato.api.rotas_sac import (
     prazo_de_resposta,
 )
 from trato.financeiro import periodo
+from trato.financeiro.ledger import reembolso_total_com_custo, taxa_descontada
 from trato.notificacoes.eventos import Evento
 from trato.pedidos.estados import Estado
 from trato.persistencia.chamados import ASSUNTO as ASSUNTO_CONTESTACAO
@@ -80,9 +91,13 @@ class EncerrarIn(BaseModel):
     mensagem: str = Field(min_length=10, max_length=4000, description="Resposta final ao usuário.")
     decisao: Literal["procedente", "improcedente"] | None = Field(
         None,
-        description="Obrigatória no relato de garantia (e só nele): `procedente` mantém o valor "
-        "retido para o financeiro; `improcedente` libera no ciclo normal.",
+        description="Obrigatória no relato de garantia (e só nele).",
     )
+    solucao: Literal["reembolso_total", "reembolso_parcial", "liberar_restante"] | None = Field(
+        None,
+        description="Obrigatória se `procedente` (8.6). Só sobre o que ainda não foi liberado.",
+    )
+    valor_centavos: StrictInt | None = Field(None, gt=0, description="Só em reembolso_parcial.")
 
 
 class ReconhecerCheckinIn(BaseModel):
@@ -147,6 +162,14 @@ class MensagemAdminOut(BaseModel):
 class ChamadoAdminDetalheOut(ChamadoAdminOut):
     checkin_reconhecido: bool = False
     garantia_decisao: Literal["procedente", "improcedente"] | None = None
+    garantia_solucao: str | None = Field(None, description="`<solucao>:<centavos devolvidos>`.")
+    garantia_proposta: str | None = Field(
+        None,
+        description="Aguardando segunda pessoa: `<decisao>|<solucao>|<valor>|<quem propôs>`.",
+    )
+    garantia_nao_liberado_centavos: int | None = Field(
+        None, description="Máximo que um reembolso ainda alcança."
+    )
     mensagens: list[MensagemAdminOut]
 
 
@@ -202,6 +225,15 @@ def _detalhe(contexto: Contexto, admin: AdminContexto, chamado_id: str) -> Chama
         checkin_reconhecido=checkin_offline.eh_caso_de_checkin(c)
         and checkin_offline.reconhecido(contexto, chamado_id),
         garantia_decisao=decisao_do_relato(contexto, chamado_id)
+        if c.assunto == ASSUNTO_GARANTIA
+        else None,
+        garantia_solucao=solucao_do_relato(contexto, chamado_id)
+        if c.assunto == ASSUNTO_GARANTIA
+        else None,
+        garantia_proposta="|".join(proposta_do_relato(contexto, chamado_id) or ()) or None
+        if c.assunto == ASSUNTO_GARANTIA and c.status != ENCERRADO
+        else None,
+        garantia_nao_liberado_centavos=_nao_liberado(contexto, c.pedido_id)
         if c.assunto == ASSUNTO_GARANTIA
         else None,
         mensagens=[
@@ -619,11 +651,20 @@ def reconhecer_checkin(
 def encerrar(
     chamado_id: str,
     corpo: EncerrarIn,
-    operador: Operador = Depends(exigir(Permissao.SAC_RESPONDER)),
+    request: Request,
+    operador: Operador = Depends(exigir(Permissao.SAC_RESPONDER, Permissao.DISPUTAS_DECIDIR)),
     admin: AdminContexto = Depends(obter_admin),
     contexto: Contexto = Depends(obter_contexto),
 ) -> ChamadoAdminDetalheOut:
     chamado = _obter(contexto, chamado_id)
+    # relato de garantia decide dinheiro: permissão das disputas; os demais, a do atendimento
+    exigida = (
+        Permissao.DISPUTAS_DECIDIR
+        if chamado.assunto == ASSUNTO_GARANTIA
+        else Permissao.SAC_RESPONDER
+    )
+    if not pode(operador.membro.papel, exigida):
+        raise HTTPException(403, "Seu papel na equipe não permite isso.")
     if chamado.categoria == "contestacao" and chamado.assunto == ASSUNTO_CONTESTACAO:
         raise HTTPException(
             409, "Esta contestação se encerra pela decisão de outro analista, no caso de ausência."
@@ -632,8 +673,9 @@ def encerrar(
     if len(mensagem) < 10:
         raise HTTPException(422, "Escreva a resposta final ao usuário.")
     if chamado.assunto == ASSUNTO_GARANTIA:
-        return _encerrar_garantia(contexto, admin, operador, chamado, corpo.decisao, mensagem)
-    if corpo.decisao is not None:
+        servico = getattr(request.app.state, "servico_pagamento", None)
+        return _encerrar_garantia(contexto, admin, operador, chamado, corpo, mensagem, servico)
+    if corpo.decisao is not None or corpo.solucao or corpo.valor_centavos:
         raise HTTPException(422, "Decisão só existe no relato de garantia.")
     agora = contexto.agora()
     with contexto.transacao():
@@ -652,19 +694,33 @@ def encerrar(
     return _detalhe(contexto, admin, chamado_id)
 
 
+def _nao_liberado(contexto: Contexto, pedido_id: str | None) -> int:
+    pedido = contexto.pedidos.obter(pedido_id or "")
+    if pedido is None:
+        return 0
+    saldo = contexto.ledger.saldos_pedido(pedido.id, pedido.profissional_id)
+    return max(saldo.retido, 0) + max(saldo.a_liberar, 0)
+
+
 def _encerrar_garantia(
     contexto: Contexto,
     admin: AdminContexto,
     operador: Operador,
     chamado: Chamado,
-    decisao: str | None,
+    corpo: EncerrarIn,
     mensagem: str,
+    servico: Any,
 ) -> ChamadoAdminDetalheOut:
-    """Encerra com a decisão, na mesma trava da liberação. Não move dinheiro."""
+    """Decisão, solução em dinheiro (8.6) e encerramento: tudo junto, na trava da liberação."""
     from trato.agendador.executor import _TRAVA_DA_LIBERACAO  # tardio: evita ciclo
 
+    decisao, solucao, valor = corpo.decisao, corpo.solucao, corpo.valor_centavos
     if decisao is None:
         raise HTTPException(422, "Informe a decisão: procedente ou improcedente.")
+    if (decisao == PROCEDENTE) != (solucao is not None):
+        raise HTTPException(422, "A solução é obrigatória, e só vale, na decisão procedente.")
+    if (solucao == "reembolso_parcial") != (valor is not None):
+        raise HTTPException(422, "O valor é obrigatório, e só vale, no reembolso parcial.")
     chamado_id, pedido_id = str(chamado.id), str(chamado.pedido_id)
     travar = getattr(contexto.pedidos, "travar", None)
     with _TRAVA_DA_LIBERACAO if travar is None else nullcontext(), contexto.transacao():
@@ -676,13 +732,97 @@ def _encerrar_garantia(
         if operador.id in (pedido.cliente_id, pedido.profissional_id, chamado.usuario_id):
             raise HTTPException(403, "Ninguém decide o próprio caso.")
         atual = _obter(contexto, chamado_id)
+        if pedido.estado is not Estado.CONCLUIDO:
+            raise HTTPException(409, "O relato de garantia se decide com o pedido concluído.")
         if atual.status == ENCERRADO:
-            if decisao_do_relato(contexto, chamado_id) != decisao:
+            gravada = solucao_do_relato(contexto, chamado_id)
+            mesma = decisao_do_relato(contexto, chamado_id) == decisao and (
+                gravada is None
+                if solucao is None
+                else gravada is not None
+                and gravada.split(":")[0] == solucao
+                and (valor is None or gravada.split(":")[1] == str(valor))
+            )
+            if not mesma:
                 raise HTTPException(409, "Este chamado já foi encerrado com outra decisão.")
             return _detalhe(contexto, admin, chamado_id)
         agora = contexto.agora()
-        marca = MensagemChamado("sistema", f"{MARCA_DECISAO}{decisao}", agora, interna=True)
-        fechou = contexto.sac.mudar(chamado_id, {}, marca) and contexto.sac.mudar(
+        nao_liberado = _nao_liberado(contexto, pedido_id)
+        devolver, com_custo = 0, None
+        if solucao in ("reembolso_total", "reembolso_parcial") and (
+            contexto.contestacoes.abertas_do_pedido(pedido_id)
+        ):
+            raise HTTPException(
+                409, "Há contestação de cartão aberta neste pedido: o reembolso espera o banco."
+            )
+        if solucao == "reembolso_parcial":
+            if valor is None or valor >= nao_liberado:
+                raise HTTPException(
+                    422, "O reembolso parcial precisa ser menor que o valor ainda não liberado."
+                )
+            devolver = valor
+        elif solucao == "reembolso_total":
+            if nao_liberado <= 0:
+                raise HTTPException(
+                    409, "Não há valor retido: o que já foi liberado não se devolve por aqui."
+                )
+            lancamentos = contexto.ledger.lancamentos(pedido_id)
+            com_custo = reembolso_total_com_custo(
+                lancamentos, pedido_id, pedido.profissional_id
+            )  # 6.10: devolve o valor pago
+            devolver = com_custo or nao_liberado + taxa_descontada(lancamentos, pedido_id)
+        pedida = (decisao, solucao or "", str(valor or ""))
+        proposta = proposta_do_relato(contexto, chamado_id)
+        alcada = operador.membro.alcada_centavos or 0
+        if operador.membro.papel is PapelEquipe.ADMINISTRADOR:
+            alcada = alcada or 100_000_000_00
+        aprovador = None
+        if proposta is not None:
+            segunda = (
+                pode(operador.membro.papel, Permissao.DISPUTAS_SEGUNDA_PESSOA)
+                and operador.id != proposta[3]
+                and alcada >= nao_liberado
+            )
+            if not segunda:
+                if operador.id == proposta[3] and pedida == proposta[:3]:
+                    return _detalhe(contexto, admin, chamado_id)
+                raise HTTPException(
+                    403,
+                    "Há uma decisão aguardando a segunda pessoa (líder de suporte ou "
+                    "administrador, com alçada, diferente de quem propôs).",
+                )
+            aprovador = operador.id
+        elif nao_liberado > alcada:
+            texto = MARCA_PROPOSTA + "|".join((*pedida, operador.id))
+            if not contexto.sac.mudar(
+                chamado_id, {}, MensagemChamado("sistema", texto, agora, interna=True)
+            ):
+                raise HTTPException(409, "Este chamado já está encerrado.")
+            _auditar(
+                admin, operador, "garantia_proposta", chamado_id, mensagem[:500],
+                pedido_id=pedido_id, decisao=decisao, solucao=solucao, valor_centavos=valor,
+                nao_liberado_centavos=nao_liberado, alcada_centavos=alcada,
+            )  # fmt: skip
+            return _detalhe(contexto, admin, chamado_id)
+        if devolver > 0:  # dinheiro primeiro: se o livro recusar, nada é gravado
+            if servico is None:
+                raise HTTPException(503, "O serviço de pagamento não está ligado.")
+            servico.aplicar_dinheiro(
+                contexto,
+                pedido,
+                operacao=f"garantia/{chamado_id}",
+                devolver_ao_cliente=devolver,
+                repartir=False,
+                gatilho="decisao_disputa",
+                incluir_custo=com_custo is not None,
+            )
+        marcas = [f"{MARCA_DECISAO}{decisao}"]
+        if solucao is not None:
+            marcas.append(f"{MARCA_SOLUCAO}{solucao}:{devolver}")
+        fechou = all(
+            contexto.sac.mudar(chamado_id, {}, MensagemChamado("sistema", t, agora, interna=True))
+            for t in marcas
+        ) and contexto.sac.mudar(
             chamado_id,
             {
                 "status": ENCERRADO,
@@ -693,10 +833,22 @@ def _encerrar_garantia(
         )
         if not fechou:
             raise HTTPException(409, "Este chamado já está encerrado.")
-        saldo = contexto.ledger.saldos_pedido(pedido_id, pedido.profissional_id)
         _auditar(
             admin, operador, f"garantia_{decisao}", chamado_id, mensagem[:500],
-            pedido_id=pedido_id, a_liberar_centavos=saldo.a_liberar,
+            pedido_id=pedido_id, solucao=solucao, devolvido_centavos=devolver,
+            nao_liberado_antes_centavos=nao_liberado,
+            proposto_por=proposta[3] if proposta else None, aprovado_por=aprovador,
         )  # fmt: skip
-    _avisar(contexto, chamado, Evento.SAC_RESPOSTA, "encerrado", "o atendimento foi encerrado.")
+        ate = contestar_ate(contexto, agora)
+    avisar_partes(  # 8.5 e 8.7: as duas partes
+        contexto,
+        Evento.SAC_RESPOSTA,
+        (pedido.cliente_id, pedido.profissional_id),
+        pedido_id=pedido_id,
+        chave=f"garantia-decisao:{chamado_id}",
+        corpo=f"Protocolo {chamado.protocolo}: relato de garantia julgado {decisao}"
+        + (f", com devolução de {devolver / 100:.2f} reais ao cliente" if devolver else "")
+        + f". Para contestar, fale com o suporte até {ate:%d/%m/%Y}.",
+        dados={"chamado_id": chamado_id},
+    )
     return _detalhe(contexto, admin, chamado_id)

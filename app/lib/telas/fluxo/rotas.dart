@@ -3598,6 +3598,17 @@ abstract final class RotasTrato {
             secaoPedidosInfo: _secaoPedidosInfo(pedido.estadoApi, profissional: true, id: pedidoId),
             secaoContestacao: _secaoContestacao(context, pedido, profissional: true, id: pedidoId),
             secaoForcaMaior: _secaoForcaMaior(pedido.estadoApi, pedidoId),
+            secaoGarantiaRelato: const {'concluido', 'retrabalho'}.contains(pedido.estadoApi) &&
+                    repos.garantiaRelato != null
+                ? SecaoManifestacaoGarantia(
+                    key: ValueKey('manifestacao-$pedidoId'),
+                    servico: repos.garantiaRelato!,
+                    pedidoId: pedidoId,
+                    aoSuporte: repos.sac == null
+                        ? null
+                        : () => abrirAtendimento(context, profissional: true, pedidoId: pedidoId),
+                  )
+                : null,
             // Serviço concluído e ainda não avaliado: "Avaliar cliente" como ação principal.
             aoAvaliar: () => _avaliarCliente(context, pedidoId),
             textoAvaliar: 'Avaliar cliente',
@@ -4071,6 +4082,9 @@ abstract final class RotasTrato {
   @visibleForTesting
   static Future<bool> tentarParaTeste(BuildContext context, Future<void> Function() acao) =>
       _tentar(context, acao);
+
+  @visibleForTesting
+  static Widget pedidoDoProfissionalParaTeste(String pedidoId) => _pedidoDoProfissional(pedidoId);
 
   @visibleForTesting
   static Widget pedidoDoClienteParaTeste(String pedidoId) => _pedidoEmExecucao(pedidoId);

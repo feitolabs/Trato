@@ -1329,3 +1329,13 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: BE-GARANTIA-DECISAO entregue (local; relato 66 e 362 ok). Em andamento: ADM-GARANTIA-DECISAO. Depois: Seguranca, envio. Aberto: financeiro resolver procedente; permissao maior p/ decidir.
 - 05/12: ADM-GARANTIA-DECISAO entregue (local; +22). Em andamento: SEG-LOTE-25. Depois: envio.
 - 05/12: SEG-LOTE-25 pode enviar, NAO producao. Em andamento: PUB-LOTE-26. ALTA: procedente retem sem saida. Medias: profissional nao informado; sem janela de contestacao 8.7; N1 decide.
+- 05/12: PUB-LOTE-26 = d30ce40 (CI em andamento). Em andamento: BE-GARANTIA-SAIDA. PENDENTE Joao: restringir decisao ao analista.
+- 05/12: BE-GARANTIA-SAIDA entregue (local; relato 18, 107, 362 ok). Em andamento: ADM-GARANTIA-SOLUCAO, APP-GARANTIA-MANIFESTA, CI d30ce40. Aberto: retrabalho como solucao; contestacao 8.7 (reembolso sai antes dela, decisao Joao).
+- 05/12: ADM-GARANTIA-SOLUCAO entregue (local; +25; total e liberar restante sem teste). Aberto: confirmacao do reembolso total nao mostra o valor a devolver. Em andamento: APP-GARANTIA-MANIFESTA, CI d30ce40.
+- 05/12: APP-GARANTIA-MANIFESTA entregue (local; +307). Em andamento: SEG-LOTE-26. Depois: envio.
+- 05/12: SEG-LOTE-26 REPROVOU (2 altas). Em andamento: BE-GARANTIA-SEG (decisao passa a exigir DISPUTAS_DECIDIR). Depois: painel, rotulos, Seguranca, envio. PENDENTE Joao: reembolso esperar 5 dias/contestacao.
+- 05/12: BE-GARANTIA-SEG entregue (local; falta resultado test_admin_acesso). Em andamento: ADM-GARANTIA-ALCADA, APP-ANOTACAO. Depois: Seguranca, envio.
+- 05/12: BE-GARANTIA-SEG fechado (test_admin_acesso 362 ok). Em andamento: ADM-GARANTIA-ALCADA, APP-ANOTACAO.
+- 05/12: APP-ANOTACAO entregue. Em andamento: ADM-GARANTIA-ALCADA.
+- 05/12: ADM-GARANTIA-ALCADA entregue (local; +29). Em andamento: SEG-LOTE-27. Aberto: mediador talvez nao chegue ao Atendimento.
+- 05/12: SEG-LOTE-27 pode enviar. Em andamento: PUB-LOTE-27. Antes de producao: contestacao 8.7 nao segura/reembolso imediato (Joao); mediador sem acesso; alcada_centavos cadastrada.

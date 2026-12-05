@@ -20,6 +20,9 @@ Chamado exemplo({
   String? responsavel,
   String? usuario,
   String? pedido,
+  int? naoLiberado,
+  String? solucao,
+  String? proposta,
   bool retencao = false,
   bool checkin = false,
   bool reconhecido = false,
@@ -42,6 +45,9 @@ Chamado exemplo({
       checkinReconhecido: reconhecido,
       usuarioId: usuario,
       pedidoId: pedido,
+      garantiaNaoLiberadoCentavos: naoLiberado,
+      garantiaSolucao: solucao,
+      garantiaProposta: proposta,
       contato: '31 0000-0000',
     );
 
@@ -123,7 +129,7 @@ void main() {
 
   testWidgets('garantia: encerrar exige a decisão, avisa o efeito e mostra o 409', (tester) async {
     final api = ApiFake()..chamados = [exemplo(assunto: kAssuntoGarantia, pedido: 'ped-1')];
-    await abrir(tester, api: api);
+    await abrir(tester, api: api, papel: 'lider_suporte');
     await tocar(tester, find.text('Encerrar'));
     Finder aviso(String d) => find.descendant(
         of: find.byType(CorpoModal), matching: find.textContaining(kEfeitoDecisaoGarantia[d]!, findRichText: true));
@@ -147,6 +153,124 @@ void main() {
     api.falhaChamado = null;
     await clicar('Encerrar chamado');
     expect(api.chamadasSac.last.$2, {'mensagem': 'Analisamos o seu relato.', 'decisao': 'improcedente'});
+  });
+
+  for (final largura in [1400.0, 360.0]) {
+    testWidgets('garantia procedente: reembolso parcial confirma em ${largura.toInt()} px', (tester) async {
+      final api = ApiFake()
+        ..chamados = [exemplo(assunto: kAssuntoGarantia, pedido: 'ped-1', naoLiberado: 20000)];
+      await abrirPainel(tester, papel: 'lider_suporte', api: api, largura: largura, secao: largura < 600 ? null : 'atendimento');
+      if (largura < 600) {
+        await tester.tap(find.text('Mais'));
+        await tester.pumpAndSettle();
+        await tocarNoMais(tester, 'atendimento');
+        await tester.tap(find.textContaining('SAC-EXEMPLO-000031').first);
+        await tester.pumpAndSettle();
+      }
+      await tocar(tester, find.text('Encerrar'));
+      Finder noCorpo(Finder f) => find.descendant(of: find.byType(CorpoModal), matching: f);
+      Future<void> clicar(String rotulo) async {
+        await tester.ensureVisible(noCorpo(find.text(rotulo)));
+        await tester.pump();
+        await tester.tap(noCorpo(find.text(rotulo)));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> escrever(String rotulo, String texto) async {
+        final campo = noCorpo(find.widgetWithText(TextField, rotulo));
+        await tester.ensureVisible(campo);
+        await tester.enterText(campo, texto);
+        await tester.pumpAndSettle();
+      }
+
+      await escrever('Resposta final ao usuário', 'Analisamos o seu relato.');
+      await clicar('Procedente');
+      await clicar('Encerrar chamado');
+      expect(api.chamadasSac, isEmpty); // falta a solução
+      await clicar('Reembolso parcial');
+      await escrever('Valor a devolver (R\$)', '50.00');
+      await clicar('Revisar reembolso');
+      expect(noCorpo(find.text('Reembolsar e encerrar')), findsNothing);
+      await escrever('Valor a devolver (R\$)', '50,07');
+      await clicar('Revisar reembolso');
+      expect(api.chamadasSac, isEmpty);
+      api.falhaChamado = const ErroApi('O reembolso parcial precisa ser menor.', status: 422);
+      await clicar('Reembolsar e encerrar');
+      expect(find.textContaining('precisa ser menor', findRichText: true), findsOneWidget);
+      api.falhaChamado = null;
+      await clicar('Reembolsar e encerrar');
+      expect(api.chamadasSac.last.$2, {
+        'mensagem': 'Analisamos o seu relato.',
+        'decisao': 'procedente',
+        'solucao': 'reembolso_parcial',
+        'valor_centavos': 5007,
+      });
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('garantia encerrada mostra a solução e o valor devolvido', (tester) async {
+    await abrir(tester,
+        api: ApiFake()
+          ..chamados = [
+            exemplo(assunto: kAssuntoGarantia, pedido: 'ped-1', status: 'encerrado', solucao: 'reembolso_parcial:5007')
+          ]);
+    await rolarListaAte(tester, find.textContaining('50,07', findRichText: true));
+  });
+
+  Chamado garantiaProposta(String quem) => exemplo(
+      assunto: kAssuntoGarantia,
+      pedido: 'ped-1',
+      naoLiberado: 90000,
+      proposta: 'procedente|reembolso_parcial|5007|$quem');
+
+  for (final (quem, botao) in [('outra', true), ('eq-lider_suporte', false)]) {
+    testWidgets('garantia proposta por $quem: aguardando, botão $botao', (tester) async {
+      await abrir(tester, api: ApiFake()..chamados = [garantiaProposta(quem)], papel: 'lider_suporte');
+      await rolarListaAte(tester, find.textContaining(kAguardandoSegunda, findRichText: true));
+      expect(find.textContaining('50,07', findRichText: true), findsOneWidget);
+      await rolarListaAte(tester, find.text('Estender prazo'));
+      expect(find.text('Decidir como segunda pessoa'), botao ? findsOneWidget : findsNothing);
+      expect(find.text('Encerrar'), findsNothing);
+    });
+  }
+
+  testWidgets('garantia sem disputas_decidir não encerra', (tester) async {
+    await abrir(tester,
+        api: ApiFake()..chamados = [exemplo(assunto: kAssuntoGarantia, pedido: 'ped-1')], papel: 'atendente_n2');
+    await rolarListaAte(tester, find.text('Estender prazo'));
+    expect(find.text('Encerrar'), findsNothing);
+  });
+
+  testWidgets('reembolso total acima da alçada: avisa o teto e não diz que encerrou', (tester) async {
+    final api = ApiFake()..chamados = [garantiaProposta('outra')];
+    await abrir(tester, api: api, papel: 'lider_suporte');
+    await tocar(tester, find.text('Decidir como segunda pessoa'));
+    Finder noCorpo(Finder f) => find.descendant(of: find.byType(CorpoModal), matching: f);
+    Future<void> clicar(String rotulo) async {
+      await tester.ensureVisible(noCorpo(find.text(rotulo)));
+      await tester.pump();
+      await tester.tap(noCorpo(find.text(rotulo)));
+      await tester.pumpAndSettle();
+    }
+
+    final campo = noCorpo(find.widgetWithText(TextField, 'Resposta final ao usuário'));
+    await tester.ensureVisible(campo);
+    await tester.enterText(campo, 'Analisamos o seu relato.');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Procedente'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Procedente'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Reembolso total'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Reembolso total'));
+    await tester.pumpAndSettle();
+    await clicar('Revisar reembolso');
+    expect(noCorpo(find.textContaining(kAvisoReembolsoTotal, findRichText: true)), findsOneWidget);
+    await clicar('Reembolsar e encerrar');
+    expect(api.chamadasSac.last.$2,
+        {'mensagem': 'Analisamos o seu relato.', 'decisao': 'procedente', 'solucao': 'reembolso_total'});
+    expect(find.textContaining('nada foi movido', findRichText: true), findsWidgets);
+    expect(find.text('Chamado encerrado.'), findsNothing);
   });
 
   testWidgets('chamado comum não oferece fotos', (tester) async {

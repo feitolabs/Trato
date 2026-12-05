@@ -2269,8 +2269,10 @@ class ApiFake implements ApiAdmin {
       _sac('prazo', id, {'ate': ate, 'motivo': motivo});
 
   @override
-  Future<Chamado> encerrarChamado(String id, {required String mensagem, String? decisao}) =>
-      _sac('encerrar', id, {'mensagem': mensagem, 'decisao': ?decisao});
+  Future<Chamado> encerrarChamado(String id,
+          {required String mensagem, String? decisao, String? solucao, int? valorCentavos}) =>
+      _sac('encerrar', id,
+          {'mensagem': mensagem, 'decisao': ?decisao, 'solucao': ?solucao, 'valor_centavos': ?valorCentavos});
 
   List<AnexoRelato> anexosRelato = const [
     AnexoRelato(tamanhoBytes: 2048, tipoConteudo: 'image/jpeg', url: 'https://exemplo.supabase.co/ver/a1', expiraEmSegundos: 300),

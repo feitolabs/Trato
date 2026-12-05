@@ -1,8 +1,9 @@
 """Relato do cliente na Garantia do Serviço, depois da conclusão (Termos 8.1, 8.3 e 8.4).
 
 Vira um chamado para o Analista decidir. Nada aqui muda o pedido nem move dinheiro. Enquanto o
-chamado estiver aberto, o que ainda não foi liberado fica retido (`liberacao.relato_de_garantia`);
-a liberação normal só volta se o Analista encerrar como improcedente.
+chamado estiver aberto, o que ainda não foi liberado fica retido (`liberacao.relato_de_garantia`).
+O Analista encerra com a decisão (e, se procedente, a solução em dinheiro); o que restar volta à
+liberação normal depois do prazo de contestação (8.7).
 """
 
 from __future__ import annotations
@@ -69,6 +70,59 @@ def decisao_do_relato(contexto: Contexto, chamado_id: str) -> str | None:
     for m in reversed(list(contexto.sac.mensagens(chamado_id, com_internas=True))):
         if m.autor_tipo == "sistema" and m.texto.startswith(MARCA_DECISAO):
             return m.texto[len(MARCA_DECISAO) :]
+    return None
+
+
+MARCA_SOLUCAO = "Garantia solução: "  # "<solucao>:<centavos devolvidos>"
+CHAVE_CONTESTACAO = "garantia_contestacao_dias_uteis"
+_CONTESTACAO_DIAS_UTEIS = 5  # Termos 8.7; a configuração só pode aumentar
+
+
+def solucao_do_relato(contexto: Contexto, chamado_id: str) -> str | None:
+    for m in reversed(list(contexto.sac.mensagens(chamado_id, com_internas=True))):
+        if m.autor_tipo == "sistema" and m.texto.startswith(MARCA_SOLUCAO):
+            return m.texto[len(MARCA_SOLUCAO) :]
+    return None
+
+
+def contestar_ate(contexto: Contexto, decidido_em: datetime) -> datetime:
+    """8.7: fim do último dia útil para contestar, em São Paulo."""
+    try:
+        publicado = contexto.config.parametro_inteiro(CHAVE_CONTESTACAO)
+    except Exception:  # noqa: BLE001 - sem a configuração, vale o texto dos Termos
+        publicado = None
+    ultimo = adicionar_dias_uteis(
+        decidido_em.astimezone(periodo.BRASILIA),
+        max(_CONTESTACAO_DIAS_UTEIS, publicado or 0),
+        contexto.config.carregar().disputas.feriados,
+    )
+    return datetime.combine(ultimo.date(), time(23, 59, 59), periodo.BRASILIA)
+
+
+def ainda_segura(contexto: Contexto, chamado: Chamado) -> bool:
+    """Em aberto; ou procedente sem solução; ou decidido e ainda no prazo de contestação."""
+    if chamado.status != ENCERRADO or chamado.encerrado_em is None:
+        return True
+    chamado_id = str(chamado.id)
+    decisao = decisao_do_relato(contexto, chamado_id)
+    if decisao != IMPROCEDENTE and (
+        decisao != PROCEDENTE or solucao_do_relato(contexto, chamado_id) is None
+    ):
+        return True
+    return contexto.agora() <= contestar_ate(contexto, chamado.encerrado_em)
+
+
+MARCA_MANIFESTACAO = "Manifestação do profissional: "
+# Decisão acima da alçada à espera da segunda pessoa: "<decisao>|<solucao>|<valor>|<quem propôs>"
+MARCA_PROPOSTA = "Garantia proposta: "
+
+
+def proposta_do_relato(contexto: Contexto, chamado_id: str) -> tuple[str, str, str, str] | None:
+    for m in reversed(list(contexto.sac.mensagens(chamado_id, com_internas=True))):
+        if m.autor_tipo == "sistema" and m.texto.startswith(MARCA_PROPOSTA):
+            partes = m.texto[len(MARCA_PROPOSTA) :].split("|")
+            if len(partes) == 4:
+                return partes[0], partes[1], partes[2], partes[3]
     return None
 
 
@@ -230,8 +284,8 @@ def relatar(
             linhas.append(_LINHA_ANEXOS + ", ".join(corpo.midia_ids))
         if saldo.retido + saldo.a_liberar > 0:
             linhas.append(
-                "ATENÇÃO: há valor ainda não liberado, retido. Só encerrar como improcedente "
-                "libera; procedente mantém retido para o financeiro resolver."
+                "ATENÇÃO: há valor ainda não liberado, retido até a decisão e o fim do prazo "
+                "de contestação."
             )
         caso, _ = contexto.sac.abrir(
             Chamado(
@@ -257,6 +311,111 @@ def relatar(
         pedido_id=pedido.id,
         chave=f"garantia-relato:{caso.id}",
         corpo=f"Problema relatado na garantia, protocolo {caso.protocolo}. Um analista vai "
-        "avaliar.",
+        "avaliar; o profissional pode dar a sua versão pelo pedido.",
     )
     return _saida(prazo, caso, agora)
+
+
+class ManifestacaoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    texto: str = Field(min_length=10, max_length=2000)
+
+
+class ManifestacaoOut(BaseModel):
+    protocolo: str
+    relato: str = Field(description="O que o cliente relatou e espera.")
+    pode_manifestar: bool
+    decisao: str | None = None
+    contestar_ate: datetime | None = None
+
+
+def _do_profissional(
+    contexto: Contexto, pedido_id: str, usuario: Usuario
+) -> tuple[Pedido, Chamado]:
+    pedido = contexto.pedidos.obter(pedido_id)
+    if pedido is None or usuario.id not in (pedido.cliente_id, pedido.profissional_id):
+        raise HTTPException(404, "Pedido não encontrado.")
+    if pedido.profissional_id != usuario.id:
+        raise HTTPException(403, "Só o profissional do pedido.")
+    casos = _casos(contexto, pedido.id) if contexto.sac.disponivel() else []
+    if not casos:
+        raise HTTPException(404, "Não há relato de garantia neste pedido.")
+    return pedido, casos[-1]
+
+
+def _manifestacao_out(contexto: Contexto, caso: Chamado) -> ManifestacaoOut:
+    chamado_id = str(caso.id)
+    primeira = next(
+        m
+        for m in contexto.sac.mensagens(chamado_id, com_internas=True)
+        if m.autor_tipo == "usuario"
+    )
+    # sem anexos, prazo e alertas internos: só o que o cliente disse
+    relato = primeira.texto.split("\nPrazo da garantia:")[0]
+    return ManifestacaoOut(
+        protocolo=str(caso.protocolo),
+        relato=relato,
+        pode_manifestar=caso.status != ENCERRADO,
+        decisao=decisao_do_relato(contexto, chamado_id),
+        contestar_ate=contestar_ate(contexto, caso.encerrado_em) if caso.encerrado_em else None,
+    )
+
+
+@router.get(
+    "/{pedido_id}/garantia/relato/manifestacao",
+    response_model=ManifestacaoOut,
+    summary="Profissional: o relato de garantia contra o seu serviço (8.5)",
+)
+def ver_manifestacao(
+    pedido_id: str,
+    usuario: Usuario = Depends(usuario_atual),
+    contexto: Contexto = Depends(obter_contexto),
+) -> ManifestacaoOut:
+    _, caso = _do_profissional(contexto, pedido_id, usuario)
+    return _manifestacao_out(contexto, caso)
+
+
+@router.post(
+    "/{pedido_id}/garantia/relato/manifestacao",
+    response_model=ManifestacaoOut,
+    summary="Profissional: dar a sua versão enquanto o caso está aberto (8.5)",
+    description="Só a equipe lê. Repetir o mesmo texto não duplica.",
+)
+def manifestar(
+    pedido_id: str,
+    corpo: ManifestacaoIn,
+    usuario: Usuario = Depends(usuario_atual),
+    contexto: Contexto = Depends(obter_contexto),
+) -> ManifestacaoOut:
+    _, caso = _do_profissional(contexto, pedido_id, usuario)
+    texto = limpar_texto(corpo.texto, "texto", 2000) or ""
+    if len(texto.strip()) < 10:
+        raise HTTPException(422, "Escreva a sua versão.")
+    # `sistema` porque o banco não aceita mensagem interna de `usuario`; o prefixo é fixo, o
+    # profissional não escreve mensagem de sistema por outro caminho, e o autor fica na auditoria
+    mensagem = f"{MARCA_MANIFESTACAO}{texto}"
+    chamado_id = str(caso.id)
+    with contexto.transacao():
+        repetida = any(
+            m.autor_tipo == "sistema" and m.texto == mensagem
+            for m in contexto.sac.mensagens(chamado_id, com_internas=True)
+        )
+        if not repetida:
+            if not contexto.sac.mudar(
+                chamado_id,
+                {},
+                MensagemChamado("sistema", mensagem, contexto.agora(), interna=True),
+            ):
+                raise HTTPException(409, "Este caso já foi decidido.")
+            auditoria = contexto.extras.get("auditoria")
+            if auditoria is not None:
+                auditoria.registrar(
+                    ator_id=usuario.id,
+                    ator_tipo="profissional",
+                    acao="suporte.garantia_manifestacao",
+                    entidade="chamados",
+                    entidade_id=chamado_id,
+                    depois={"pedido_id": pedido_id},
+                )
+    return _manifestacao_out(contexto, caso)

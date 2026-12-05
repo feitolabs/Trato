@@ -2177,8 +2177,10 @@ class ApiAdminHttp implements ApiAdmin {
       _acaoChamado('POST', '/$id/prazo', {'novo_prazo_ate': ate.toUtc().toIso8601String(), 'motivo': motivo});
 
   @override
-  Future<Chamado> encerrarChamado(String id, {required String mensagem, String? decisao}) =>
-      _acaoChamado('POST', '/$id/encerrar', {'mensagem': mensagem, 'decisao': ?decisao});
+  Future<Chamado> encerrarChamado(String id,
+          {required String mensagem, String? decisao, String? solucao, int? valorCentavos}) =>
+      _acaoChamado('POST', '/$id/encerrar',
+          {'mensagem': mensagem, 'decisao': ?decisao, 'solucao': ?solucao, 'valor_centavos': ?valorCentavos});
 
   @override
   Future<Chamado> reconhecerCheckin(String id, {required String motivo}) =>
@@ -2221,6 +2223,9 @@ class ApiAdminHttp implements ApiAdmin {
       checkinOffline: c['checkin_offline'] == true,
       checkinReconhecido: c['checkin_reconhecido'] == true,
       garantiaDecisao: c['garantia_decisao'] as String?,
+      garantiaSolucao: c['garantia_solucao'] as String?,
+      garantiaProposta: c['garantia_proposta'] as String?,
+      garantiaNaoLiberadoCentavos: (c['garantia_nao_liberado_centavos'] as num?)?.toInt(),
       novoPrazoAte: data('novo_prazo_ate'),
       motivoExtensao: c['motivo_extensao'] as String?,
       primeiraRespostaEm: data('primeira_resposta_em'),

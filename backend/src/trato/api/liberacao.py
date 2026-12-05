@@ -10,7 +10,7 @@ from datetime import datetime
 
 from trato.api.contexto import Contexto
 from trato.api.garantia_relato import ASSUNTO as ASSUNTO_GARANTIA
-from trato.api.garantia_relato import IMPROCEDENTE, decisao_do_relato
+from trato.api.garantia_relato import ainda_segura
 from trato.disputas import Estado as EstadoDisputa
 from trato.pedidos.estados import Acao, Estado, Pedido
 from trato.persistencia.contestacoes_decisao import PENDENTES
@@ -81,16 +81,12 @@ RELATO_DE_GARANTIA = "relato_de_garantia"
 
 
 def relato_de_garantia(contexto: Contexto, pedido_id: str) -> bool:
-    """8.3: relato do cliente na garantia em aberto, ou decidido a favor dele. Só encerrado como
-    improcedente devolve o fluxo. Segura só o que não foi liberado."""
+    """8.3 e 8.7: relato do cliente na garantia ainda não resolvido ou no prazo de contestação.
+    Segura só o que não foi liberado."""
     if not contexto.sac.disponivel():
         return False
     achados, _ = contexto.sac.listar(Filtro(pedido_id=pedido_id, categoria="reclamacao"), 100, 0)
-    return any(
-        c.assunto == ASSUNTO_GARANTIA
-        and (c.status != ENCERRADO or decisao_do_relato(contexto, str(c.id)) != IMPROCEDENTE)
-        for c in achados
-    )
+    return any(c.assunto == ASSUNTO_GARANTIA and ainda_segura(contexto, c) for c in achados)
 
 
 def fatos_da_liberacao(contexto: Contexto, pedido: Pedido) -> Fatos:

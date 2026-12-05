@@ -123,7 +123,7 @@ class PedidoExecucaoTela extends StatefulWidget {
   final Widget? secaoEstorno;
   final Widget? secaoForcaMaior;
 
-  /// Termos 8.3: relato na garantia (só o cliente, pedido concluído).
+  /// Termos 8.3 e 8.5: relato na garantia (cliente) ou a resposta do profissional.
   final Widget? secaoGarantiaRelato;
 
   /// Proposta de devolução ou acordo da disputa (Termos 8.2).

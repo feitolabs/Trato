@@ -1587,6 +1587,9 @@ class Chamado {
     this.checkinOffline = false,
     this.checkinReconhecido = false,
     this.garantiaDecisao,
+    this.garantiaSolucao,
+    this.garantiaNaoLiberadoCentavos,
+    this.garantiaProposta,
     this.novoPrazoAte,
     this.motivoExtensao,
     this.primeiraRespostaEm,
@@ -1623,6 +1626,15 @@ class Chamado {
 
   /// `procedente` ou `improcedente`, no relato de garantia encerrado. Só vem no detalhe.
   final String? garantiaDecisao;
+
+  /// `<solucao>:<centavos devolvidos>`. Só no detalhe.
+  final String? garantiaSolucao;
+
+  /// Teto que um reembolso alcança, calculado pelo backend. Só no detalhe.
+  final int? garantiaNaoLiberadoCentavos;
+
+  /// `<decisao>|<solucao>|<valor>|<quem propôs>`: aguardando a segunda pessoa; nada foi movido.
+  final String? garantiaProposta;
   final DateTime? novoPrazoAte;
   final String? motivoExtensao;
   final DateTime? primeiraRespostaEm;

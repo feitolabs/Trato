@@ -7,7 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:trato/dados/cliente_api.dart';
 import 'package:trato/dados/sessao.dart';
+import 'package:trato/telas/fluxo/deep_link_modelo.dart';
 import 'package:trato/telas/fluxo/rotas.dart';
+import 'package:trato/telas/notificacoes/modelos.dart';
+import 'package:trato/telas/notificacoes/servico_repositorio.dart';
 import 'package:trato/telas/pedidos/garantia_relato.dart';
 import 'package:trato/telas/pedidos/modelos.dart';
 import 'package:trato/tema/tema.dart';
@@ -21,12 +24,13 @@ class _Servidor {
   Map<String, Object?> situacao;
   (int, String)? erroDoEnvio;
   final corpos = <Map<String, dynamic>>[];
+  String rota = '/v1/pedidos/p1/garantia/relato';
 
   late final servico = ServicoGarantiaRelatoApi(ClienteApi(
     urlBase: 'https://api.teste',
     sessao: SessaoTrato()..entrar('t'),
     cliente: MockClient((r) async {
-      expect(r.url.path, '/v1/pedidos/p1/garantia/relato');
+      expect(r.url.path, rota);
       var status = 200;
       Object corpo = situacao;
       if (r.method == 'POST') {
@@ -91,8 +95,70 @@ Future<void> _preencher(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+const _caso = <String, Object?>{
+  'protocolo': 'SAC-77',
+  'relato': 'O cliente espera: correção. A pintura descascou.',
+  'pode_manifestar': true,
+  'decisao': null,
+  'contestar_ate': null,
+};
+
+Future<void> _abrirPro(WidgetTester t, _Servidor s) async {
+  t.view.physicalSize = const Size(390, 3200);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  ligarDemoNosTestes();
+  RotasTrato.repos = repositoriosDemo(pedidos: _Pedidos(), garantiaRelato: s.servico);
+  await t.pumpWidget(
+    MaterialApp(theme: TemaTrato.claro, home: RotasTrato.pedidoDoProfissionalParaTeste('p1')),
+  );
+  await t.pumpAndSettle();
+}
+
+void _profissional() {
+  final enviar = find.byKey(const ValueKey('enviar-manifestacao'));
+
+  testWidgets('profissional: vê o relato e responde; erro mantém o texto', (t) async {
+    final s = _Servidor({..._caso}, erroDoEnvio: (409, 'Este caso já foi decidido.'))
+      ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
+    await _abrirPro(t, s);
+    expect(find.text('Protocolo: SAC-77'), findsOneWidget);
+    expect(find.textContaining('A pintura descascou'), findsOneWidget);
+    const versao = 'Fiz duas demãos como combinado.';
+    await t.enterText(find.byType(TextField).first, versao);
+    await t.tap(enviar);
+    await t.pumpAndSettle();
+    expect(s.corpos.single, {'texto': versao});
+    expect(find.text('Este caso já foi decidido.'), findsOneWidget);
+    expect(find.text(versao), findsOneWidget);
+  });
+
+  testWidgets('profissional: decidido mostra a data para contestar, sem campo', (t) async {
+    final s = _Servidor({
+      ..._caso,
+      'pode_manifestar': false,
+      'decisao': 'Retrabalho pelo profissional.',
+      'contestar_ate': '2026-12-14T15:00:00Z',
+    })
+      ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
+    await _abrirPro(t, s);
+    expect(find.text('Retrabalho pelo profissional.'), findsOneWidget);
+    expect(find.text('Para contestar, fale com o suporte até 14/12.'), findsOneWidget);
+    expect(enviar, findsNothing);
+  });
+
+  test('o aviso de garantia leva o profissional ao pedido', () {
+    const evento = 'pedido.garantia_relato';
+    final push = resultadoDoPush(
+        {'tela': 'pedido', 'pedido_id': 'abc123', 'evento': evento, 'papel': 'profissional'});
+    expect((push.destino, push.id, push.papel), (DestinoApp.pedido, 'abc123', 'profissional'));
+    expect(tipoDaNotificacao(evento), TipoNotificacao.pedido);
+  });
+}
+
 void main() {
   setUpAll(carregarFontesTrato);
+  _profissional();
 
   testWidgets('no prazo: relata e mostra protocolo e prazo de resposta',
       (t) async {

@@ -17,9 +17,17 @@ const kAssuntoGarantia = 'Garantia do serviço: problema relatado pelo cliente';
 const kDecisoesGarantia = {'procedente': 'Procedente', 'improcedente': 'Improcedente'};
 
 const kEfeitoDecisaoGarantia = {
-  'procedente': 'Procedente: o valor continua retido até o financeiro resolver. Ainda não há ação no painel para isso.',
+  'procedente': 'Procedente: escolha a solução. Ela vale só sobre o que ainda não foi liberado ao profissional.',
   'improcedente': 'Improcedente: o valor é liberado ao profissional no ciclo normal.',
 };
+
+const kSolucoesGarantia = {
+  'reembolso_total': 'Reembolso total',
+  'reembolso_parcial': 'Reembolso parcial',
+  'liberar_restante': 'Liberar o restante',
+};
+
+const kPrazoDoRestante = 'O que não for devolvido só é liberado ao profissional após 5 dias úteis.';
 
 const kStatusChamado = {
   'aberto': 'Aberto',
@@ -215,6 +223,31 @@ class _AtendimentoTelaState extends State<AtendimentoTela> {
   }
 }
 
+/// "reembolso_parcial:5000" em linhas legíveis. Formato desconhecido aparece como veio.
+List<Widget> _solucaoGravada(String gravada) {
+  final partes = gravada.split(':');
+  final centavos = partes.length == 2 ? int.tryParse(partes[1]) : null;
+  return [
+    Linha('Solução', _rotulo(kSolucoesGarantia, partes.first)),
+    if (centavos != null) Linha('Devolvido ao cliente', formatarReais(centavos)),
+  ];
+}
+
+const kAguardandoSegunda = 'Aguardando segunda pessoa';
+
+/// Linhas da decisão proposta. Formato desconhecido aparece como veio.
+List<Widget> linhasDaProposta(String proposta, String? euId) {
+  final p = proposta.split('|');
+  if (p.length != 4) return [Linha('Proposta', proposta)];
+  final centavos = int.tryParse(p[2]);
+  return [
+    Linha('Decisão proposta', _rotulo(kDecisoesGarantia, p[0])),
+    if (p[1].isNotEmpty) Linha('Solução proposta', _rotulo(kSolucoesGarantia, p[1])),
+    if (centavos != null) Linha('Valor proposto', formatarReais(centavos)),
+    Linha('Quem propôs', p[3] == euId ? 'Você' : 'Outra pessoa da equipe'),
+  ];
+}
+
 class _DetalheChamado extends StatefulWidget {
   const _DetalheChamado({super.key, required this.chamado, required this.aoMudar, required this.irPara});
 
@@ -323,6 +356,16 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
     final (textoStatus, tom) = chipStatusChamado(c.status);
     final pode = context.pode(Permissao.sacResponder);
     final meu = c.responsavelId != null && c.responsavelId == context.eu?.id;
+    // A garantia decide dinheiro: vale a permissão das disputas. A alçada quem confere é o servidor.
+    final garantia = c.assunto == kAssuntoGarantia;
+    final proposta = garantia && !c.encerrado ? c.garantiaProposta : null;
+    final euPropus = proposta != null && proposta.split('|').last == context.eu?.id;
+    final podeEncerrar = !garantia
+        ? pode && !c.contestacaoRetencao
+        : context.pode(Permissao.disputasDecidir) &&
+            (proposta == null || (!euPropus && context.pode(Permissao.disputasSegundaPessoa)));
+    final botaoEncerrar = BotaoTrato.secundario(proposta == null ? 'Encerrar' : 'Decidir como segunda pessoa',
+        aoPressionar: _enviando ? null : _encerrar);
     return ListView(
       padding: const EdgeInsets.all(EspacosTrato.x6),
       children: [
@@ -356,7 +399,16 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
         if (c.encerradoEm != null) Linha('Encerrado em', formatarData(c.encerradoEm!)),
         if (c.garantiaDecisao case final d?) ...[
           Linha('Decisão da garantia', kDecisoesGarantia[d] ?? d),
-          if (kEfeitoDecisaoGarantia[d] case final efeito?) Text(efeito, style: TipografiaTrato.legenda),
+          if (d == 'improcedente') Text(kEfeitoDecisaoGarantia[d]!, style: TipografiaTrato.legenda),
+        ],
+        if (c.garantiaSolucao case final gravada?) ..._solucaoGravada(gravada),
+        if (c.assunto == kAssuntoGarantia && !c.encerrado)
+          if (c.garantiaNaoLiberadoCentavos case final teto?) Linha('Ainda não liberado (teto)', formatarReais(teto)),
+        if (proposta != null) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          const BannerInfo('Acima da alçada de quem propôs. O chamado segue aberto e nada foi movido.',
+              titulo: '$kAguardandoSegunda.', tom: Tom.alerta),
+          ...linhasDaProposta(proposta, context.eu?.id),
         ],
         if (c.contestacaoRetencao) ...[
           const SizedBox(height: EspacosTrato.x3),
@@ -420,9 +472,13 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
           BannerInfo(_erro!, titulo: 'Não foi feito.', tom: Tom.erro),
         ],
         const SizedBox(height: EspacosTrato.x4),
-        if (!pode)
-          const BannerInfo('Seu papel acompanha o atendimento, mas não responde.')
-        else if (c.encerrado)
+        if (!pode) ...[
+          const BannerInfo('Seu papel acompanha o atendimento, mas não responde.'),
+          if (!c.encerrado && garantia && podeEncerrar) ...[
+            const SizedBox(height: EspacosTrato.x2),
+            Align(alignment: Alignment.centerLeft, child: botaoEncerrar),
+          ],
+        ] else if (c.encerrado)
           const BannerInfo('Chamado encerrado.')
         else ...[
           Wrap(
@@ -431,8 +487,7 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
             children: [
               if (!meu) BotaoTrato.secundario('Assumir', aoPressionar: _enviando ? null : _assumir),
               BotaoTrato.secundario('Estender prazo', aoPressionar: _enviando ? null : _prazo),
-              if (!c.contestacaoRetencao)
-                BotaoTrato.secundario('Encerrar', aoPressionar: _enviando ? null : _encerrar),
+              if (podeEncerrar) botaoEncerrar,
             ],
           ),
           const SizedBox(height: EspacosTrato.x4),

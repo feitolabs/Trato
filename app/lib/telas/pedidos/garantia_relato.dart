@@ -49,7 +49,42 @@ class SituacaoRelatoGarantia {
       !podeAbrir && !emAberto && prazoAte != null && agora.isAfter(prazoAte!);
 }
 
+/// O relato visto pelo profissional (Termos 8.5 e 8.7).
+class ManifestacaoGarantia {
+  const ManifestacaoGarantia({
+    required this.protocolo,
+    required this.relato,
+    this.podeManifestar = false,
+    this.decisao,
+    this.contestarAte,
+  });
+
+  factory ManifestacaoGarantia.deJson(Object? json) {
+    final j = json is Map ? json : const {};
+    String texto(Object? v) => v is String ? v.trim() : '';
+    final decisao = texto(j['decisao']);
+    return ManifestacaoGarantia(
+      protocolo: texto(j['protocolo']),
+      relato: texto(j['relato']),
+      podeManifestar: j['pode_manifestar'] == true,
+      decisao: decisao.isEmpty ? null : decisao,
+      contestarAte: DateTime.tryParse('${j['contestar_ate']}'),
+    );
+  }
+
+  final String protocolo;
+  final String relato;
+  final bool podeManifestar;
+  final String? decisao;
+  final DateTime? contestarAte;
+}
+
 abstract interface class ServicoGarantiaRelato {
+  /// Lado do profissional. Nulo: sem relato (404), sem acesso ou servidor sem a rota.
+  Future<ManifestacaoGarantia?> verManifestacao(String pedidoId);
+
+  Future<ManifestacaoGarantia> manifestar(String pedidoId, String texto);
+
   /// Nulo: nada a mostrar (servidor sem a rota, indisponível ou pessoa sem acesso).
   Future<SituacaoRelatoGarantia?> ver(String pedidoId);
 
@@ -71,6 +106,22 @@ class ServicoGarantiaRelatoApi implements ServicoGarantiaRelato {
 
   static String _rota(String pedidoId) =>
       '/v1/pedidos/$pedidoId/garantia/relato';
+
+  @override
+  Future<ManifestacaoGarantia?> verManifestacao(String pedidoId) async {
+    try {
+      return ManifestacaoGarantia.deJson(await _api.get('${_rota(pedidoId)}/manifestacao'));
+    } on ErroTrato catch (e) {
+      if (const {403, 404, 503}.contains(e.codigoHttp)) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<ManifestacaoGarantia> manifestar(String pedidoId, String texto) async =>
+      ManifestacaoGarantia.deJson(
+        await _api.post('${_rota(pedidoId)}/manifestacao', corpo: {'texto': texto}),
+      );
 
   @override
   Future<SituacaoRelatoGarantia?> ver(String pedidoId) async {
@@ -382,6 +433,159 @@ class _RelatoGarantiaTelaState extends State<RelatoGarantiaTela> {
             aoTocar: _enviar,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// No pedido do profissional: o que o cliente relatou, a resposta dele e a decisão.
+class SecaoManifestacaoGarantia extends StatefulWidget {
+  const SecaoManifestacaoGarantia({
+    super.key,
+    required this.servico,
+    required this.pedidoId,
+    this.aoSuporte,
+  });
+
+  final ServicoGarantiaRelato servico;
+  final String pedidoId;
+  final VoidCallback? aoSuporte;
+
+  @override
+  State<SecaoManifestacaoGarantia> createState() => _SecaoManifestacaoGarantiaState();
+}
+
+class _SecaoManifestacaoGarantiaState extends State<SecaoManifestacaoGarantia> {
+  final _texto = TextEditingController();
+  ManifestacaoGarantia? _caso;
+  var _carregando = true;
+  var _enviando = false;
+  var _enviada = false;
+  String? _erroCarga;
+  String? _erroEnvio;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregar();
+  }
+
+  @override
+  void dispose() {
+    _texto.dispose();
+    super.dispose();
+  }
+
+  Future<void> _carregar() async {
+    setState(() {
+      _carregando = true;
+      _erroCarga = null;
+    });
+    try {
+      final caso = await widget.servico.verManifestacao(widget.pedidoId);
+      if (mounted) setState(() => _caso = caso);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _erroCarga =
+            e is ErroTrato ? e.mensagem : 'Não deu para consultar a garantia. Tente de novo.');
+      }
+    } finally {
+      if (mounted) setState(() => _carregando = false);
+    }
+  }
+
+  Future<void> _enviar() async {
+    if (_enviando) return;
+    final texto = _texto.text.trim();
+    if (texto.length < 10 || texto.length > 2000) {
+      setState(() => _erroEnvio = 'Escreva a sua versão em 10 a 2000 letras.');
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _enviada = false;
+      _erroEnvio = null;
+    });
+    try {
+      final caso = await widget.servico.manifestar(widget.pedidoId, texto);
+      if (!mounted) return;
+      _texto.clear();
+      setState(() {
+        _caso = caso;
+        _enviada = true;
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _erroEnvio =
+          e is ErroTrato ? e.mensagem : 'Não foi possível enviar. Tente de novo.');
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cores;
+    final secundario = TipografiaTrato.corpoPequeno.copyWith(color: c.textoSecundario);
+    final erro = secundario.copyWith(color: c.vermelhoTexto);
+    final caso = _caso;
+    if (caso == null) {
+      if (_carregando) return const Center(child: CircularProgressIndicator());
+      if (_erroCarga == null) return const SizedBox.shrink();
+      return Column(children: [
+        Text(_erroCarga!, style: secundario),
+        BotaoLink(texto: 'Tentar de novo', aoTocar: _carregar),
+      ]);
+    }
+    final ate = caso.contestarAte?.toLocal();
+    return Padding(
+      padding: const EdgeInsets.only(top: EspacosTrato.x4),
+      child: CartaoTrato(
+        key: const ValueKey('manifestacao-garantia'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Problema relatado na garantia', style: TipografiaTrato.tituloCartao),
+            Text('Protocolo: ${caso.protocolo}', style: secundario),
+            const SizedBox(height: EspacosTrato.x2),
+            Text(caso.relato, style: TipografiaTrato.corpo),
+            if (caso.decisao != null) ...[
+              const SizedBox(height: EspacosTrato.x3),
+              Text('Decisão da equipe', style: TipografiaTrato.corpoForte),
+              Text(caso.decisao!, style: TipografiaTrato.corpo),
+            ],
+            if (!caso.podeManifestar) ...[
+              const SizedBox(height: EspacosTrato.x2),
+              Text(
+                ate == null
+                    ? 'Este caso foi encerrado.'
+                    : 'Para contestar, fale com o suporte até ${diaMesDoAparelho(ate)}.',
+                style: secundario,
+              ),
+              if (widget.aoSuporte != null)
+                BotaoLink(texto: 'Falar com o suporte', aoTocar: widget.aoSuporte!),
+            ] else ...[
+              const SizedBox(height: EspacosTrato.x3),
+              CampoLongo(
+                rotulo: 'Sua versão',
+                controlador: _texto,
+                linhas: 4,
+                aoMudar: (_) => setState(() => _erroEnvio = null),
+              ),
+              Text('Só a equipe do Trato lê.', style: secundario),
+              if (_erroEnvio != null)
+                Semantics(liveRegion: true, child: Text(_erroEnvio!, style: erro)),
+              if (_enviada) Text('Sua resposta foi enviada.', style: secundario),
+              const SizedBox(height: EspacosTrato.x2),
+              BotaoPrimario(
+                key: const ValueKey('enviar-manifestacao'),
+                texto: 'Enviar resposta',
+                carregando: _enviando,
+                aoTocar: _enviar,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
