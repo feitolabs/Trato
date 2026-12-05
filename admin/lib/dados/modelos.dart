@@ -1584,6 +1584,8 @@ class Chamado {
     this.responsavelId,
     this.responsavelNome,
     this.contestacaoRetencao = false,
+    this.checkinOffline = false,
+    this.checkinReconhecido = false,
     this.novoPrazoAte,
     this.motivoExtensao,
     this.primeiraRespostaEm,
@@ -1613,6 +1615,10 @@ class Chamado {
 
   /// Contestação de retenção: não se encerra pelo atendimento (quem marca é o backend).
   final bool contestacaoRetencao;
+
+  /// Caso de check-in sem internet (22.3). [checkinReconhecido] só vem no detalhe.
+  final bool checkinOffline;
+  final bool checkinReconhecido;
   final DateTime? novoPrazoAte;
   final String? motivoExtensao;
   final DateTime? primeiraRespostaEm;

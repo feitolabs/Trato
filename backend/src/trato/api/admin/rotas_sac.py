@@ -6,12 +6,15 @@ decisão de outro analista (`/v1/admin/ausencias/{pedido_id}/contestacao/decisao
 
 from __future__ import annotations
 
+import threading
+from contextlib import nullcontext
 from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from trato.api import checkin_offline
 from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admin
 from trato.api.admin.modelos import Pagina
 from trato.api.admin.papeis import Permissao
@@ -26,6 +29,7 @@ from trato.api.rotas_sac import (
 )
 from trato.financeiro import periodo
 from trato.notificacoes.eventos import Evento
+from trato.pedidos.estados import Estado
 from trato.persistencia.chamados import ASSUNTO as ASSUNTO_CONTESTACAO
 from trato.persistencia.sac import ENCERRADO, Chamado, Filtro, MensagemChamado
 
@@ -73,6 +77,12 @@ class EncerrarIn(BaseModel):
     mensagem: str = Field(min_length=10, max_length=4000, description="Resposta final ao usuário.")
 
 
+class ReconhecerCheckinIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: str = Field(min_length=10, max_length=4000, description="Nota interna e auditoria.")
+
+
 class ChamadoAdminOut(BaseModel):
     id: str
     protocolo: str
@@ -90,6 +100,7 @@ class ChamadoAdminOut(BaseModel):
     responsavel_id: str | None = None
     responsavel_nome: str | None = None
     contestacao_retencao: bool = False
+    checkin_offline: bool = Field(False, description="Caso de check-in sem internet (22.3).")
     responder_ate: datetime
     novo_prazo_ate: datetime | None = None
     motivo_extensao: str | None = None
@@ -108,6 +119,7 @@ class MensagemAdminOut(BaseModel):
 
 
 class ChamadoAdminDetalheOut(ChamadoAdminOut):
+    checkin_reconhecido: bool = False
     mensagens: list[MensagemAdminOut]
 
 
@@ -130,12 +142,14 @@ def _out(contexto: Contexto, c: Chamado, nomes: dict[str, str]) -> ChamadoAdminO
             "atrasado",
             "responsavel_nome",
             "contestacao_retencao",
+            "checkin_offline",
         )
     }
     return ChamadoAdminOut(
         **campos,
         responsavel_nome=nomes.get((c.responsavel_id or "").replace("-", "")),
         contestacao_retencao=eh_contestacao_de_retencao(c),
+        checkin_offline=checkin_offline.eh_caso_de_checkin(c),
         solicitante=nomes.get((c.usuario_id or "").replace("-", ""))
         or c.nome_contato
         or c.contato
@@ -158,6 +172,8 @@ def _detalhe(contexto: Contexto, admin: AdminContexto, chamado_id: str) -> Chama
     c = _obter(contexto, chamado_id)
     return ChamadoAdminDetalheOut(
         **_out(contexto, c, _nomes(admin, [c])).model_dump(),
+        checkin_reconhecido=checkin_offline.eh_caso_de_checkin(c)
+        and checkin_offline.reconhecido(contexto, chamado_id),
         mensagens=[
             MensagemAdminOut(
                 id=m.id or "",
@@ -400,6 +416,73 @@ def novo_prazo(
             raise HTTPException(409, "Este chamado está encerrado.")
         _auditar(admin, operador, "prazo", chamado_id, motivo, novo_prazo_ate=ate.isoformat())
         _avisar(contexto, chamado, Evento.SAC_PRAZO, f"prazo:{int(ate.timestamp())}", texto)
+    return _detalhe(contexto, admin, chamado_id)
+
+
+_TRAVA_RECONHECIMENTO = threading.Lock()  # em memória não há trava de linha
+
+
+@router.post(
+    "/{chamado_id}/reconhecer-checkin",
+    response_model=ChamadoAdminDetalheOut,
+    summary="Reconhecer o check-in sem internet: a falta desta visita não é registrada (22.3)",
+    description="Não muda o pedido nem move dinheiro. Repetir devolve 200 sem nova auditoria.",
+)
+def reconhecer_checkin(
+    chamado_id: str,
+    corpo: ReconhecerCheckinIn,
+    operador: Operador = Depends(exigir(Permissao.SAC_RESPONDER)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+) -> ChamadoAdminDetalheOut:
+    chamado = _obter(contexto, chamado_id)
+    motivo = corpo.motivo.strip()
+    if len(motivo) < 10:
+        raise HTTPException(422, "Explique por que o check-in foi reconhecido.")
+    if not checkin_offline.eh_caso_de_checkin(chamado):
+        raise HTTPException(409, "Este chamado não é de check-in sem internet.")
+    pedido_id = str(chamado.pedido_id)
+    travar = getattr(contexto.pedidos, "travar", None)
+    novo = False
+    with _TRAVA_RECONHECIMENTO if travar is None else nullcontext(), contexto.transacao():
+        if travar is not None:  # a falta automática usa a mesma trava
+            travar(pedido_id)
+        pedido = contexto.pedidos.obter(pedido_id)
+        if pedido is None:
+            raise HTTPException(404, "Pedido não encontrado.")
+        if operador.id in (pedido.cliente_id, pedido.profissional_id, chamado.usuario_id):
+            raise HTTPException(403, "Ninguém decide o próprio caso.")
+        if not checkin_offline.reconhecido(contexto, chamado_id):
+            if pedido.estado is not Estado.AGENDADO:
+                raise HTTPException(
+                    409,
+                    "O pedido já não está agendado (a falta ou outra mudança já foi registrada). "
+                    "Nada foi alterado nem devolvido.",
+                )
+            if not checkin_offline.da_visita_atual(chamado, pedido):
+                raise HTTPException(409, "A visita foi remarcada: este chamado é da data antiga.")
+            agora = contexto.agora()
+            mensagem = MensagemChamado(
+                "sistema",
+                f"{checkin_offline.MARCA_RECONHECIDO} {motivo}",
+                agora,
+                interna=True,
+            )
+            if not contexto.sac.mudar(chamado_id, {}, mensagem):
+                raise HTTPException(409, "Este chamado está encerrado: a falta já ficou liberada.")
+            _auditar(
+                admin, operador, "checkin_reconhecido", chamado_id, motivo[:500],
+                pedido_id=pedido_id,
+            )  # fmt: skip
+            novo = True
+    if novo:
+        _avisar(
+            contexto,
+            chamado,
+            Evento.SAC_RESPOSTA,
+            "checkin-reconhecido",
+            "o seu check-in foi reconhecido; a falta desta visita não será registrada.",
+        )
     return _detalhe(contexto, admin, chamado_id)
 
 

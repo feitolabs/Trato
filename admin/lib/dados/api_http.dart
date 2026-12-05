@@ -2180,6 +2180,10 @@ class ApiAdminHttp implements ApiAdmin {
   Future<Chamado> encerrarChamado(String id, {required String mensagem}) =>
       _acaoChamado('POST', '/$id/encerrar', {'mensagem': mensagem});
 
+  @override
+  Future<Chamado> reconhecerCheckin(String id, {required String motivo}) =>
+      _acaoChamado('POST', '/$id/reconhecer-checkin', {'motivo': motivo});
+
   Chamado _chamado(Map<String, dynamic> c) {
     DateTime? data(String k) => c[k] == null ? null : _data(c[k]);
     return Chamado(
@@ -2200,6 +2204,8 @@ class ApiAdminHttp implements ApiAdmin {
       responsavelId: c['responsavel_id'] as String?,
       responsavelNome: c['responsavel_nome'] as String?,
       contestacaoRetencao: c['contestacao_retencao'] == true,
+      checkinOffline: c['checkin_offline'] == true,
+      checkinReconhecido: c['checkin_reconhecido'] == true,
       novoPrazoAte: data('novo_prazo_ate'),
       motivoExtensao: c['motivo_extensao'] as String?,
       primeiraRespostaEm: data('primeira_resposta_em'),

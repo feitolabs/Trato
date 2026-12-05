@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:trato_admin/componentes/base.dart';
 import 'package:trato_admin/dados/api_http.dart';
+import 'package:trato_admin/telas/atendimento_modais.dart';
 import 'package:trato_admin/dados/modelos.dart';
 
 import 'ajuda.dart';
@@ -17,6 +19,8 @@ Chamado exemplo({
   String? responsavel,
   String? usuario,
   bool retencao = false,
+  bool checkin = false,
+  bool reconhecido = false,
   String? responsavelNome,
 }) =>
     Chamado(
@@ -32,6 +36,8 @@ Chamado exemplo({
       responsavelId: responsavel,
       responsavelNome: responsavelNome,
       contestacaoRetencao: retencao,
+      checkinOffline: checkin,
+      checkinReconhecido: reconhecido,
       usuarioId: usuario,
       contato: '31 0000-0000',
     );
@@ -54,6 +60,54 @@ Finder campoNoModal(String rotulo) =>
     find.descendant(of: find.byType(Dialog), matching: find.widgetWithText(TextField, rotulo));
 
 void main() {
+  for (final largura in [1400.0, 360.0]) {
+    testWidgets('check-in: aviso, motivo e confirmação em ${largura.toInt()} px', (tester) async {
+      final api = ApiFake()..chamados = [exemplo(checkin: true)];
+      await abrirPainel(tester, papel: 'atendente_n1', api: api, largura: largura, secao: largura < 600 ? null : 'atendimento');
+      if (largura < 600) {
+        await tester.tap(find.text('Mais'));
+        await tester.pumpAndSettle();
+        await tocarNoMais(tester, 'atendimento');
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('SAC-EXEMPLO-000031').first);
+        await tester.pumpAndSettle();
+      }
+      await tocar(tester, find.text('Reconhecer check-in'));
+      Finder noCorpo(Finder f) => find.descendant(of: find.byType(CorpoModal), matching: f);
+      await tester.enterText(noCorpo(find.byType(TextField)), 'curto');
+      await tester.pumpAndSettle();
+      await tester.tap(noCorpo(find.text('Confirmar reconhecimento')));
+      await tester.pumpAndSettle();
+      expect(api.chamadasSac, isEmpty);
+      api.falhaChamado = const ErroApi('A visita foi remarcada.', status: 409);
+      await tester.enterText(noCorpo(find.byType(TextField)), '  Foto da chegada confere  ');
+      await tester.pumpAndSettle();
+      await tester.tap(noCorpo(find.text('Confirmar reconhecimento')));
+      await tester.pumpAndSettle();
+      expect(noCorpo(find.textContaining('A visita foi remarcada.', findRichText: true)), findsOneWidget);
+      api.falhaChamado = null;
+      await tester.tap(noCorpo(find.text('Confirmar reconhecimento')));
+      await tester.pumpAndSettle();
+      expect(api.chamadasSac.last.$1, 'reconhecer-checkin');
+      expect(api.chamadasSac.last.$2, {'motivo': 'Foto da chegada confere'});
+      expect(find.byType(CorpoModal), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('check-in: encerrar sem reconhecer avisa', (tester) async {
+    await abrir(tester, api: ApiFake()..chamados = [exemplo(checkin: true)]);
+    await tocar(tester, find.text('Encerrar'));
+    expect(find.descendant(of: find.byType(CorpoModal), matching: find.textContaining(kAvisoEncerrarCheckin, findRichText: true)),
+        findsOneWidget);
+  });
+
+  testWidgets('check-in já reconhecido ou papel sem resposta: sem botão', (tester) async {
+    await abrir(tester, api: ApiFake()..chamados = [exemplo(checkin: true, reconhecido: true)]);
+    await rolarListaAte(tester, find.textContaining('Check-in reconhecido', findRichText: true));
+    expect(find.text('Reconhecer check-in'), findsNothing);
+  });
+
   testWidgets('fila com selo atrasado, nota interna marcada e filtros enviados ao servidor', (tester) async {
     final api = await abrir(tester);
     expect(find.text('Atrasado'), findsWidgets);

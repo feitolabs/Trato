@@ -2273,6 +2273,10 @@ class ApiFake implements ApiAdmin {
       _sac('encerrar', id, {'mensagem': mensagem});
 
   @override
+  Future<Chamado> reconhecerCheckin(String id, {required String motivo}) =>
+      _sac('reconhecer-checkin', id, {'motivo': motivo});
+
+  @override
   Future<List<CategoriaAdmin>> listarCategorias() => _ler(() => _categorias, const []);
 
   @override

@@ -24,6 +24,7 @@ import 'dados/fila_offline_arquivo.dart';
 import 'dados/repositorios_trato.dart';
 import 'dados/sessao.dart';
 import 'dados/servico_upload.dart';
+import 'dispositivo/abrir_pdf.dart';
 import 'dispositivo/dispositivo_real.dart';
 import 'dispositivo/folha_cartao.dart';
 import 'dispositivo/servico_camera_real.dart';
@@ -110,6 +111,8 @@ Future<void> main() async {
       (mensagem) => RotasTrato.contaFoiBloqueada(() => navegadorTrato.currentState, mensagem);
   sessaoTrato.aoInativar =
       (mensagem) => RotasTrato.contaFoiInativada(() => navegadorTrato.currentState, mensagem);
+  // Logout ou sessão vencida: não sobra PDF da conta que saiu.
+  sessaoTrato.aoSair.add(apagarPdfsDoAparelho);
   sessaoTrato.aoSair.add(() async {
     RotasTrato.esquecerBloqueio();
     RotasTrato.esquecerInatividade();

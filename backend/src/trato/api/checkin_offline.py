@@ -53,10 +53,35 @@ def _cabe_analise(contexto: Any, pedido: Pedido, capturada_em: datetime) -> bool
     )
 
 
+# Mensagem interna do sistema que grava o reconhecimento (a pessoa e a equipe só escrevem
+# mensagens `usuario`/`equipe`).
+MARCA_RECONHECIDO = "Check-in reconhecido pelo analista."
+
+
+def eh_caso_de_checkin(chamado: Chamado) -> bool:
+    return chamado.pedido_id is not None and chamado.assunto.startswith(PREFIXO_ASSUNTO)
+
+
+def da_visita_atual(chamado: Chamado, pedido: Pedido) -> bool:
+    return pedido.janela is not None and chamado.assunto == _assunto(pedido)
+
+
+def reconhecido(contexto: Any, chamado_id: str) -> bool:
+    return any(
+        m.autor_tipo == "sistema" and m.texto.startswith(MARCA_RECONHECIDO)
+        for m in contexto.sac.mensagens(chamado_id, com_internas=True)
+    )
+
+
 def falta_suspensa(contexto: Any, pedido: Pedido, agora: datetime) -> bool:
-    """Só com o chamado desta visita em aberto e dentro do prazo máximo. Falha ao ler sobe."""
+    """Reconhecido pelo Analista: sempre. Sem isso, só com o chamado desta visita em aberto e
+    dentro do prazo máximo. Falha ao ler sobe."""
     caso = caso_da_visita(contexto, pedido)
-    if caso is None or caso.status == ENCERRADO:
+    if caso is None:
+        return False
+    if reconhecido(contexto, str(caso.id)):
+        return True
+    if caso.status == ENCERRADO:
         return False
     return agora < caso.criado_em + _horas(contexto, CHAVE_SUSPENSAO_MAX, SUSPENSAO_MAX_HORAS)
 
@@ -122,7 +147,8 @@ def encaminhar(
                 "O pedido já estava cancelado por falta do profissional."
                 if pedido.estado is Estado.CANCELADO
                 else "A falta automática desta visita espera a decisão, por prazo limitado: "
-                "encerrar o chamado sem reconhecer o check-in libera a falta."
+                'para impedir a falta, use "Reconhecer check-in" no chamado. Encerrar sem '
+                "reconhecer, ou o fim do prazo, libera a falta."
             )
             caso, _ = contexto.sac.abrir(
                 Chamado(

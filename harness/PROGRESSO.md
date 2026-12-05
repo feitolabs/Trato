@@ -1308,3 +1308,8 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: APP-CHECKIN-OFF entregue (local; relato: analyze ok, +312). Em andamento: BE-CHECKIN-OFF-2, QA-CHECKIN. Aberto baixa: check-out imediato trata toda recusa como codigo errado; backend sem 'codigo' p/ codigo errado.
 - 05/12: BE-CHECKIN-OFF-2 entregue (local; relato: 19 + 269 ok). Em andamento: SEG-LOTE-22 (backend+app), QA-CHECKIN. PENDENTE de decisao do Joao (ele ainda NAO decidiu): apos 72h sem analise, falta reembolsa mesmo com chamado aberto.
 - 05/12: SEG-LOTE-22 pode enviar (antes de producao: media = analista nao tem como reconhecer check-in; 72h x Termos 7.7/22.3). Em andamento: PUB-LOTE-23 (DevOps), QA-CHECKIN.
+- 05/12 16:5x: PUB-LOTE-23 = 2af5f8f (CI 47561294109 em andamento). QA-CHECKIN passou (444 + 104 + 130). Em andamento: BE-CHECKIN-ANALISTA. Depois: painel (Admin), app 429 como tentar depois, limpeza cache/pdf, teste final.
+- 05/12: APP-EMU-3 entregue (local; relato: analyze ok, +127 e +7). Em andamento: BE-CHECKIN-ANALISTA, CI 2af5f8f.
+- 05/12: BE-CHECKIN-ANALISTA entregue (local). Em andamento: ADM-CHECKIN. Depois: Seguranca (backend+app+admin), envio, teste final. PENDENTE Joao: 72h vs 5 dias uteis; check-in reconhecido deixa pedido 'agendado' (por em execucao?). Aberto baixa: conftest.
+- 05/12: ADM-CHECKIN entregue (local). Em andamento: SEG-LOTE-23. Depois: envio, teste final no emulador.
+- 05/12: SEG-LOTE-23 pode enviar. Em andamento: PUB-LOTE-24. Depois do push: BE (avisar cliente no reconhecimento; reservar prefixo em registrar contato), app apagar trato_meus_dados.json. PENDENTE Joao: quem pode reconhecer (N1 ou analista).

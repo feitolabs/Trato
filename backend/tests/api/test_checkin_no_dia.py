@@ -10,6 +10,7 @@ from test_contraproposta import _pedido_com_orcamento
 from test_recorrencias import _executor
 
 from trato.agendador.executor import Adiada, ExecutorContexto
+from trato.api.admin.repositorios import FiltroAuditoria
 from trato.api.checkin_offline import PREFIXO_ASSUNTO
 from trato.financeiro.periodo import BRASILIA
 from trato.pedidos import estados
@@ -201,3 +202,48 @@ def test_o_cliente_e_avisado_uma_vez(amb):
     _reenviar(amb)
     tipos = [n.tipo for n in repo.listar("cli-1", False, 10)]
     assert tipos.count("pedido.checkin_em_analise") == 1
+
+
+# --- o analista reconhece -----------------------------------------------------------------
+
+
+def _reconhecer(amb, chamado_id, quem="t-n1"):
+    return amb.cliente.post(
+        f"/v1/admin/chamados/{chamado_id}/reconhecer-checkin",
+        json={"motivo": "As fotos e a conversa mostram que ele estava lá."},
+        headers=cab(quem),
+    )
+
+
+def _auditorias(amb):
+    itens, _ = amb.admin.auditoria.listar(FiltroAuditoria(acao="suporte."), 20, 0)
+    return [a for a in itens if a.acao == "suporte.chamado_checkin_reconhecido"]
+
+
+def test_reconhecido_nao_vira_falta_nem_depois_de_encerrar_ou_do_prazo(amb):
+    _visita_de_ontem(amb)
+    _reenviar(amb)
+    (chamado,) = _chamados(amb)
+    lancamentos = list(amb.contexto.ledger.lancamentos())
+    r = _reconhecer(amb, chamado.id)
+    assert r.status_code == 200, r.text
+    assert r.json()["checkin_offline"] and r.json()["checkin_reconhecido"]
+    assert _reconhecer(amb, chamado.id).status_code == 200
+    assert len(_auditorias(amb)) == 1  # repetir não duplica
+    amb.contexto.sac.mudar(chamado.id, {"status": "encerrado", "encerrado_em": AGORA})
+    assert _reconhecer(amb, chamado.id).status_code == 200
+    assert _falta_automatica(amb, AGORA + timedelta(days=30)) is Estado.AGENDADO
+    assert list(amb.contexto.ledger.lancamentos()) == lancamentos
+
+
+def test_reconhecer_tem_limites(amb):
+    _visita_de_ontem(amb)
+    _reenviar(amb)
+    (chamado,) = _chamados(amb)
+    for quem in ("t-prof", "t-cliente", "t-financeiro"):
+        assert _reconhecer(amb, chamado.id, quem).status_code == 403, quem
+    amb.contexto.sac.mudar(chamado.id, {"status": "encerrado", "encerrado_em": AGORA})
+    assert _reconhecer(amb, chamado.id).status_code == 409  # encerrado sem reconhecer
+    assert _falta_automatica(amb) is Estado.CANCELADO
+    assert _reconhecer(amb, chamado.id).status_code == 409  # falta já registrada
+    assert _auditorias(amb) == []

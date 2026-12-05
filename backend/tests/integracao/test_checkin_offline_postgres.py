@@ -9,10 +9,11 @@ from datetime import timedelta
 import pytest
 
 from trato.agendador.executor import Adiada, ExecutorContexto
+from trato.api import checkin_offline
 from trato.pedidos import estados
 from trato.pedidos.estados import Acao, Ator, Estado, Papel, ProvaPagamento
 from trato.pedidos.estados import _exigir_dia_da_visita as REGRA_DO_DIA
-from trato.persistencia.sac import Filtro
+from trato.persistencia.sac import Filtro, MensagemChamado
 from trato.rotinas.regras import AcaoRotina, TipoAcaoRotina
 
 from .test_fluxo_postgres import abrir_pedido, acao, agora, enviar_orcamento
@@ -69,3 +70,13 @@ def test_reenvio_recusado_pelo_dia_abre_chamado_e_segura_a_falta(cenario, monkey
     with pytest.raises(Adiada):
         ExecutorContexto(c.contexto, None).executar(falta, depois)
     assert c.contexto.pedidos.obter(pedido_id).estado is Estado.AGENDADO
+
+    # o analista reconhece: fica gravado no banco, sem prazo e sem mexer no pedido
+    caso = checkin_offline.caso_da_visita(c.contexto, c.contexto.pedidos.obter(pedido_id))
+    marca = MensagemChamado(
+        "sistema", f"{checkin_offline.MARCA_RECONHECIDO} teste", depois, interna=True
+    )
+    assert c.contexto.sac.mudar(str(caso.id), {}, marca)
+    assert checkin_offline.falta_suspensa(
+        c.contexto, c.contexto.pedidos.obter(pedido_id), depois + timedelta(days=60)
+    )

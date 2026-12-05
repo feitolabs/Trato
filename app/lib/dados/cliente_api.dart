@@ -272,6 +272,15 @@ class ClienteApi {
       );
     }
     if (codigo == 501) throw ErroTrato.indisponivel;
+    // 429: bloqueio temporário, não é recusa. O que está guardado fica para tentar depois.
+    if (codigo == 429) {
+      throw ErroTrato(
+        TipoErro.servidor,
+        _detalhe(resposta) ?? 'Muitas tentativas. Espere um pouco e tente de novo.',
+        codigoHttp: codigo,
+        codigo: _codigoErro(resposta),
+      );
+    }
     if (codigo >= 500) {
       final cod = _codigoErro(resposta);
       if (cod != null) {

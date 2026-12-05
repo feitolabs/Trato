@@ -367,6 +367,9 @@ abstract interface class ApiAdmin {
   Future<Chamado> responderChamado(String id, {required String texto, bool interna = false, bool aguardarUsuario = false});
   Future<Chamado> estenderPrazoChamado(String id, {required DateTime ate, required String motivo});
   Future<Chamado> encerrarChamado(String id, {required String mensagem});
+
+  /// Check-in sem internet (22.3): a falta desta visita não é registrada. Motivo de 10 a 4000.
+  Future<Chamado> reconhecerCheckin(String id, {required String motivo});
   Future<List<CategoriaAdmin>> listarCategorias();
   Future<CategoriaAdmin> criarCategoria({
     required String nome,

@@ -30,6 +30,16 @@ Future<bool> abrirNovoPrazo(BuildContext context, Chamado chamado) async =>
 Future<bool> abrirEncerramento(BuildContext context, Chamado chamado) async =>
     await mostrarModal<bool>(context, construir: (_) => _ModalEncerrar(chamado)) ?? false;
 
+const kAvisoEncerrarCheckin =
+    'Encerrar sem reconhecer o check-in libera o registro da falta desta visita e o reembolso.';
+
+const kEfeitoReconhecerCheckin = 'A falta desta visita não será registrada e o usuário é avisado. O pedido não muda '
+    'e nenhum dinheiro é movido.';
+
+/// Check-in sem internet (22.3). Devolve true se o backend aceitou.
+Future<bool> abrirReconhecimentoDeCheckin(BuildContext context, Chamado chamado) async =>
+    await mostrarModal<bool>(context, construir: (_) => _ModalCheckin(chamado)) ?? false;
+
 /// Contato por telefone, e-mail ou WhatsApp. Depois de registrar mostra o protocolo.
 Future<bool> abrirRegistroDeContato(BuildContext context) async =>
     await mostrarModal<bool>(context, largura: 560, construir: (_) => const _ModalContato()) ?? false;
@@ -148,6 +158,10 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
       consequencia: 'A mensagem é a resposta final ao usuário. Encerrado não recebe novas mensagens.',
       filhos: [
         ...avisoDeErro(),
+        if (widget.chamado.checkinOffline && !widget.chamado.checkinReconhecido) ...[
+          const BannerInfo(kAvisoEncerrarCheckin, tom: Tom.alerta),
+          const SizedBox(height: EspacosTrato.x3),
+        ],
         CampoMotivo(controle: _mensagem, aoMudar: () => setState(() {}), rotulo: 'Resposta final ao usuário'),
         if (widget.chamado.usuarioId == null) ...[
           const SizedBox(height: EspacosTrato.x2),
@@ -172,6 +186,59 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
                   }),
         ),
       ],
+    );
+  }
+}
+
+class _ModalCheckin extends StatefulWidget {
+  const _ModalCheckin(this.chamado);
+  final Chamado chamado;
+
+  @override
+  State<_ModalCheckin> createState() => _ModalCheckinState();
+}
+
+class _ModalCheckinState extends State<_ModalCheckin> with _Envio {
+  final _motivo = TextEditingController();
+
+  @override
+  void dispose() {
+    _motivo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tamanho = _motivo.text.trim().length;
+    final valido = tamanho >= kMotivoMinimo && tamanho <= 4000;
+    return PopScope(
+      canPop: !enviando,
+      child: CorpoModal(
+        titulo: 'Reconhecer o check-in do chamado ${widget.chamado.protocolo}?',
+        consequencia: kEfeitoReconhecerCheckin,
+        filhos: [
+          ...avisoDeErro(),
+          CampoMotivo(controle: _motivo, aoMudar: () => setState(() {}), rotulo: 'Motivo (nota interna)'),
+          const SizedBox(height: EspacosTrato.x3),
+          const AvisoAuditoria(),
+        ],
+        acoes: [
+          BotaoTrato.secundario('Cancelar', aoPressionar: enviando ? null : () => Navigator.of(context).pop(false)),
+          BotaoTrato.primario(
+            'Confirmar reconhecimento',
+            carregando: enviando,
+            rotuloCarregando: 'Enviando',
+            aoPressionar: !valido || enviando
+                ? null
+                : () => enviar(() async {
+                      await context.api.reconhecerCheckin(widget.chamado.id, motivo: _motivo.text.trim());
+                      if (!context.mounted) return;
+                      mostrarAviso(context, 'Check-in reconhecido.');
+                      Navigator.of(context).pop(true);
+                    }),
+          ),
+        ],
+      ),
     );
   }
 }

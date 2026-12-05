@@ -169,6 +169,7 @@ class _AtendimentoTelaState extends State<AtendimentoTela> {
                           ],
                           chips: [
                             if (c.atrasado) const ChipEstado('Atrasado', tom: Tom.erro),
+                            if (c.checkinOffline) const ChipEstado('Check-in sem internet', tom: Tom.info),
                             ChipEstado(texto, tom: tom),
                             if (c.prioridade == 'alta' || c.prioridade == 'urgente')
                               ChipEstado('Prioridade ${c.prioridade}', tom: Tom.alerta),
@@ -294,6 +295,12 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
     if (await abrirEncerramento(context, widget.chamado) && mounted) await widget.aoMudar();
   }
 
+  Future<void> _reconhecerCheckin() async {
+    // Relê mesmo ao cancelar: depois de um 409 o caso pode ter mudado no servidor.
+    await abrirReconhecimentoDeCheckin(context, widget.chamado);
+    if (mounted) await widget.aoMudar();
+  }
+
   void _irParaAusencias() {
     Navigator.of(context).popUntil((r) => r.isFirst);
     widget.irPara?.call('ausencias');
@@ -360,6 +367,25 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
             child: BotaoTrato.secundario('Registrar contestação de disputa',
                 aoPressionar: () => abrirRegistroDeContestacaoDeDisputa(context, c)),
           ),
+        ],
+        if (c.checkinOffline) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          if (c.checkinReconhecido)
+            const BannerInfo('Check-in reconhecido: a falta desta visita não será registrada.', tom: Tom.ok)
+          else if (c.encerrado)
+            const BannerInfo('Encerrado sem reconhecer o check-in: a falta e o reembolso ficaram liberados.',
+                tom: Tom.alerta)
+          else ...[
+            const BannerInfo(kAvisoEncerrarCheckin, titulo: 'Check-in sem internet.', tom: Tom.alerta),
+            if (pode) ...[
+              const SizedBox(height: EspacosTrato.x2),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: BotaoTrato.primario('Reconhecer check-in',
+                    aoPressionar: _enviando ? null : _reconhecerCheckin),
+              ),
+            ],
+          ],
         ],
         const SizedBox(height: EspacosTrato.x5),
         Text('Mensagens', style: TipografiaTrato.secao),
