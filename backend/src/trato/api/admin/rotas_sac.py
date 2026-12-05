@@ -28,8 +28,10 @@ from trato.api.garantia_relato import (
     MARCA_SOLUCAO,
     PREFIXO_CONTESTACAO,
     PROCEDENTE,
+    REVISTA,
     anexos_citados,
     assunto_de_garantia,
+    contestacoes_do_relato,
     contestar_ate,
     decidido_por,
     decisao_do_relato,
@@ -104,6 +106,11 @@ class EncerrarIn(BaseModel):
         description="Obrigatória se `procedente` (8.6). Só sobre o que ainda não foi liberado.",
     )
     valor_centavos: StrictInt | None = Field(None, gt=0, description="Só em reembolso_parcial.")
+    resultado: Literal["mantida", "revista"] | None = Field(
+        None,
+        description="Só na contestação (8.7), no lugar de `decisao`. `revista` exige `solucao`; "
+        "se quem contestou foi o profissional, só `liberar_restante`.",
+    )
 
 
 class ReconhecerCheckinIn(BaseModel):
@@ -167,7 +174,10 @@ class MensagemAdminOut(BaseModel):
 
 class ChamadoAdminDetalheOut(ChamadoAdminOut):
     checkin_reconhecido: bool = False
-    garantia_decisao: Literal["procedente", "improcedente"] | None = None
+    garantia_decisao: Literal["procedente", "improcedente", "mantida", "revista"] | None = None
+    contestacao_de: Literal["cliente", "profissional"] | None = Field(
+        None, description="Só na contestação da garantia: quem contestou."
+    )
     garantia_solucao: str | None = Field(None, description="`<solucao>:<centavos devolvidos>`.")
     garantia_proposta: str | None = Field(
         None,
@@ -233,6 +243,7 @@ def _detalhe(contexto: Contexto, admin: AdminContexto, chamado_id: str) -> Chama
         garantia_decisao=decisao_do_relato(contexto, chamado_id)
         if assunto_de_garantia(c)
         else None,
+        contestacao_de=_quem_contestou(contexto, c) if eh_contestacao_de_garantia(c) else None,
         garantia_solucao=solucao_do_relato(contexto, chamado_id)
         if assunto_de_garantia(c)
         else None,
@@ -681,7 +692,7 @@ def encerrar(
     if assunto_de_garantia(chamado):
         servico = getattr(request.app.state, "servico_pagamento", None)
         return _encerrar_garantia(contexto, admin, operador, chamado, corpo, mensagem, servico)
-    if corpo.decisao is not None or corpo.solucao or corpo.valor_centavos:
+    if corpo.decisao is not None or corpo.solucao or corpo.valor_centavos or corpo.resultado:
         raise HTTPException(422, "Decisão só existe no relato de garantia.")
     agora = contexto.agora()
     with contexto.transacao():
@@ -698,6 +709,27 @@ def encerrar(
         _auditar(admin, operador, "encerrado", chamado_id, mensagem[:500])
         _avisar(contexto, chamado, Evento.SAC_RESPOSTA, "encerrado", "o atendimento foi encerrado.")
     return _detalhe(contexto, admin, chamado_id)
+
+
+def _quem_contestou(contexto: Contexto, chamado: Chamado) -> str:
+    pedido = contexto.pedidos.obter(str(chamado.pedido_id))
+    do_profissional = pedido is not None and chamado.usuario_id == pedido.profissional_id
+    return "profissional" if do_profissional else "cliente"
+
+
+def _impedidos(contexto: Contexto, contestacao: Chamado) -> set[str]:
+    """Quem não julga esta contestação: quem decidiu ou propôs a decisão contestada, e quem
+    respondeu (ou propôs a resposta de) outra contestação da mesma decisão."""
+    relato = relato_contestado(contexto, contestacao)
+    if relato is None:
+        return set()
+    outras = [c for c in contestacoes_do_relato(contexto, relato) if c.id != contestacao.id]
+    quem: set[str] = set()
+    for c in (relato, *outras):
+        decisor = decidido_por(contexto, str(c.id))
+        proposta = proposta_do_relato(contexto, str(c.id))
+        quem |= {x for x in (decisor, proposta[3] if proposta else None) if x}
+    return quem
 
 
 def _nao_liberado(contexto: Contexto, pedido_id: str | None) -> int:
@@ -721,10 +753,24 @@ def _encerrar_garantia(
     from trato.agendador.executor import _TRAVA_DA_LIBERACAO  # tardio: evita ciclo
 
     decisao, solucao, valor = corpo.decisao, corpo.solucao, corpo.valor_centavos
-    if decisao is None:
-        raise HTTPException(422, "Informe a decisão: procedente ou improcedente.")
-    if (decisao == PROCEDENTE) != (solucao is not None):
-        raise HTTPException(422, "A solução é obrigatória, e só vale, na decisão procedente.")
+    contestacao = eh_contestacao_de_garantia(chamado)
+    if contestacao:  # 8.7: resultado próprio, no lugar da decisão
+        if decisao is not None or corpo.resultado is None:
+            raise HTTPException(422, "Na contestação, informe o resultado: mantida ou revista.")
+        decisao, com_solucao = corpo.resultado, REVISTA
+        if _quem_contestou(contexto, chamado) == "profissional" and solucao not in (
+            None,
+            "liberar_restante",
+        ):
+            raise HTTPException(
+                422, "Contestação do profissional não gera novo reembolso: manter ou liberar."
+            )
+    else:
+        if decisao is None or corpo.resultado is not None:
+            raise HTTPException(422, "Informe a decisão: procedente ou improcedente.")
+        com_solucao = PROCEDENTE
+    if (decisao == com_solucao) != (solucao is not None):
+        raise HTTPException(422, f"A solução é obrigatória, e só vale, em `{com_solucao}`.")
     if (solucao == "reembolso_parcial") != (valor is not None):
         raise HTTPException(422, "O valor é obrigatório, e só vale, no reembolso parcial.")
     chamado_id, pedido_id = str(chamado.id), str(chamado.pedido_id)
@@ -738,10 +784,8 @@ def _encerrar_garantia(
         if operador.id in (pedido.cliente_id, pedido.profissional_id, chamado.usuario_id):
             raise HTTPException(403, "Ninguém decide o próprio caso.")
         atual = _obter(contexto, chamado_id)
-        if eh_contestacao_de_garantia(chamado):  # 8.7: outro Analista
-            relato = relato_contestado(contexto, chamado)
-            if relato is not None and decidido_por(contexto, str(relato.id)) == operador.id:
-                raise HTTPException(403, "A contestação é examinada por outro Analista (8.7).")
+        if contestacao and operador.id in _impedidos(contexto, chamado):
+            raise HTTPException(403, "A contestação é examinada por outro Analista (8.7).")
         if pedido.estado is not Estado.CONCLUIDO:
             raise HTTPException(409, "O relato de garantia se decide com o pedido concluído.")
         if atual.status == ENCERRADO:
@@ -850,19 +894,21 @@ def _encerrar_garantia(
             proposto_por=proposta[3] if proposta else None, aprovado_por=aprovador,
         )  # fmt: skip
         ate = contestar_ate(contexto, agora)
+    devolucao = f", com devolução de {devolver / 100:.2f} reais ao cliente" if devolver else ""
+    if contestacao:
+        texto_aviso = f"contestação da garantia respondida: decisão {decisao}{devolucao}."
+    else:
+        texto_aviso = (
+            f"relato de garantia julgado {decisao}{devolucao}. Para contestar, use o pedido no "
+            f"aplicativo até {ate:%d/%m/%Y}."
+        )
     avisar_partes(  # 8.5 e 8.7: as duas partes
         contexto,
         Evento.SAC_RESPOSTA,
         (pedido.cliente_id, pedido.profissional_id),
         pedido_id=pedido_id,
         chave=f"garantia-decisao:{chamado_id}",
-        corpo=f"Protocolo {chamado.protocolo}: relato de garantia julgado {decisao}"
-        + (f", com devolução de {devolver / 100:.2f} reais ao cliente" if devolver else "")
-        + (
-            ". Resposta à contestação."
-            if eh_contestacao_de_garantia(chamado)
-            else f". Para contestar, use o pedido no aplicativo até {ate:%d/%m/%Y}."
-        ),
+        corpo=f"Protocolo {chamado.protocolo}: {texto_aviso}",
         dados={"chamado_id": chamado_id},
     )
     return _detalhe(contexto, admin, chamado_id)

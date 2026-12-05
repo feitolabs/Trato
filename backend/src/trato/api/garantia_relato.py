@@ -53,15 +53,30 @@ class RelatoGarantiaIn(BaseModel):
     )
 
 
+class ContestacaoOut(BaseModel):
+    protocolo: str
+    de: Literal["cliente", "profissional"]
+    texto: str
+    status: str
+    resultado: str | None = Field(None, description="mantida | revista.")
+    responder_ate: datetime
+    minha: bool
+    pode_manifestar: bool = Field(description="A outra parte pode responder enquanto aberta.")
+
+
 class RelatoGarantiaOut(BaseModel):
     pode_abrir: bool
     prazo_ate: datetime | None = Field(description="Fim do prazo comum; null se não se aplica.")
     protocolo: str | None = Field(None, description="Do relato mais recente.")
     status: str | None = None
     responder_ate: datetime | None = None
+    decisao: str | None = Field(None, description="procedente | improcedente.")
+    contestar_ate: datetime | None = Field(None, description="8.7; só depois da decisão.")
+    contestacoes: list[ContestacaoOut] = Field(default_factory=list)
 
 
 PROCEDENTE, IMPROCEDENTE = "procedente", "improcedente"
+MANTIDA, REVISTA = "mantida", "revista"  # resultado da contestação (8.7)
 # Mensagem interna do sistema que grava a decisão do Analista no encerramento.
 MARCA_DECISAO = "Garantia decidida: "
 
@@ -106,12 +121,12 @@ def ainda_segura(contexto: Contexto, chamado: Chamado) -> bool:
         return True
     chamado_id = str(chamado.id)
     decisao = decisao_do_relato(contexto, chamado_id)
+    if eh_contestacao_de_garantia(chamado):
+        return decisao not in (MANTIDA, REVISTA)
     if decisao != IMPROCEDENTE and (
         decisao != PROCEDENTE or solucao_do_relato(contexto, chamado_id) is None
     ):
         return True
-    if eh_contestacao_de_garantia(chamado):
-        return False
     return contexto.agora() <= contestar_ate(contexto, chamado.encerrado_em)
 
 
@@ -219,8 +234,24 @@ def _do_cliente(contexto: Contexto, pedido_id: str, usuario: Usuario) -> Pedido:
     return pedido
 
 
+def chamados_do_pedido(contexto: Contexto, pedido_id: str) -> list[Chamado]:
+    """Todos, sem teto: um relato antigo não pode deixar de segurar por haver muitos chamados."""
+    todos: list[Chamado] = []
+    while True:
+        lote, total = contexto.sac.listar(Filtro(pedido_id=pedido_id), 100, len(todos))
+        todos += lote
+        if not lote or len(todos) >= total:
+            return todos
+
+
+def contestacoes_do_relato(contexto: Contexto, relato: Chamado) -> list[Chamado]:
+    assunto = f"{PREFIXO_CONTESTACAO} ({relato.protocolo})"
+    achados = chamados_do_pedido(contexto, str(relato.pedido_id))
+    return sorted((c for c in achados if c.assunto == assunto), key=lambda c: c.criado_em)
+
+
 def _casos(contexto: Contexto, pedido_id: str) -> list[Chamado]:
-    achados, _ = contexto.sac.listar(Filtro(pedido_id=pedido_id), 100, 0)
+    achados = chamados_do_pedido(contexto, pedido_id)
     return sorted((c for c in achados if c.assunto == ASSUNTO), key=lambda c: c.criado_em)
 
 
@@ -260,7 +291,14 @@ def ver_relato(
 ) -> RelatoGarantiaOut:
     pedido = _do_cliente(contexto, pedido_id, usuario)
     casos = _casos(contexto, pedido.id)
-    return _saida(_prazo(request, contexto, pedido), casos[-1] if casos else None, contexto.agora())
+    caso = casos[-1] if casos else None
+    saida = _saida(_prazo(request, contexto, pedido), caso, contexto.agora())
+    if caso is not None:
+        saida.decisao = decisao_do_relato(contexto, str(caso.id))
+        if caso.status == ENCERRADO and caso.encerrado_em:
+            saida.contestar_ate = contestar_ate(contexto, caso.encerrado_em)
+        saida.contestacoes = _contestacoes_out(contexto, pedido, caso, usuario.id)
+    return saida
 
 
 @router.post(
@@ -465,6 +503,112 @@ class ContestarIn(BaseModel):
     )
 
 
+_MARCA_RESPOSTA = "Manifestação sobre a contestação: "
+
+
+def _contestacoes_out(
+    contexto: Contexto, pedido: Pedido, relato: Chamado, usuario_id: str
+) -> list[ContestacaoOut]:
+    saida = []
+    for c in contestacoes_do_relato(contexto, relato):
+        mensagens = contexto.sac.mensagens(str(c.id), com_internas=True)
+        texto = next((m.texto for m in mensagens if m.autor_tipo == "usuario"), "")
+        minha = c.usuario_id == usuario_id
+        saida.append(
+            ContestacaoOut(
+                protocolo=str(c.protocolo),
+                de="profissional" if c.usuario_id == pedido.profissional_id else "cliente",
+                texto=texto,
+                status=c.status,
+                resultado=decisao_do_relato(contexto, str(c.id)),
+                responder_ate=c.prazo,
+                minha=minha,
+                pode_manifestar=not minha and c.status != ENCERRADO,
+            )
+        )
+    return saida
+
+
+def _parte(contexto: Contexto, pedido_id: str, usuario: Usuario) -> tuple[Pedido, Chamado]:
+    pedido = contexto.pedidos.obter(pedido_id)
+    if (
+        pedido is None
+        or usuario.papel is PapelUsuario.EQUIPE
+        or usuario.id not in (pedido.cliente_id, pedido.profissional_id)
+    ):
+        raise HTTPException(404, "Pedido não encontrado.")
+    casos = _casos(contexto, pedido.id) if contexto.sac.disponivel() else []
+    if not casos:
+        raise HTTPException(404, "Não há relato de garantia neste pedido.")
+    return pedido, casos[-1]
+
+
+@router.get(
+    "/{pedido_id}/garantia/relato/contestacao",
+    response_model=list[ContestacaoOut],
+    summary="Contestações da decisão (8.7), para as duas partes",
+)
+def ver_contestacoes(
+    pedido_id: str,
+    usuario: Usuario = Depends(usuario_atual),
+    contexto: Contexto = Depends(obter_contexto),
+) -> list[ContestacaoOut]:
+    pedido, relato = _parte(contexto, pedido_id, usuario)
+    return _contestacoes_out(contexto, pedido, relato, usuario.id)
+
+
+@router.post(
+    "/{pedido_id}/garantia/relato/contestacao/manifestacao",
+    response_model=list[ContestacaoOut],
+    summary="A outra parte responde à contestação enquanto aberta (8.5 e 8.7)",
+    description="Só a equipe lê. Repetir o mesmo texto não duplica.",
+)
+def responder_contestacao(
+    pedido_id: str,
+    corpo: ContestarIn,
+    usuario: Usuario = Depends(usuario_atual),
+    contexto: Contexto = Depends(obter_contexto),
+) -> list[ContestacaoOut]:
+    pedido, relato = _parte(contexto, pedido_id, usuario)
+    texto = limpar_texto(corpo.texto, "texto", 2000) or ""
+    if len(texto.strip()) < 10:
+        raise HTTPException(422, "Escreva a sua versão.")
+    alvo = next(
+        (
+            c
+            for c in contestacoes_do_relato(contexto, relato)
+            if c.usuario_id != usuario.id and c.status != ENCERRADO
+        ),
+        None,
+    )
+    if alvo is None:
+        raise HTTPException(409, "Não há contestação aberta da outra parte.")
+    chamado_id = str(alvo.id)
+    mensagem = _MARCA_RESPOSTA + texto
+    with contexto.transacao():  # `sistema`: o banco não aceita mensagem interna de `usuario`
+        if not any(
+            m.autor_tipo == "sistema" and m.texto == mensagem
+            for m in contexto.sac.mensagens(chamado_id, com_internas=True)
+        ):
+            if not contexto.sac.mudar(
+                chamado_id,
+                {},
+                MensagemChamado("sistema", mensagem, contexto.agora(), interna=True),
+            ):
+                raise HTTPException(409, "Esta contestação já foi respondida.")
+            auditoria = contexto.extras.get("auditoria")
+            if auditoria is not None:
+                auditoria.registrar(
+                    ator_id=usuario.id,
+                    ator_tipo="profissional" if usuario.id == pedido.profissional_id else "cliente",
+                    acao="suporte.garantia_manifestacao",
+                    entidade="chamados",
+                    entidade_id=chamado_id,
+                    depois={"pedido_id": pedido.id},
+                )
+    return _contestacoes_out(contexto, pedido, relato, usuario.id)
+
+
 class ContestarOut(BaseModel):
     protocolo: str
     status: str
@@ -508,10 +652,11 @@ def contestar(
             raise HTTPException(409, "Não há decisão de garantia para contestar.")
         relato = decididos[-1]
         assunto = f"{PREFIXO_CONTESTACAO} ({relato.protocolo})"
-        todos, _ = contexto.sac.listar(Filtro(pedido_id=pedido.id), 100, 0)
         minha = next(
-            (c for c in todos if c.assunto == assunto and c.usuario_id == usuario.id), None
+            (c for c in contestacoes_do_relato(contexto, relato) if c.usuario_id == usuario.id),
+            None,
         )
+        nova = minha is None
         agora = contexto.agora()
         if minha is None:
             if agora > contestar_ate(contexto, relato.encerrado_em):
@@ -535,6 +680,17 @@ def contestar(
             )
         else:
             response.status_code = 200
+    if nova:  # a outra parte fica sabendo e pode se manifestar
+        outra = pedido.profissional_id if usuario.id == pedido.cliente_id else pedido.cliente_id
+        avisar_partes(
+            contexto,
+            Evento.GARANTIA_RELATO,
+            (outra,),
+            pedido_id=pedido.id,
+            chave=f"garantia-contestacao:{minha.id}",
+            corpo=f"A outra parte contestou a decisão da garantia (protocolo {minha.protocolo}). "
+            "Você pode dar a sua versão pelo pedido, no aplicativo.",
+        )
     return ContestarOut(
         protocolo=str(minha.protocolo), status=minha.status, responder_ate=minha.prazo
     )

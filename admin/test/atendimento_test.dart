@@ -23,6 +23,7 @@ Chamado exemplo({
   int? naoLiberado,
   String? solucao,
   String? proposta,
+  String? contestacaoDe,
   bool retencao = false,
   bool checkin = false,
   bool reconhecido = false,
@@ -48,6 +49,7 @@ Chamado exemplo({
       garantiaNaoLiberadoCentavos: naoLiberado,
       garantiaSolucao: solucao,
       garantiaProposta: proposta,
+      contestacaoDe: contestacaoDe,
       contato: '31 0000-0000',
     );
 
@@ -273,7 +275,8 @@ void main() {
     expect(find.text('Chamado encerrado.'), findsNothing);
   });
 
-  Chamado contestacaoGarantia() => exemplo(
+  Chamado contestacaoGarantia({String de = 'cliente'}) => exemplo(
+      contestacaoDe: de,
       categoria: 'contestacao',
       assunto: '$kPrefixoContestacaoGarantia (SAC-EXEMPLO-000030)',
       pedido: 'ped-1',
@@ -292,7 +295,7 @@ void main() {
     }
 
     Finder noCorpo(Finder f) => find.descendant(of: find.byType(CorpoModal), matching: f);
-    expect(find.widgetWithText(ChoiceChip, 'Contestação aceita'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Decisão revista'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Procedente'), findsNothing);
     await tester.enterText(noCorpo(find.widgetWithText(TextField, 'Resposta final ao usuário')), 'Revisamos o caso.');
     await tester.pumpAndSettle();
@@ -302,8 +305,35 @@ void main() {
     expect(find.textContaining('não julga a contestação', findRichText: true), findsOneWidget);
     api.falhaChamado = null;
     await escolher(noCorpo(find.text('Encerrar chamado')));
-    expect(api.chamadasSac.last.$2, {'mensagem': 'Revisamos o caso.', 'decisao': 'improcedente'});
+    expect(api.chamadasSac.last.$2, {'mensagem': 'Revisamos o caso.', 'resultado': 'mantida'});
   });
+
+  for (final quem in ['profissional', 'cliente']) {
+    testWidgets('decisão revista, contestação do $quem: soluções oferecidas', (tester) async {
+      final api = ApiFake()..chamados = [contestacaoGarantia(de: quem)];
+      await abrir(tester, api: api, papel: 'lider_suporte');
+      await tocar(tester, find.text('Encerrar'));
+      Future<void> escolher(Finder alvo) async {
+        await tester.ensureVisible(alvo);
+        await tester.pump();
+        await tester.tap(alvo);
+        await tester.pumpAndSettle();
+      }
+
+      Finder noCorpo(Finder f) => find.descendant(of: find.byType(CorpoModal), matching: f);
+      await tester.enterText(noCorpo(find.widgetWithText(TextField, 'Resposta final ao usuário')), 'Revisamos o caso.');
+      await tester.pumpAndSettle();
+      await escolher(find.widgetWithText(ChoiceChip, 'Decisão revista'));
+      expect(find.widgetWithText(ChoiceChip, 'Reembolso total'), quem == 'cliente' ? findsOneWidget : findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Reembolso parcial'), quem == 'cliente' ? findsOneWidget : findsNothing);
+      await escolher(noCorpo(find.text('Encerrar chamado')));
+      expect(api.chamadasSac, isEmpty); // falta a solução
+      await escolher(find.widgetWithText(ChoiceChip, 'Liberar o restante'));
+      await escolher(noCorpo(find.text('Encerrar chamado')));
+      expect(api.chamadasSac.last.$2,
+          {'mensagem': 'Revisamos o caso.', 'resultado': 'revista', 'solucao': 'liberar_restante'});
+    });
+  }
 
   for (final (papel, botao) in [('lider_suporte', true), ('atendente_n2', false)]) {
     testWidgets('reconhecer check-in com $papel: botão $botao', (tester) async {

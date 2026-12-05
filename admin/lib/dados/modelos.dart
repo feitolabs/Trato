@@ -1590,6 +1590,7 @@ class Chamado {
     this.garantiaSolucao,
     this.garantiaNaoLiberadoCentavos,
     this.garantiaProposta,
+    this.contestacaoDe,
     this.novoPrazoAte,
     this.motivoExtensao,
     this.primeiraRespostaEm,
@@ -1635,6 +1636,9 @@ class Chamado {
 
   /// `<decisao>|<solucao>|<valor>|<quem propôs>`: aguardando a segunda pessoa; nada foi movido.
   final String? garantiaProposta;
+
+  /// `cliente` ou `profissional`, só na contestação da garantia: quem contestou.
+  final String? contestacaoDe;
   final DateTime? novoPrazoAte;
   final String? motivoExtensao;
   final DateTime? primeiraRespostaEm;

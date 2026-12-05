@@ -1345,3 +1345,7 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: ADM-CONTESTAR entregue (local; +32; aceite com reembolso sem teste). Em andamento: APP-CONTESTAR.
 - 05/12: APP-CONTESTAR entregue (local; +73). Em andamento: SEG-LOTE-28. Proxima rodada: GET do relato devolver contestar_ate/decisao/contestacao.
 - 05/12: SEG-LOTE-28 pode enviar. Em andamento: PUB-LOTE-28. Depois do push: BE (media 1: resultado proprio da contestacao, sem reembolso extra contra profissional; media 2: excluir quem propos; baixa 1; GET do relato), painel, Seguranca, envio, teste no emulador.
+- 05/12: PUB-LOTE-28 = c709c99 (CI em andamento). BE-CONTESTACAO-SEG entregue (local). Em andamento: ADM-CONTESTACAO-2, APP-CONTESTACAO-2.
+- 05/12: ADM-CONTESTACAO-2 entregue (local; +34). Em andamento: APP-CONTESTACAO-2.
+- 05/12: APP-CONTESTACAO-2 entregue (local; +76). Em andamento: SEG-LOTE-29. Depois: envio e teste final no emulador.
+- 05/12: SEG-LOTE-29 pode enviar. Em andamento: PUB-LOTE-29; na fila apos commit: BE-CONTESTACAO-PRIV, APP-CONTESTACAO-NOTA. Antes de producao: analistas suficientes (Joao). Depois: Seguranca, envio, teste no emulador.

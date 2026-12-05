@@ -165,7 +165,10 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
     final garantia = decideGarantia(widget.chamado);
     final contestacao = ehContestacaoDeGarantia(widget.chamado);
     final tamanho = _mensagem.text.trim().length;
-    final solucao = _decisao == 'procedente' ? _solucao : null;
+    // A escolha que pede solução: `revista` na contestação, `procedente` no relato.
+    final pedeSolucao = _decisao == (contestacao ? 'revista' : 'procedente');
+    final soLiberar = contestacao && widget.chamado.contestacaoDe == 'profissional';
+    final solucao = pedeSolucao ? _solucao : null;
     final parcial = solucao == 'reembolso_parcial';
     final centavos = parcial ? lerReaisEmCentavos(_valor.text) : null;
     final reembolso = parcial || solucao == 'reembolso_total';
@@ -173,7 +176,7 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
     final valido = tamanho >= kMotivoMinimo &&
         tamanho <= 4000 &&
         (!garantia || _decisao != null) &&
-        (_decisao != 'procedente' || solucao != null) &&
+        (!pedeSolucao || solucao != null) &&
         (!parcial || (centavos != null && centavos > 0));
 
     final proposta = garantia ? widget.chamado.garantiaProposta : null;
@@ -181,7 +184,8 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
     Future<void> encerrar() => enviar(() async {
           final r = await context.api.encerrarChamado(widget.chamado.id,
               mensagem: _mensagem.text.trim(),
-              decisao: garantia ? _decisao : null,
+              decisao: garantia && !contestacao ? _decisao : null,
+              resultado: contestacao ? _decisao : null,
               solucao: solucao,
               valorCentavos: centavos);
           if (!context.mounted) return;
@@ -268,7 +272,7 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
               const SizedBox(height: EspacosTrato.x2),
             ],
         ],
-        if (garantia && _decisao == 'procedente') ...[
+        if (garantia && pedeSolucao) ...[
           Text('Solução (obrigatória)', style: TipografiaTrato.corpoForte),
           if (teto != null) Linha('Ainda não liberado (teto)', formatarReais(teto)),
           const SizedBox(height: EspacosTrato.x2),
@@ -276,7 +280,7 @@ class _ModalEncerrarState extends State<_ModalEncerrar> with _Envio {
             spacing: EspacosTrato.x2,
             runSpacing: EspacosTrato.x2,
             children: [
-              for (final e in kSolucoesGarantia.entries)
+              for (final e in kSolucoesGarantia.entries.where((e) => !soLiberar || e.key == 'liberar_restante'))
                 ChoiceChip(
                   label: Text(e.value),
                   selected: _solucao == e.key,

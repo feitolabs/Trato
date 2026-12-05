@@ -25,13 +25,20 @@ class _Servidor {
   (int, String)? erroDoEnvio;
   final corpos = <Map<String, dynamic>>[];
   Map<String, Object?>? respostaDoEnvio;
+  List<Map<String, Object?>> lista = [];
   String rota = '/v1/pedidos/p1/garantia/relato';
 
   late final servico = ServicoGarantiaRelatoApi(ClienteApi(
     urlBase: 'https://api.teste',
     sessao: SessaoTrato()..entrar('t'),
     cliente: MockClient((r) async {
-      expect(r.url.path, rota);
+      if (r.method == 'GET' && r.url.path.endsWith('/relato/contestacao')) {
+        return http.Response.bytes(utf8.encode(jsonEncode(lista)), 200,
+            headers: const {'content-type': 'application/json'});
+      }
+      if (r.method == 'POST' || !r.url.path.endsWith('/relato')) {
+        expect(r.url.path, rota);
+      }
       var status = 200;
       Object corpo = situacao;
       if (r.method == 'POST') {
@@ -41,12 +48,13 @@ class _Servidor {
           corpo = {'detail': erroDoEnvio!.$2};
         } else {
           status = 201;
-          corpo = situacao = respostaDoEnvio ?? {
-            'pode_abrir': false,
-            'protocolo': 'SAC-77',
-            'status': 'aberto',
-            'responder_ate': '2026-12-14T15:00:00Z',
-          };
+          corpo = respostaDoEnvio ??
+              (situacao = {
+                'pode_abrir': false,
+                'protocolo': 'SAC-77',
+                'status': 'aberto',
+                'responder_ate': '2026-12-14T15:00:00Z',
+              });
         }
       }
       return http.Response.bytes(utf8.encode(jsonEncode(corpo)), status,
@@ -109,9 +117,12 @@ Future<void> _abrirPro(WidgetTester t, _Servidor s) async {
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   ligarDemoNosTestes();
-  RotasTrato.repos = repositoriosDemo(pedidos: _Pedidos(), garantiaRelato: s.servico);
+  RotasTrato.repos =
+      repositoriosDemo(pedidos: _Pedidos(), garantiaRelato: s.servico);
   await t.pumpWidget(
-    MaterialApp(theme: TemaTrato.claro, home: RotasTrato.pedidoDoProfissionalParaTeste('p1')),
+    MaterialApp(
+        theme: TemaTrato.claro,
+        home: RotasTrato.pedidoDoProfissionalParaTeste('p1')),
   );
   await t.pumpAndSettle();
 }
@@ -119,9 +130,11 @@ Future<void> _abrirPro(WidgetTester t, _Servidor s) async {
 void _profissional() {
   final enviar = find.byKey(const ValueKey('enviar-manifestacao'));
 
-  testWidgets('profissional: vê o relato e responde; erro mantém o texto', (t) async {
-    final s = _Servidor({..._caso}, erroDoEnvio: (409, 'Este caso já foi decidido.'))
-      ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
+  testWidgets('profissional: vê o relato e responde; erro mantém o texto',
+      (t) async {
+    final s =
+        _Servidor({..._caso}, erroDoEnvio: (409, 'Este caso já foi decidido.'))
+          ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
     await _abrirPro(t, s);
     expect(find.text('Protocolo: SAC-77'), findsOneWidget);
     expect(find.textContaining('A pintura descascou'), findsOneWidget);
@@ -134,7 +147,8 @@ void _profissional() {
     expect(find.text(versao), findsOneWidget);
   });
 
-  testWidgets('profissional: decidido mostra a data para contestar, sem campo', (t) async {
+  testWidgets('profissional: decidido mostra a data para contestar, sem campo',
+      (t) async {
     final s = _Servidor({
       ..._caso,
       'pode_manifestar': false,
@@ -151,9 +165,14 @@ void _profissional() {
 
   test('o aviso de garantia leva o profissional ao pedido', () {
     const evento = 'pedido.garantia_relato';
-    final push = resultadoDoPush(
-        {'tela': 'pedido', 'pedido_id': 'abc123', 'evento': evento, 'papel': 'profissional'});
-    expect((push.destino, push.id, push.papel), (DestinoApp.pedido, 'abc123', 'profissional'));
+    final push = resultadoDoPush({
+      'tela': 'pedido',
+      'pedido_id': 'abc123',
+      'evento': evento,
+      'papel': 'profissional'
+    });
+    expect((push.destino, push.id, push.papel),
+        (DestinoApp.pedido, 'abc123', 'profissional'));
     expect(tipoDaNotificacao(evento), TipoNotificacao.pedido);
   });
 }
@@ -174,6 +193,8 @@ void _contestacao() {
     'pode_abrir': false,
     'protocolo': 'SAC-77',
     'status': 'encerrado',
+    'decisao': 'improcedente',
+    'contestar_ate': '2099-01-10T15:00:00Z',
   };
 
   testWidgets('cliente: contesta e vê protocolo e prazo', (t) async {
@@ -186,21 +207,93 @@ void _contestacao() {
         'status': 'aberto',
         'responder_ate': '2026-12-21T15:00:00Z',
       };
+    // O que o servidor passa a devolver depois do envio.
+    s.situacao = {
+      ...encerrado,
+      'contestacoes': [
+        {
+          'protocolo': 'SAC-90',
+          'de': 'cliente',
+          'texto': texto,
+          'status': 'aberto',
+          'responder_ate': '2026-12-21T15:00:00Z',
+          'minha': true,
+          'pode_manifestar': false,
+        }
+      ],
+    };
     await enviar(t);
     expect(s.corpos.single, {'texto': texto});
-    expect(find.text('Contestação enviada. Protocolo: SAC-90'), findsOneWidget);
+    expect(find.text('Protocolo: SAC-90'), findsOneWidget);
     expect(find.textContaining('Prazo de resposta: 21/12'), findsOneWidget);
     expect(botao, findsNothing);
   });
 
   testWidgets('cliente: 409 mostra o detail e mantém o texto', (t) async {
-    final s = _Servidor({...encerrado}, erroDoEnvio: (409, 'O prazo para contestar terminou.'));
+    final s = _Servidor({...encerrado},
+        erroDoEnvio: (409, 'O prazo para contestar terminou.'));
     await _abrir(t, s);
     s.rota = '/v1/pedidos/p1/garantia/relato/contestacao';
     await enviar(t);
     expect(find.text('O prazo para contestar terminou.'), findsOneWidget);
     expect(find.text(texto), findsOneWidget);
   });
+
+  Map<String, Object?> item({bool minha = false, String? resultado}) => {
+        'protocolo': 'SAC-90',
+        'de': 'cliente',
+        'texto': 'Texto da contestação.',
+        'status': resultado == null ? 'aberto' : 'encerrado',
+        'resultado': resultado,
+        'responder_ate': '2099-01-20T15:00:00Z',
+        'minha': minha,
+        'pode_manifestar': !minha && resultado == null,
+      };
+
+  testWidgets('cliente que já contestou: sem botão, com o resultado',
+      (t) async {
+    await _abrir(
+      t,
+      _Servidor({
+        ...encerrado,
+        'contestacoes': [item(minha: true, resultado: 'mantida')],
+      }),
+    );
+    expect(botao, findsNothing);
+    expect(find.text('Resultado: decisão mantida.'), findsOneWidget);
+    expect(find.text('Responder à contestação'), findsNothing);
+  });
+
+  for (final erro in <(int, String)?>[
+    null,
+    (409, 'Não há contestação aberta da outra parte.')
+  ]) {
+    testWidgets(
+        'profissional responde à contestação do cliente (${erro?.$1 ?? 201})',
+        (t) async {
+      final s = _Servidor(
+        {..._caso, 'pode_manifestar': false, 'decisao': 'procedente'},
+        erroDoEnvio: erro,
+      )
+        ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao'
+        ..lista = [item()];
+      await _abrirPro(t, s);
+      s.rota = '/v1/pedidos/p1/garantia/relato/contestacao/manifestacao';
+      s.respostaDoEnvio = {
+        ..._caso,
+        'pode_manifestar': false,
+        'decisao': 'procedente'
+      };
+      await t.tap(find.text('Responder à contestação'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, texto);
+      await t.tap(find.text('Enviar resposta'));
+      await t.pumpAndSettle();
+      expect(s.corpos.single, {'texto': texto});
+      expect(
+          find.text(erro?.$2 ?? 'Sua resposta foi enviada.'), findsOneWidget);
+    });
+  }
 
   testWidgets('profissional: prazo vencido não oferece contestar', (t) async {
     final s = _Servidor({
@@ -212,7 +305,8 @@ void _contestacao() {
       ..rota = '/v1/pedidos/p1/garantia/relato/manifestacao';
     await _abrirPro(t, s);
     expect(botao, findsNothing);
-    expect(find.textContaining('O prazo para contestar terminou'), findsOneWidget);
+    expect(
+        find.textContaining('O prazo para contestar terminou'), findsOneWidget);
   });
 }
 

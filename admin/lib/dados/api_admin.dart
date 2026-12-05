@@ -368,9 +368,10 @@ abstract interface class ApiAdmin {
   Future<Chamado> estenderPrazoChamado(String id, {required DateTime ate, required String motivo});
   /// [decisao] (`procedente` ou `improcedente`) só no relato de garantia, onde é obrigatória.
   /// Na procedente, [solucao] (`reembolso_total`, `reembolso_parcial` ou `liberar_restante`) é
-  /// obrigatória; [valorCentavos] só no parcial. Reembolso move dinheiro.
+  /// obrigatória; [valorCentavos] só no parcial. Reembolso move dinheiro. Na contestação da
+  /// garantia vai [resultado] (`mantida` ou `revista`) no lugar de [decisao].
   Future<Chamado> encerrarChamado(String id,
-      {required String mensagem, String? decisao, String? solucao, int? valorCentavos});
+      {required String mensagem, String? decisao, String? resultado, String? solucao, int? valorCentavos});
 
   /// Check-in sem internet (22.3): a falta desta visita não é registrada. Motivo de 10 a 4000.
   Future<Chamado> reconhecerCheckin(String id, {required String motivo});

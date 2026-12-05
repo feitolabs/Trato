@@ -132,11 +132,12 @@ def test_contestacao_segura_o_resto_e_outro_analista_responde(fluxo):
     assert _contestar(fluxo, pid, "t-prof").status_code == 409  # prazo passou
     achados, _ = fluxo.ctx.sac.listar(Filtro(pedido_id=pid, categoria="contestacao"), 5, 0)
     (contest,) = achados
-    extra = {"solucao": "reembolso_total"}
-    r = encerrar(fluxo.amb, contest.id, "procedente", **extra)
+    extra = {"resultado": "revista", "solucao": "reembolso_total"}
+    assert encerrar(fluxo.amb, contest.id, "procedente").status_code == 422
+    r = encerrar(fluxo.amb, contest.id, None, **extra)
     assert r.status_code == 403 and "outro Analista" in r.json()["detail"], r.text
-    r = encerrar(fluxo.amb, contest.id, "procedente", "t-lider", **extra)
-    assert r.status_code == 200, r.text
+    r = encerrar(fluxo.amb, contest.id, None, "t-lider", **extra)
+    assert r.status_code == 200 and r.json()["garantia_decisao"] == "revista", r.text
     saldo = fluxo.saldo(pid)
     assert saldo["a_liberar_centavos"] + saldo["retido_centavos"] == 0
     assert not relato_de_garantia(fluxo.ctx, pid)
@@ -150,3 +151,73 @@ def test_contestacao_fora_do_prazo_e_assunto_reservado(fluxo):
     fluxo.amb.relogio.agora += timedelta(days=12)
     assert _contestar(fluxo, pid).status_code == 409
     assert _contestar(fluxo, pid, "t-outro-cliente").status_code == 404
+
+
+def _contestacoes(fluxo, pid):
+    achados, _ = fluxo.ctx.sac.listar(Filtro(pedido_id=pid, categoria="contestacao"), 10, 0)
+    return {c.usuario_id: c for c in achados}
+
+
+def test_profissional_nao_gera_reembolso_e_cada_parte_ve_e_responde(fluxo):
+    com_equipe(fluxo.amb)
+    pid, caso = _com_relato(fluxo)
+    encerrar(fluxo.amb, caso.id, "improcedente")
+    assert _contestar(fluxo, pid, "t-prof").status_code == 201
+    url = f"/v1/pedidos/{pid}/garantia/relato"
+    visto = fluxo.chamar("GET", url, "t-cliente").json()
+    assert visto["decisao"] == "improcedente" and visto["contestar_ate"]
+    (item,) = visto["contestacoes"]
+    assert item["de"] == "profissional" and item["pode_manifestar"] and not item["minha"]
+    resposta = {"texto": "Mantenho o que relatei, há fotos."}
+    rota = url + "/contestacao/manifestacao"
+    for _ in range(2):
+        assert fluxo.chamar("POST", rota, "t-cliente", resposta).status_code == 200
+    assert fluxo.chamar("POST", rota, "t-prof", resposta).status_code == 409
+    contest = _contestacoes(fluxo, pid)["pro-1"]
+    todas = fluxo.ctx.sac.mensagens(contest.id, com_internas=True)
+    assert len([m for m in todas if "Mantenho" in m.texto]) == 1
+    linhas = _livro(fluxo, pid)
+    for extra in (
+        {"solucao": "reembolso_total"},
+        {"solucao": "reembolso_parcial", "valor_centavos": 100},
+    ):
+        r = encerrar(fluxo.amb, contest.id, None, "t-lider", resultado="revista", **extra)
+        assert r.status_code == 422, r.text
+    r = encerrar(fluxo.amb, contest.id, None, "t-lider", resultado="mantida")
+    assert r.status_code == 200 and r.json()["contestacao_de"] == "profissional", r.text
+    assert _livro(fluxo, pid) == linhas
+
+
+def test_quem_propos_ou_respondeu_a_outra_contestacao_nao_julga(fluxo):
+    com_equipe(fluxo.amb)
+    pid, caso = _com_relato(fluxo)
+    _alcada(fluxo.amb, "t-mediador", 1)
+    encerrar(fluxo.amb, caso.id, "improcedente")  # t-mediador só propõe
+    r = encerrar(fluxo.amb, caso.id, "improcedente", "t-lider")
+    assert r.status_code == 200, r.text
+    _alcada(fluxo.amb, "t-mediador", 10**9)
+    assert _contestar(fluxo, pid).status_code == 201
+    assert _contestar(fluxo, pid, "t-prof").status_code == 201
+    chamados = _contestacoes(fluxo, pid)
+    do_cliente, do_prof = chamados["cli-1"], chamados["pro-1"]
+    for quem in ("t-mediador", "t-lider"):  # propôs e aprovou o relato
+        r = encerrar(fluxo.amb, do_cliente.id, None, quem, resultado="mantida")
+        assert r.status_code == 403, (quem, r.text)
+    r = encerrar(fluxo.amb, do_cliente.id, None, "t-admin", resultado="mantida")
+    assert r.status_code == 200, r.text
+    r = encerrar(fluxo.amb, do_prof.id, None, "t-admin", resultado="mantida")
+    assert r.status_code == 403, r.text
+
+
+def test_relato_antigo_segura_mesmo_com_mais_de_cem_chamados(fluxo):
+    from trato.api.liberacao import relato_de_garantia
+    from trato.persistencia.sac import Chamado, MensagemChamado
+
+    pid, _ = _com_relato(fluxo)
+    depois = fluxo.amb.relogio.agora + timedelta(days=1)
+    for i in range(120):
+        fluxo.ctx.sac.abrir(
+            Chamado("duvida", f"outro {i}", "app", depois, depois, pedido_id=pid),
+            MensagemChamado("equipe", "x", depois),
+        )
+    assert relato_de_garantia(fluxo.ctx, pid)

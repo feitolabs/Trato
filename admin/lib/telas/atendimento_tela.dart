@@ -22,12 +22,13 @@ bool ehContestacaoDeGarantia(Chamado c) =>
 /// Chamado que decide dinheiro da garantia: o relato ou a contestação da decisão (8.7).
 bool decideGarantia(Chamado c) => c.assunto == kAssuntoGarantia || ehContestacaoDeGarantia(c);
 
-const kDecisoesContestacaoGarantia = {'procedente': 'Contestação aceita', 'improcedente': 'Decisão mantida'};
+const kDecisoesContestacaoGarantia = {'revista': 'Decisão revista', 'mantida': 'Decisão mantida'};
+
+const kQuemContestou = {'cliente': 'Cliente', 'profissional': 'Profissional'};
 
 const kEfeitoContestacaoGarantia = {
-  'procedente': 'Contestação aceita: escolha a solução. Ela vale só sobre o que ainda não foi liberado ao '
-      'profissional.',
-  'improcedente': 'Decisão mantida: a contestação não muda a decisão do relato.',
+  'revista': 'Decisão revista: escolha a solução. Ela vale só sobre o que ainda não foi liberado ao profissional.',
+  'mantida': 'Decisão mantida: a contestação não muda a decisão do relato.',
 };
 
 Map<String, String> decisoesDe(Chamado c) =>
@@ -421,8 +422,9 @@ class _DetalheChamadoState extends State<_DetalheChamado> {
         if (c.encerradoEm != null) Linha('Encerrado em', formatarData(c.encerradoEm!)),
         if (c.garantiaDecisao case final d?) ...[
           Linha(ehContestacaoDeGarantia(c) ? 'Resultado da contestação' : 'Decisão da garantia', decisoesDe(c)[d] ?? d),
-          if (d == 'improcedente') Text(efeitosDe(c)[d]!, style: TipografiaTrato.legenda),
+          if (d == 'improcedente' || d == 'mantida') Text(efeitosDe(c)[d]!, style: TipografiaTrato.legenda),
         ],
+        if (c.contestacaoDe case final quem?) Linha('Quem contestou', _rotulo(kQuemContestou, quem)),
         if (c.garantiaSolucao case final gravada?) ..._solucaoGravada(gravada),
         if (garantia && !c.encerrado)
           if (c.garantiaNaoLiberadoCentavos case final teto?) Linha('Ainda não liberado (teto)', formatarReais(teto)),
