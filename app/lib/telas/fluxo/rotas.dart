@@ -1641,8 +1641,7 @@ abstract final class RotasTrato {
 
   /// Recusa do servidor por falta de MEI válido (Termos 4.6 e 19.1).
   static bool _faltaMei(ErroTrato erro) =>
-      erro.codigo == 'mei_obrigatorio' ||
-      (erro.codigoHttp == 422 && mensagemDeCnpj(erro.mensagem));
+      erro.codigo == 'mei_obrigatorio' || (erro.codigoHttp == 422 && mensagemDeCnpj(erro.mensagem));
 
   static Future<void> _avisoCnpjNecessario(BuildContext context, String texto) {
     return showDialog<void>(
@@ -2527,6 +2526,17 @@ abstract final class RotasTrato {
         meuId: ServicoAuthPadrao.atual.sessaoAtual?.id,
         aoMudar: () => pedidosMudaram.value++,
         intervalo: _intervalo,
+        escolherDia: escolherJanelaParaTeste,
+        escolherHora: escolherJanelaParaTeste == null
+            ? null
+            : (c, inicial) async {
+                final d = await escolherJanelaParaTeste!(c);
+                return d == null
+                    ? null
+                    : inicial.hour == 9
+                        ? TimeOfDay(hour: d.hour, minute: d.minute)
+                        : inicial;
+              },
       );
 
   /// Comprovante do pedido (`GET /v1/pedidos/{id}/recibo.pdf`): salva e abre como o extrato em PDF,
@@ -2829,8 +2839,7 @@ abstract final class RotasTrato {
 
   /// Central de ajuda. "Falar com o suporte" só aparece se o servidor tem o e-mail do
   /// atendimento; "Relatar um problema" leva o cliente aos serviços, onde ele abre o relato.
-  static Widget _telaAjudaSemRelato(BuildContext context) =>
-      _telaAjuda(context, semRelato: true);
+  static Widget _telaAjudaSemRelato(BuildContext context) => _telaAjuda(context, semRelato: true);
 
   static Widget _telaAjuda(
     BuildContext context, {
@@ -4294,32 +4303,6 @@ abstract final class RotasTrato {
     }
   }
 
-  static Future<void> _sugerirOuRemarcarVisitaCliente(
-    BuildContext context,
-    String pedidoId, {
-    required bool jaAgendado,
-  }) async {
-    final inicio = await _escolherJanelaVisita(
-      context,
-      tituloDia: jaAgendado ? 'Novo dia da visita' : 'Sugerir dia da visita',
-    );
-    if (inicio == null || !context.mounted) return;
-    final fim = inicio.add(const Duration(hours: 2));
-    if (jaAgendado) {
-      await proporNovaDataDoPedido(context, pedidoId, inicio, fim);
-      return;
-    }
-    final ok = await _tentar(context, () => repos.chat.proporAgenda(pedidoId, inicio, fim));
-    if (ok) pedidosMudaram.value++;
-    if (ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sugestão de horário enviada no chat para confirmação do profissional.'),
-        ),
-      );
-    }
-  }
-
   /// Estados em que "Desistir do pedido" aparece mesmo sem poder, para explicar o motivo.
   static const _explicaDesistencia = {
     'aguardando_confirmacao',
@@ -4359,7 +4342,8 @@ abstract final class RotasTrato {
                   _secaoContestacao(context, pedido, profissional: false, id: pedidoId),
               secaoEstorno: _secaoEstorno(pedido.estadoApi, pedidoId),
               secaoForcaMaior: _secaoForcaMaior(pedido.estadoApi, pedidoId),
-              secaoGarantiaRelato: const {'concluido', 'retrabalho'}.contains(pedido.estadoApi) && repos.garantiaRelato != null
+              secaoGarantiaRelato: const {'concluido', 'retrabalho'}.contains(pedido.estadoApi) &&
+                      repos.garantiaRelato != null
                   ? SecaoGarantiaRelato(
                       key: ValueKey('garantia-relato-$pedidoId'),
                       servico: repos.garantiaRelato!,
@@ -4404,13 +4388,6 @@ abstract final class RotasTrato {
                 ),
               ),
               aoVerConclusao: () => _abrir<void>(context, _conclusao(pedidoId)),
-              aoRemarcarVisita: const {'pago_e_retido', 'agendado'}.contains(pedido.estadoApi)
-                  ? () => _sugerirOuRemarcarVisitaCliente(
-                        context,
-                        pedidoId,
-                        jaAgendado: pedido.estadoApi == 'agendado',
-                      )
-                  : null,
               aoVerNota: () => _abrir<void>(
                 context,
                 VerNotaTela(
@@ -4431,12 +4408,14 @@ abstract final class RotasTrato {
               ),
               aoVerContrato: () => abrirContrato(context, pedidoId),
               // Concluído: o servidor recusa o relato (409). Retrabalho fica em "Ver garantia"; os
-              // outros pedidos da Garantia (Termos 8.3) vão para o atendimento.
-              aoAbrirProblema: pedido.estadoApi == 'concluido'
-                  ? () => repos.sac != null
-                      ? abrirAtendimento(context, profissional: false, pedidoId: pedidoId)
-                      : _abrir<void>(context, _telaAjudaSemRelato(context))
-                  : () => _abrir<void>(context, _relatarProblema(pedidoId)),
+              // outros pedidos da Garantia (Termos 8.3) vão para o atendimento. Em disputa já há caso aberto.
+              aoAbrirProblema: pedido.estadoApi == 'em_disputa'
+                  ? null
+                  : (pedido.estadoApi == 'concluido'
+                      ? () => repos.sac != null
+                          ? abrirAtendimento(context, profissional: false, pedidoId: pedidoId)
+                          : _abrir<void>(context, _telaAjudaSemRelato(context))
+                      : () => _abrir<void>(context, _relatarProblema(pedidoId))),
               textoAbrirProblema: pedido.estadoApi == 'concluido'
                   ? 'Falar com o Trato sobre um problema'
                   : 'Relatar problema',
@@ -5298,7 +5277,9 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
               (_) => const ContaRecebimento(cadastrada: false),
             ),
         // Extras da Carteira (data do repasse e Tratinhos pendentes): se falhar, só não aparecem.
-        RotasTrato.repos.profissional.inicio().then<(DateTime?, String?, (int, int, int, int, bool, String?)?)>((i) {
+        RotasTrato.repos.profissional
+            .inicio()
+            .then<(DateTime?, String?, (int, int, int, int, bool, String?)?)>((i) {
           final ex = i.exclusividades;
           return (
             i.carteira.proximaLiberacao,

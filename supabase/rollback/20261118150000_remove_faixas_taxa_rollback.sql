@@ -53,8 +53,10 @@ $$;
 create trigger config_faixas_proteger_trg
   before insert or update or delete on public.config_faixas_taxa
   for each row execute function public.config_faixas_proteger();
+revoke all on function public.config_faixas_proteger() from public, anon, authenticated;
 
 revoke all on table public.config_faixas_taxa from public, anon, authenticated, service_role;
+grant select on table public.config_faixas_taxa to authenticated;
 grant select, insert, update, delete on table public.config_faixas_taxa to service_role;
 create policy config_faixas_taxa_select on public.config_faixas_taxa for select to authenticated
   using (privado.eh_equipe('financeiro', 'juridico', 'administrador'));

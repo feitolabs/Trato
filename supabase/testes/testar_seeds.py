@@ -4,7 +4,7 @@ Uso (venv fora do projeto, com pgserver e psycopg2-binary):
     python -I supabase/testes/testar_seeds.py <raiz-do-projeto> <pasta-temporaria>
 
 O que prova:
-  (a) com parametros.sql como está (A DEFINIR), cada seed aborta com mensagem clara e não grava nada;
+  (a) sem parametros.sql na sessão avisa, e com parâmetro obrigatório vazio cada seed aborta com 'A DEFINIR' e não grava nada;
   (b) preenchidos os parâmetros de TESTE (valores fictícios, só aqui), os seeds entram e rodar DUAS vezes
       não muda nada (idempotência);
   (c) constraints: valor fora de min/max, tabela progressiva ligada, categoria de gás/estrutural,
@@ -94,7 +94,8 @@ def main():
         b.aplicar_todas()
         verifica("migrations F3.2 a F3.8 aplicadas", n(b, "select count(*) from pg_tables where schemaname='public'") > 40)
         zero = estado(b)
-        verifica("banco começa vazio", all(v == 0 for v in zero), str(zero))
+        verifica("tabelas preenchidas pelos seeds começam vazias (definições vindas de migrations ficam intactas)",
+                 zero[:3] == (0, 0, 0) and zero[4:] == (0, 0, 0), str(zero))
 
         # equipe de teste (o primeiro administrador real é criado pelo João, nunca por seed)
         adm, fin = str(uuid.uuid4()), str(uuid.uuid4())
@@ -103,13 +104,18 @@ def main():
             b.exec("insert into usuarios (id, nome) values (%s,%s)", (u, nome))
             b.exec("insert into equipe (usuario_id, papel) values (%s,%s)", (u, papel))
 
-        # (a) parametros.sql como está: nada roda sem o João
-        for nome in SEED:
-            msg = roda(b, SEED[nome], admin=adm, preencher=False)
-            verifica(f"{nome}: sem parâmetros aborta com 'A DEFINIR'", tem(msg, "A DEFINIR"), msg)
-        verifica("nada foi gravado pelos abortos", estado(b) == zero)
+        # (a) sem parametros.sql avisa; e com parâmetro obrigatório faltando, cada seed aborta sem gravar nada
         msg = b.falha(SEED["seed_cidades_categorias"])
         verifica("seed sem parametros.sql na sessão avisa", tem(msg, "parametros.sql"), msg)
+        faltando = {
+            "seed_cidades_categorias": "update seed_param set valor = null where chave = 'cidade_nome';\n",
+            "seed_config_taxa": "update seed_config set valor = null where chave = 'taxa_bps';\n",
+            "seed_contas_ledger": "update seed_param set valor = 'false' where chave = 'ledger_p7_confirmado';\n",
+        }
+        for nome in SEED:
+            msg = b.falha(PARAMETROS + faltando[nome] + SEED[nome])
+            verifica(f"{nome}: sem parâmetro obrigatório aborta com 'A DEFINIR'", tem(msg, "A DEFINIR"), msg)
+        verifica("nada foi gravado pelos abortos", estado(b) == zero, str(estado(b)))
 
         # (b) preenchido: entra, e duas vezes dá no mesmo
         todos = "".join(SEED.values())
@@ -138,8 +144,9 @@ def main():
                     ('prazo_resposta_disputa_horas','prazo_decisao_disputa_dias_uteis','prazo_retrabalho_atendimento_dias')
                     order by chave""") == [("prazo_decisao_disputa_dias_uteis", 5), ("prazo_resposta_disputa_horas", 24),
                                            ("prazo_retrabalho_atendimento_dias", 7)])
-        verifica("opcionais sem valor ficam de fora do rascunho",
-                 n(b, "select count(*) from config_parametros where chave in ('prazo_confirmacao_cliente_horas','prazo_congelar_disputa_horas')") == 0)
+        verifica("opcionais sem valor ficam de fora do rascunho (prazo_congelar_disputa_horas=null; confirmacao=48)",
+                 n(b, "select count(*) from config_parametros where chave = 'prazo_congelar_disputa_horas'") == 0
+                 and n(b, "select valor from config_parametros where chave = 'prazo_confirmacao_cliente_horas'") == 48)
         verifica("taxa e prazos exigem dupla aprovação no catálogo",
                  n(b, "select count(*) from config_definicoes where chave in ('taxa_bps','taxa_minima_centavos','prazo_liberacao_dias') and exige_dupla_aprovacao") == 3)
         verifica("4 contas de sistema, nenhuma por usuário e nenhuma com 'stripe' no nome",
@@ -187,7 +194,7 @@ def main():
         for nome in ("seed_contas_ledger", "seed_config_taxa", "seed_cidades_categorias"):
             msg = roda(b, RB[nome], admin=adm, cat3_incluir="true")
             verifica(f"rollback {nome} roda", msg is None, msg)
-        verifica("rollback devolve o banco ao estado vazio", estado(b) == zero, str(estado(b)))
+        verifica("rollback devolve o banco ao estado inicial (antes dos seeds)", estado(b) == zero, str(estado(b)))
 
         # valor acima do máximo em versão nova: o trigger de parâmetros barra e nada é gravado
         msg = roda(b, SEED["seed_config_taxa"], admin=adm, cfg_prazo_liberacao_dias=(99, 0, 30))
@@ -238,8 +245,11 @@ def main():
         # arquivos
         verifica("todo seed tem rollback", all((ROLLBACK / f"{s}_rollback.sql").exists()
                                                for s in (*SEED, "seed_equipe_admin")))
-        verifica("parâmetros: taxa e P1 seguem NULL no repositório",
-                 not re.search(r"\('taxa_bps',\s*[0-9]", PARAMETROS) and not re.search(r"\('prazo_liberacao_dias',\s*[0-9]", PARAMETROS))
+        verifica("parâmetros: progressiva desligada (0), cidade do piloto inativa (false) e taxa/P1 definidos",
+                 bool(re.search(r"\('taxa_progressiva_ativa',\s*0\b", PARAMETROS))
+                 and bool(re.search(r"\('cidade_ativa',\s*'false'\)", PARAMETROS))
+                 and bool(re.search(r"\('taxa_bps',\s*[0-9]+", PARAMETROS))
+                 and bool(re.search(r"\('prazo_liberacao_dias',\s*[0-9]+", PARAMETROS)))
     finally:
         b.fechar()
     falhas = resultados.count(False)

@@ -111,8 +111,7 @@ class CarteiraTela extends StatelessWidget {
               ),
             ],
             const SizedBox(height: EspacosTrato.x4),
-            if (aoConfigurarRecebimento != null &&
-                dados.contaRecebimento?.cadastrada == true) ...[
+            if (aoConfigurarRecebimento != null && dados.contaRecebimento?.cadastrada == true) ...[
               _CartaoContaRecebimento(
                 conta: dados.contaRecebimento,
                 aoTocar: aoConfigurarRecebimento!,
@@ -172,7 +171,7 @@ class _CartaoDisponivel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final claro = TipografiaTrato.corpo.copyWith(color: context.cores.sobrePetroleo);
+    final claro = TipografiaTrato.corpo.copyWith(color: CoresTrato.creme);
     return CartaoTrato(
       escuro: true,
       child: Column(
@@ -186,7 +185,7 @@ class _CartaoDisponivel extends StatelessWidget {
             child: Text(
               Dinheiro.formatar(resumo.disponivelCentavos),
               maxLines: 1,
-              style: TipografiaTrato.marcaPequena.copyWith(color: context.cores.sobrePetroleo, fontSize: 44),
+              style: TipografiaTrato.marcaPequena.copyWith(color: CoresTrato.creme, fontSize: 44),
             ),
           ),
           const SizedBox(height: EspacosTrato.x3),
@@ -347,7 +346,8 @@ class _CartaoContaRecebimento extends StatelessWidget {
                   cadastrada && (resumo ?? '').isNotEmpty
                       ? resumo!
                       : 'Informe sua chave Pix para receber os repasses liberados.',
-                  style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+                  style:
+                      TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
                 ),
               ],
             ),

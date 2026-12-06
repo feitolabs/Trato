@@ -26,7 +26,12 @@ create schema if not exists storage;
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
-create table auth.users (id uuid primary key default gen_random_uuid());
+create table auth.users (
+  id uuid primary key default gen_random_uuid(),
+  email text, phone text, last_sign_in_at timestamptz,
+  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  raw_app_meta_data jsonb not null default '{}'::jsonb,
+  created_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(coalesce(current_setting('request.jwt.claim.sub', true),
                          (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid
@@ -77,6 +82,13 @@ def sem_btree_gist(sql: str) -> str:
     return sql[:i].rstrip().rstrip(",") + sql[j:]
 
 
+def sem_btree_gist_rollback(sql: str) -> str:
+    """Tira só o EXCLUDE USING GIST do rollback de remove_faixas_taxa (o Postgres embutido não traz btree_gist)."""
+    i = sql.index("  exclude using gist (")
+    j = sql.index(chr(10) + ");" + chr(10) + "alter table public.config_faixas_taxa")
+    return sql[:i].rstrip().rstrip(",") + sql[j:]
+
+
 class Banco:
     def __init__(self, raiz, pasta_temp, nome="pgdata_trato", modo="real"):
         self.modo = modo
@@ -102,7 +114,9 @@ class Banco:
         return sql
 
     def aplicar(self, arquivo):
-        self.cur.execute(self.ler_migration(arquivo))
+        sql = self.ler_migration(arquivo)
+        if sql.strip():  # arquivo vazio (rascunho) não é consulta: psycopg2 recusa
+            self.cur.execute(sql)
         if self.modo == "real" and "revogar_execute" in pathlib.Path(arquivo).name:
             # No projeto real, o padrão de funções (sem EXECUTE para PUBLIC) apareceu depois da F3.2.
             self.cur.execute("alter default privileges in schema public revoke execute on functions from public")
@@ -114,7 +128,11 @@ class Banco:
                 break
 
     def rollback(self, nome):
-        self.cur.execute((self.raiz / "supabase/rollback" / nome).read_text(encoding="utf-8"))
+        sql = (self.raiz / "supabase/rollback" / nome).read_text(encoding="utf-8")
+        if "remove_faixas_taxa_rollback" in nome:
+            sql = sem_btree_gist_rollback(sql)
+        if sql.strip():  # arquivo vazio (rascunho) não é consulta: psycopg2 recusa
+            self.cur.execute(sql)
 
     # --- execução como usuário ------------------------------------------------------------------
     @contextmanager

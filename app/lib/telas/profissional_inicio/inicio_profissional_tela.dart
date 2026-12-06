@@ -112,32 +112,38 @@ class _InicioProfissionalTelaState extends State<InicioProfissionalTela> {
                     final c = context.cores;
                     final naoLidas = dados.notificacoesNaoLidas;
                     final icone = Icon(Icons.notifications_none, color: c.texto);
+                    final botao = Material(
+                      color: c.superficie,
+                      shape: CircleBorder(side: BorderSide(color: c.borda)),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: widget.aoAbrirNotificacoes,
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: Center(child: icone),
+                        ),
+                      ),
+                    );
                     return Semantics(
                       button: true,
                       label: 'Notificações',
                       value: naoLidas > 0 ? '$naoLidas não lidas' : null,
                       excludeSemantics: true,
-                      child: Material(
-                        color: c.superficie,
-                        shape: CircleBorder(side: BorderSide(color: c.borda)),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: widget.aoAbrirNotificacoes,
-                          child: SizedBox.square(
-                            dimension: 48,
-                            child: Center(
-                              child: naoLidas > 0
-                                  ? Badge.count(
-                                      count: naoLidas,
-                                      maxCount: 99,
-                                      backgroundColor: c.laranja,
-                                      textColor: context.cores.petroleo,
-                                      child: icone,
-                                    )
-                                  : icone,
-                            ),
-                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          top: EspacosTrato.x1,
+                          right: EspacosTrato.x1,
                         ),
+                        child: naoLidas > 0
+                            ? Badge.count(
+                                count: naoLidas,
+                                maxCount: 99,
+                                offset: const Offset(-2, -2),
+                                backgroundColor: c.laranja,
+                                textColor: CoresTrato.petroleo,
+                                child: botao,
+                              )
+                            : botao,
                       ),
                     );
                   },
@@ -298,23 +304,23 @@ class _CartaoProximo extends StatelessWidget {
         children: [
           Text(
             proximo.quando.toUpperCase(),
-            style: TipografiaTrato.sobretitulo.copyWith(color: context.cores.sobrePetroleo),
+            style: TipografiaTrato.sobretitulo.copyWith(color: CoresTrato.creme),
           ),
           const SizedBox(height: EspacosTrato.x3),
           Text(
             proximo.titulo,
-            style: TipografiaTrato.titulo.copyWith(color: context.cores.sobrePetroleo),
+            style: TipografiaTrato.titulo.copyWith(color: CoresTrato.creme),
           ),
           const SizedBox(height: EspacosTrato.x3),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.place_outlined, color: context.cores.sobrePetroleo),
+              const Icon(Icons.place_outlined, color: CoresTrato.creme),
               const SizedBox(width: EspacosTrato.x2),
               Expanded(
                 child: Text(
                   proximo.endereco,
-                  style: TipografiaTrato.corpo.copyWith(color: context.cores.sobrePetroleo),
+                  style: TipografiaTrato.corpo.copyWith(color: CoresTrato.creme),
                 ),
               ),
             ],
@@ -324,7 +330,7 @@ class _CartaoProximo extends StatelessWidget {
             Text(
               'O que fazer agora: $agora',
               key: const ValueKey('o-que-fazer-agora'),
-              style: TipografiaTrato.corpoForte.copyWith(color: context.cores.sobrePetroleo),
+              style: TipografiaTrato.corpoForte.copyWith(color: CoresTrato.creme),
             ),
           ],
           const SizedBox(height: EspacosTrato.x4),
@@ -406,7 +412,7 @@ class _AvisoACaminhoState extends State<_AvisoACaminho> {
           children: [
             Text(
               'Chego em:',
-              style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.sobrePetroleo),
+              style: TipografiaTrato.corpoPequeno.copyWith(color: CoresTrato.creme),
             ),
             for (final min in const [15, 30, 45])
               ChoiceChip(
@@ -430,7 +436,7 @@ class _AvisoACaminhoState extends State<_AvisoACaminho> {
               child: Text(
                 _mensagem!,
                 key: const Key('mensagem-a-caminho'),
-                style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.sobrePetroleo),
+                style: TipografiaTrato.corpoPequeno.copyWith(color: CoresTrato.creme),
               ),
             ),
           ),

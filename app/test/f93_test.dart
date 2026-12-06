@@ -35,15 +35,10 @@ RepositorioPedidosApi _apiDePedidos(List<_Chamada> log, {int status = 200}) {
     urlBase: 'https://api.teste',
     sessao: SessaoTrato()..entrar('valor-de-teste'),
     cliente: MockClient((req) async {
-      log.add(_Chamada(
-          req.method,
-          req.url.path,
-          req.body.isEmpty
-              ? null
-              : jsonDecode(req.body) as Map<String, dynamic>));
+      log.add(_Chamada(req.method, req.url.path,
+          req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>));
       return http.Response.bytes(
-        utf8.encode(
-            jsonEncode(status == 200 ? {'ok': true} : {'detail': _msg409})),
+        utf8.encode(jsonEncode(status == 200 ? {'ok': true} : {'detail': _msg409})),
         status,
         headers: const {'content-type': 'application/json; charset=utf-8'},
       );
@@ -57,8 +52,7 @@ class _PedidoAgendado extends RepositorioPedidosFake {
   final ErroTrato? erro;
 
   @override
-  Future<PedidoEmExecucao> acompanhar(String pedidoId) async =>
-      const PedidoEmExecucao(
+  Future<PedidoEmExecucao> acompanhar(String pedidoId) async => const PedidoEmExecucao(
         numero: '#4821',
         titulo: 'Troca de chuveiro',
         etapas: [],
@@ -73,8 +67,7 @@ class _PedidoAgendado extends RepositorioPedidosFake {
   Future<void> proporReagendamento(String pedidoId,
       {required DateTime inicio, required DateTime fim, String? motivo}) {
     if (erro != null) throw erro!;
-    return super.proporReagendamento(pedidoId,
-        inicio: inicio, fim: fim, motivo: motivo);
+    return super.proporReagendamento(pedidoId, inicio: inicio, fim: fim, motivo: motivo);
   }
 }
 
@@ -108,8 +101,7 @@ void main() {
 
   test('o app não tem mais nenhum caminho para /acoes/remarcar', () {
     final achados = <String>[];
-    for (final f
-        in Directory('lib').listSync(recursive: true).whereType<File>()) {
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart')) continue;
       final t = f.readAsStringSync();
       if (t.contains('acoes/remarcar') || t.contains('remarcarAgenda')) {
@@ -121,11 +113,9 @@ void main() {
 
   for (final tamanho in _tamanhos) {
     for (final fonte in _fontes) {
-      final rotulo =
-          '${tamanho.width.toInt()}x${tamanho.height.toInt()} x$fonte';
+      final rotulo = '${tamanho.width.toInt()}x${tamanho.height.toInt()} x$fonte';
 
-      testWidgets(
-          'PROFISSIONAL remarca: vira proposta e nunca chama /acoes/remarcar ($rotulo)',
+      testWidgets('PROFISSIONAL remarca: vira proposta e nunca chama /acoes/remarcar ($rotulo)',
           (t) async {
         await _janela(t, tamanho, fonte);
         final log = <_Chamada>[];
@@ -138,18 +128,14 @@ void main() {
         final f = RotasTrato.marcarVisitaParaTeste(ctx, 'p1', remarcar: true);
         await t.pumpAndSettle();
         await f;
-        expect(log.map((c) => '${c.metodo} ${c.caminho}'),
-            ['POST /v1/pedidos/p1/reagendamentos']);
-        expect(log.single.corpo!.keys,
-            containsAll(['nova_janela_inicio', 'nova_janela_fim']));
+        expect(log.map((c) => '${c.metodo} ${c.caminho}'), ['POST /v1/pedidos/p1/reagendamentos']);
+        expect(log.single.corpo!.keys, containsAll(['nova_janela_inicio', 'nova_janela_fim']));
         expect(log.any((c) => c.caminho.contains('remarcar')), isFalse);
         expect(find.textContaining(_aguardando), findsOneWidget);
         expect(t.takeException(), isNull);
       });
 
-      testWidgets(
-          'CLIENTE remarca pelo pedido agendado: vira proposta ($rotulo)',
-          (t) async {
+      testWidgets('CLIENTE remarca pelo pedido agendado: vira proposta ($rotulo)', (t) async {
         await _janela(t, tamanho, fonte);
         final pedidos = _PedidoAgendado();
         RotasTrato.repos = repositoriosDemo(pedidos: pedidos);
@@ -160,27 +146,35 @@ void main() {
         })));
         RotasTrato.abrirServico(ctx, 'p1');
         await t.pumpAndSettle();
-        final botao = find.text('Remarcar visita');
-        await t.scrollUntilVisible(botao, 200,
-            scrollable: find.byType(Scrollable).first);
+        expect(find.text('Remarcar visita'), findsNothing);
+        final botao = find.text('Reagendar');
+        await t.scrollUntilVisible(botao, 200, scrollable: find.byType(Scrollable).first);
         await t.pumpAndSettle();
         await t.tap(botao);
         await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('reagendar-dia')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('reagendar-inicio')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('reagendar-fim')));
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(find.text('Enviar proposta'), 200,
+            scrollable: find.byType(Scrollable).last);
+        await t.tap(find.text('Enviar proposta'));
+        await t.pumpAndSettle();
         expect(pedidos.chamadasReagendamento, contains('propor'));
-        expect(find.textContaining(_aguardando), findsOneWidget);
-        expect(
-            find.textContaining('Visita remarcada com sucesso'), findsNothing);
+        expect(find.text('Reagendar'), findsNothing);
+        expect(find.text('Remarcar visita'), findsNothing);
+        expect(find.textContaining('Visita remarcada com sucesso'), findsNothing);
         expect(t.takeException(), isNull);
       });
     }
   }
 
-  testWidgets('servidor antigo/novo responde 409: o texto dele aparece',
-      (t) async {
+  testWidgets('servidor antigo/novo responde 409: o texto dele aparece', (t) async {
     await _janela(t, _tamanhos.first, 1);
     final log = <_Chamada>[];
-    RotasTrato.repos =
-        repositoriosDemo(pedidos: _apiDePedidos(log, status: 409));
+    RotasTrato.repos = repositoriosDemo(pedidos: _apiDePedidos(log, status: 409));
     late BuildContext ctx;
     await t.pumpWidget(_app(Scaffold(body: Builder(builder: (c) {
       ctx = c;
@@ -189,19 +183,15 @@ void main() {
     final f = RotasTrato.marcarVisitaParaTeste(ctx, 'p1', remarcar: true);
     await t.pumpAndSettle();
     await f;
-    expect(find.textContaining('Para mudar a data, envie uma proposta'),
-        findsOneWidget);
-    expect(find.textContaining(_aguardando), findsNothing,
-        reason: 'não finge que deu certo');
+    expect(find.textContaining('Para mudar a data, envie uma proposta'), findsOneWidget);
+    expect(find.textContaining(_aguardando), findsNothing, reason: 'não finge que deu certo');
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('cliente: 409 mostra o texto do servidor, sem dizer que remarcou',
-      (t) async {
+  testWidgets('cliente: 409 mostra o texto do servidor, sem dizer que remarcou', (t) async {
     await _janela(t, _tamanhos.first, 1);
     RotasTrato.repos = repositoriosDemo(
-      pedidos: _PedidoAgendado(
-          erro: const ErroTrato(TipoErro.recusado, _msg409, codigoHttp: 409)),
+      pedidos: _PedidoAgendado(erro: const ErroTrato(TipoErro.recusado, _msg409, codigoHttp: 409)),
     );
     late BuildContext ctx;
     await t.pumpWidget(_app(Builder(builder: (c) {
@@ -210,13 +200,23 @@ void main() {
     })));
     RotasTrato.abrirServico(ctx, 'p1');
     await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('Remarcar visita'), 200,
+    expect(find.text('Remarcar visita'), findsNothing);
+    await t.scrollUntilVisible(find.text('Reagendar'), 200,
         scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
-    await t.tap(find.text('Remarcar visita'));
+    await t.tap(find.text('Reagendar'));
     await t.pumpAndSettle();
-    expect(find.textContaining('Para mudar a data, envie uma proposta'),
-        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('reagendar-dia')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('reagendar-inicio')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('reagendar-fim')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Enviar proposta'), 200,
+        scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Enviar proposta'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Para mudar a data, envie uma proposta'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

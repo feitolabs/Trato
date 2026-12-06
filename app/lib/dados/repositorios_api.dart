@@ -632,7 +632,6 @@ class RepositorioPedidosApi
     Aditivo? aditivoPendente;
     final aditivos = <ItemResumoAditivo>[];
     var aditivosPagos = 0;
-    var aditivosAprovados = 0;
     if (aditivosBruto is List) {
       for (final a in _lista(aditivosBruto)) {
         final estado = (a['estado'] as String?) ?? 'proposto';
@@ -648,7 +647,6 @@ class RepositorioPedidosApi
           );
         }
         if (estado == 'pago') aditivosPagos += valor;
-        if (estado == 'aprovado' && !semValor) aditivosAprovados += valor;
         aditivos.add(
           ItemResumoAditivo(
             id: (a['id'] as String?) ?? '',
@@ -657,7 +655,7 @@ class RepositorioPedidosApi
             estado: semValor ? 'sem_valor' : estado,
             estadoTexto: switch (estado) {
               _ when semValor => 'Não vale mais',
-              'aprovado' => 'Aprovado',
+              'aprovado' => 'Aguardando pagamento',
               'pago' => 'Pago',
               'recusado' => 'Recusado',
               _ => 'Aguardando aprovação',
@@ -700,7 +698,7 @@ class RepositorioPedidosApi
               ? saldo.clientePagouCentavos - aditivosPagos
               : saldo.clientePagouCentavos);
       orcamentoCentavos = base;
-      totalAtualizadoCentavos = base + aditivosPagos + aditivosAprovados;
+      totalAtualizadoCentavos = base + aditivosPagos;
     }
     final prazoAvaliacao = pedido.estado == 'concluido' && !pedido.jaAvaliou
         ? await _prazoDaAvaliacao(pedidoId)
@@ -755,8 +753,9 @@ class RepositorioPedidosApi
       codigoConclusao: pedido.estado == 'em_andamento' && (pedido.codigoConclusao ?? '').isNotEmpty
           ? pedido.codigoConclusao
           : null,
-      // O código de início só serve até o profissional chegar.
-      codigoInicio: const {'em_andamento', 'em_confirmacao', 'concluido'}.contains(pedido.estado)
+      // O código de início só serve até o profissional chegar (e não aparece em disputa).
+      codigoInicio: const {'em_andamento', 'em_confirmacao', 'concluido', 'em_disputa'}
+              .contains(pedido.estado)
           ? null
           : pedido.codigoInicio,
     );
@@ -1068,7 +1067,7 @@ class RepositorioPedidosApi
     }
     return DadosAvaliacao(
       nomeProfissional: await _nomeDoProfissional(pedido),
-      valorLiberadoCentavos: saldo.clientePagouCentavos,
+      valorLiberadoCentavos: saldo.pagoCentavos ?? saldo.clientePagouCentavos,
       criterios: textos.criterios,
       gorjetasCentavos: textos.gorjetas,
       // Sem rota de gorjeta no servidor: a tela não oferece o que não dá para pagar.
@@ -3080,18 +3079,19 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
           rodape: l.tipo == 'reembolso'
               ? 'Devolvido ao cliente'
               : l.ehCompensacao
-              ? 'Descontado do repasse'
-              : l.ehCompensacaoDevolvida
-                  ? 'Desconto devolvido'
-                  : null,
+                  ? 'Descontado do repasse'
+                  : l.ehCompensacaoDevolvida
+                      ? 'Desconto devolvido'
+                      : null,
           // A compensação sai do que seria repassado: aparece com sinal de menos.
           liquidoCentavos: l.tipo == 'reembolso'
               ? -l.valorCentavos.abs()
               : (l.ehCompensacao ? -l.valorCentavos : l.valorCentavos),
           // O lançamento é histórico: a entrada do pagamento não quer dizer "liberado".
-          status: const {'retencao', 'cobranca', 'reembolso'}.contains(l.tipo) && l.estornoDe == null
-              ? StatusExtrato.registrado
-              : StatusExtrato.liberado,
+          status:
+              const {'retencao', 'cobranca', 'reembolso'}.contains(l.tipo) && l.estornoDe == null
+                  ? StatusExtrato.registrado
+                  : StatusExtrato.liberado,
         ),
     ];
   }
@@ -3130,12 +3130,12 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
     final situacao = fase != null
         ? '$fase.'
         : retidaPor != null && aLiberar > 0
-        ? 'Repasse retido: ${motivoDaRetencao(retidaPor == 'relato_de_garantia')}.'
-        : liberado > 0
-        ? 'Valor já liberado para você.'
-        : aLiberar > 0
-            ? 'Serviço concluído: o valor está a liberar.'
-            : 'Retido até o cliente confirmar o serviço.';
+            ? 'Repasse retido: ${motivoDaRetencao(retidaPor == 'relato_de_garantia')}.'
+            : liberado > 0
+                ? 'Valor já liberado para você.'
+                : aLiberar > 0
+                    ? 'Serviço concluído: o valor está a liberar.'
+                    : 'Retido até o cliente confirmar o serviço.';
     String estadoAditivo(String? e) => switch (e) {
           'proposto' => 'Aguardando o cliente aprovar',
           'aprovado' => 'Aprovado: aguardando o pagamento do cliente',

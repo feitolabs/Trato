@@ -406,7 +406,7 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
         if (widget.secaoEstorno != null) widget.secaoEstorno!,
         if (widget.secaoForcaMaior != null) widget.secaoForcaMaior!,
         if (widget.secaoGarantiaRelato != null) widget.secaoGarantiaRelato!,
-        if (pedido.codigoInicio != null) ...[
+        if (pedido.codigoInicio != null && pedido.estadoApi != 'em_disputa') ...[
           const SizedBox(height: EspacosTrato.x4),
           CartaoTrato(
             child: Column(
@@ -509,7 +509,9 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
           const SizedBox(height: EspacosTrato.x3),
           widget.secaoReagendamento!,
         ],
-        if (widget.aoRemarcarVisita != null ||
+        if ((widget.aoRemarcarVisita != null &&
+                widget.secaoReagendamento == null &&
+                !(pedido.remoto && pedido.estadoApi == 'agendado')) ||
             _linkGarantia(pedido) ||
             (widget.aoBaixarComprovante != null && pedido.estadoApi == 'concluido') ||
             (widget.aoRepetirServico != null && pedido.estadoApi == 'concluido') ||
@@ -522,6 +524,7 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
             runSpacing: EspacosTrato.x1,
             children: [
               if (widget.aoRemarcarVisita != null &&
+                  widget.secaoReagendamento == null &&
                   !(pedido.remoto && pedido.estadoApi == 'agendado'))
                 BotaoLink(
                   texto: pedido.remoto
@@ -588,7 +591,7 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
             ],
           ),
         ],
-        if (widget.aoAbrirProblema != null ||
+        if ((widget.aoAbrirProblema != null && pedido.estadoApi != 'em_disputa') ||
             widget.aoCancelarPedido != null ||
             widget.aoDesistir != null) ...[
           const SizedBox(height: EspacosTrato.x5),
@@ -597,7 +600,7 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
             spacing: EspacosTrato.x4,
             runSpacing: EspacosTrato.x1,
             children: [
-              if (widget.aoAbrirProblema != null)
+              if (widget.aoAbrirProblema != null && pedido.estadoApi != 'em_disputa')
                 BotaoLink(
                   texto: widget.textoAbrirProblema,
                   destrutivo: true,
@@ -742,8 +745,11 @@ class _CartaoValoresAditivosNotas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final secundario = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
-    final aditivosAprovados = pedido.aditivos
-        .where((a) => a.estado == 'aprovado' || a.estado == 'pago')
+    final aditivosPagos = pedido.aditivos
+        .where((a) => a.estado == 'pago')
+        .fold<int>(0, (soma, a) => soma + a.valorCentavos);
+    final aditivosAguardandoPagamento = pedido.aditivos
+        .where((a) => a.estado == 'aprovado')
         .fold<int>(0, (soma, a) => soma + a.valorCentavos);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -759,11 +765,11 @@ class _CartaoValoresAditivosNotas extends StatelessWidget {
                   rotulo: 'Orçamento contratado',
                   valor: formatarReais(pedido.orcamentoCentavos!),
                 ),
-                if (aditivosAprovados > 0) ...[
+                if (aditivosPagos > 0) ...[
                   const SizedBox(height: EspacosTrato.x1),
                   _LinhaValorResumo(
-                    rotulo: 'Aditivos aprovados',
-                    valor: '+ ${formatarReais(aditivosAprovados)}',
+                    rotulo: 'Aditivos pagos',
+                    valor: '+ ${formatarReais(aditivosPagos)}',
                   ),
                 ],
                 if (pedido.totalAtualizadoCentavos != null) ...[
@@ -772,6 +778,13 @@ class _CartaoValoresAditivosNotas extends StatelessWidget {
                     rotulo: 'Total atualizado do pedido',
                     valor: formatarReais(pedido.totalAtualizadoCentavos!),
                     destaque: true,
+                  ),
+                ],
+                if (aditivosAguardandoPagamento > 0) ...[
+                  const SizedBox(height: EspacosTrato.x1),
+                  _LinhaValorResumo(
+                    rotulo: 'Aguardando pagamento',
+                    valor: formatarReais(aditivosAguardandoPagamento),
                   ),
                 ],
               ],
@@ -801,7 +814,7 @@ class _CartaoValoresAditivosNotas extends StatelessWidget {
                               ChipStatus(
                                 texto: a.estadoTexto,
                                 tipo: switch (a.estado) {
-                                  'aprovado' || 'pago' => TipoStatus.sucesso,
+                                  'pago' => TipoStatus.sucesso,
                                   'recusado' => TipoStatus.perigo,
                                   _ => TipoStatus.alerta,
                                 },

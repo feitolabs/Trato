@@ -161,10 +161,11 @@ class _SecaoAcordoDisputaState extends State<SecaoAcordoDisputa> {
                 key: const Key('pedido-do-cliente'),
                 style: TipografiaTrato.corpoForte,
               ),
-              Text(
-                widget.profissional ? avisoPedidoDoCliente : avisoEscolhaDoCliente,
-                style: TipografiaTrato.corpoPequeno,
-              ),
+              if (!encerrada)
+                Text(
+                  widget.profissional ? avisoPedidoDoCliente : avisoEscolhaDoCliente,
+                  style: TipografiaTrato.corpoPequeno,
+                ),
               if (encerrada || proposta != null) const SizedBox(height: EspacosTrato.x3),
             ],
             if (_falhou) ...[
