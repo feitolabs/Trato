@@ -118,9 +118,12 @@ def amb(tmp_path_factory) -> Ambiente:
         )
         for nome in ("Maria Cliente", "50% Desconto", "pro1", "pro2"):
             _novo_usuario(con, ids, nome)
-        for pro in ("pro1", "pro2"):
+        # Aprovar exige MEI válido (409 mei_obrigatorio): os dois perfis já nascem com ele.
+        for pro, cnpj in (("pro1", "11222333000181"), ("pro2", "11222333000262")):
             con.execute(
-                "insert into public.perfis_profissional (usuario_id) values (%s)", (ids[pro],)
+                "insert into public.perfis_profissional "
+                "(usuario_id, cnpj, mei_status, tipo_cnpj) values (%s, %s, 'valido', 'mei')",
+                (ids[pro], cnpj),
             )
         con.execute(
             "insert into public.usuarios_privados (usuario_id, cpf, telefone) values "
@@ -666,7 +669,11 @@ def test_operacao_busca_contagem_assumir_e_decisao_barrada_no_postgres(amb):
     """Correções da Operação contra o SQL de verdade: busca, contagem, assumir e o 409."""
     with amb.local.admin() as con:
         pro = _novo_usuario(con, amb.ids, "Zeca Encanador")
-        con.execute("insert into public.perfis_profissional (usuario_id) values (%s)", (pro,))
+        con.execute(
+            "insert into public.perfis_profissional (usuario_id, cnpj, mei_status, tipo_cnpj) "
+            "values (%s, '11222333000343', 'valido', 'mei')",
+            (pro,),
+        )
         v = str(
             con.execute(
                 "insert into public.verificacoes (profissional_id, nivel_solicitado, "

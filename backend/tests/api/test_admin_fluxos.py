@@ -1,6 +1,6 @@
 """Verificação, usuários, pedidos, pagamentos (leitura) e auditoria da API administrativa."""
 
-from admin_ambiente import AGORA, PEDIDO, adm, cab  # noqa: F401
+from admin_ambiente import AGORA, PEDIDO, adm, cab, semear_mei_valido  # noqa: F401
 
 from trato.api.admin.repositorios import FiltroAuditoria
 from trato.api.repositorios import EventoWebhook
@@ -178,12 +178,7 @@ def test_nao_existe_escrita_nem_saque_nem_saldo_proprio(adm):
 
 
 def test_auditoria_filtros_e_cadeia(adm):
-    from trato.api import rotas_mei
-    from trato.profissional.mei import RegistroMei, StatusMei
-
-    rotas_mei._PADRAO.repo.salvar(  # aprovar exige MEI válido
-        RegistroMei("pro-1", "11222333000181", StatusMei.VALIDO, tipo_cnpj="mei")
-    )
+    semear_mei_valido()  # aprovar exige MEI válido
     cadastro = cab("t-cadastro")
     aprovar = {"aprovar": True, "motivo": "Tudo conferido"}
     adm.cliente.post(f"{BASE}/verificacoes/ver-1/decisao", json=aprovar, headers=cadastro)

@@ -199,6 +199,16 @@ def token_de(papel: str) -> str:
     return f"t-{papel}"
 
 
+def semear_mei_valido(profissional_id: str = "pro-1", cnpj: str = "11222333000181") -> None:
+    """Aprovar verificação exige MEI válido (409 mei_obrigatorio): os testes que aprovam semeiam."""
+    from trato.api import rotas_mei
+    from trato.profissional.mei import RegistroMei, StatusMei
+
+    rotas_mei._PADRAO.repo.salvar(
+        RegistroMei(profissional_id, cnpj, StatusMei.VALIDO, tipo_cnpj="mei")
+    )
+
+
 @pytest.fixture
 def adm() -> AmbienteAdmin:
     relogio = Relogio()

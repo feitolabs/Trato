@@ -39,6 +39,14 @@ class Painel:
         assert r.status_code == 200, r.text
         return r.json()["access_token"]
 
+    def dar_mei_valido(self, profissional_id: str, cnpj: str = "11222333000181") -> None:
+        """Aprovar exige MEI válido (409 mei_obrigatorio): semeia o MEI do profissional."""
+        from trato.api import rotas_mei
+        from trato.profissional.mei import RegistroMei, StatusMei
+
+        servico = getattr(self.ambiente.app.state, "servico_mei", None) or rotas_mei._PADRAO
+        servico.repo.salvar(RegistroMei(profissional_id, cnpj, StatusMei.VALIDO, tipo_cnpj="mei"))
+
     def chamar(self, papel: str | None, metodo: str, caminho: str, **kw):
         cab = {"Authorization": f"Bearer {self.entrar(papel)}"} if papel else {}
         return self.http.request(metodo, caminho, headers=cab, **kw)

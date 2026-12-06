@@ -94,7 +94,9 @@ def test_verificacoes_lista_documento_e_decisao(painel):
 
 
 def test_verificacao_aprovar(painel):
-    vid = painel.chamar("cadastro", "GET", "/v1/admin/verificacoes").json()["itens"][1]["id"]
+    ver = painel.chamar("cadastro", "GET", "/v1/admin/verificacoes").json()["itens"][1]
+    vid = ver["id"]
+    painel.dar_mei_valido(ver["profissional_id"])
     r = painel.chamar(
         "cadastro",
         "POST",
@@ -121,6 +123,7 @@ def test_so_cadastro_decide_e_abre_documento(painel, papel):
 
 def test_administrador_tem_autonomia_total_verificacao(painel):
     v = painel.chamar("cadastro", "GET", "/v1/admin/verificacoes").json()["itens"][0]
+    painel.dar_mei_valido(v["profissional_id"])
     caminho = f"/v1/admin/verificacoes/{v['id']}/documentos/{v['documentos'][0]['id']}/url"
     assert (
         painel.chamar(

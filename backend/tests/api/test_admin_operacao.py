@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from admin_ambiente import AGORA, PEDIDO, adm, cab  # noqa: F401
+from admin_ambiente import AGORA, PEDIDO, adm, cab, semear_mei_valido  # noqa: F401
 
 from trato.api.admin.repositorios import FiltroAuditoria, VerificacaoAdmin
 
@@ -80,6 +80,7 @@ def test_assumir_poe_em_analise_com_responsavel_e_audita(adm):
 
 
 def test_outra_pessoa_nao_decide_nem_assume_sem_substituir(adm):
+    semear_mei_valido()
     adm.admin.verificacoes.nomear("eq-cadastro", "Carla Cadastro")
     corpo = {"motivo": "Vou analisar agora"}
     adm.cliente.post(f"{VER}/ver-1/assumir", json=corpo, headers=cab("t-cadastro"))
@@ -99,6 +100,7 @@ def test_outra_pessoa_nao_decide_nem_assume_sem_substituir(adm):
 
 
 def test_quem_assumiu_decide_e_cadastro_decidido_nao_se_assume(adm):
+    semear_mei_valido()
     corpo = {"motivo": "Vou analisar agora"}
     adm.cliente.post(f"{VER}/ver-1/assumir", json=corpo, headers=cab("t-cadastro"))
     decisao = {"aprovar": True, "motivo": "Tudo conferido"}
