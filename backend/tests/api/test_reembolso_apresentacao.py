@@ -63,3 +63,26 @@ def test_reembolso_aparece_como_reembolso_em_tudo(fluxo, monkeypatch, devolver):
         texto = r.content
         assert b"Desconto" not in texto and b"Reembolso" in texto
     assert list(fluxo.ctx.ledger.lancamentos(pid)) == livro  # nada novo
+
+
+@pytest.mark.parametrize("motivo", ["abertas_do_pedido", "relato_de_seguranca"])
+def test_outra_retencao_sai_com_rotulo_neutro_e_o_cliente_nao_recebe(fluxo, monkeypatch, motivo):
+    from trato.api import liberacao
+
+    pid = fluxo.ate_em_confirmacao()
+    fluxo.concluir(pid)
+    if motivo == "abertas_do_pedido":
+        monkeypatch.setattr(fluxo.ctx.contestacoes, "abertas_do_pedido", lambda _: ["x"])
+    else:
+        monkeypatch.setattr(liberacao, "relato_de_seguranca", lambda *_: "denuncia_grave")
+    carteira = _ler(fluxo, "/v1/profissionais/me/saldo", "t-prof")
+    (item,) = carteira["liberacoes_previstas"]
+    assert (item["retido_por"], item["liberacao_prevista_em"]) == ("em_analise", None)
+    assert carteira["a_liberar_retido_centavos"] == item["valor_centavos"]
+    prof = _ler(fluxo, f"/v1/pedidos/{pid}/saldo", "t-prof")
+    assert (prof["liberacao_retida_por"], prof["liberacao_prevista_em"]) == ("em_analise", None)
+    cliente = _ler(fluxo, f"/v1/pedidos/{pid}/saldo", "t-cliente")
+    assert cliente["liberacao_retida_por"] is None
+    assert cliente["liberacao_prevista_em"] is None  # com retenção, nem a data vai
+    texto = str(carteira) + str(prof) + str(cliente)
+    assert "denuncia" not in texto and "seguranca" not in texto

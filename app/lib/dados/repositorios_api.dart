@@ -3134,6 +3134,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       pagoPeloClienteCentavos: cent(saldo['cliente_pagou_centavos']),
       voceRecebeCentavos: retido + aLiberar + liberado,
       situacao: situacao,
+      repasseRetido: retidaPor != null && aLiberar > 0,
       retidoCentavos: retido,
       aLiberarCentavos: aLiberar,
       liberadoCentavos: liberado,

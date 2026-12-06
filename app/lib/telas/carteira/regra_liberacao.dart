@@ -14,7 +14,11 @@ class RegraLiberacao extends StatelessWidget {
     this.aLiberarCentavos,
     this.liberadoCentavos,
     this.chave,
+    this.repasseRetido = false,
   });
+
+  /// O servidor diz que há repasse parado: a regra do prazo não aparece junto de "Repasse retido".
+  final bool repasseRetido;
 
   final int? retidoCentavos;
   final int? aLiberarCentavos;
@@ -27,6 +31,7 @@ class RegraLiberacao extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (repasseRetido) return const SizedBox.shrink();
     final secundario = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,

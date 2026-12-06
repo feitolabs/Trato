@@ -92,6 +92,7 @@ class CarteiraTela extends StatelessWidget {
               retidoCentavos: dados.resumo?.retidoCentavos,
               aLiberarCentavos: dados.resumo?.aLiberarCentavos,
               liberadoCentavos: dados.resumo?.disponivelCentavos,
+              repasseRetido: (dados.resumo?.aLiberarRetidoCentavos ?? 0) > 0,
               chave: const Key('regra-liberacao'),
             ),
             const SizedBox(height: EspacosTrato.x1),

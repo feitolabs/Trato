@@ -4,12 +4,13 @@ banco, e a falta automática daquela visita não é registrada."""
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 
 from trato.agendador.executor import Adiada, ExecutorContexto
 from trato.api import checkin_offline
+from trato.financeiro.periodo import BRASILIA
 from trato.pedidos import estados
 from trato.pedidos.estados import Acao, Ator, Estado, Papel, ProvaPagamento
 from trato.pedidos.estados import _exigir_dia_da_visita as REGRA_DO_DIA
@@ -22,7 +23,7 @@ from .test_rotas_app_postgres import get
 pytestmark = pytest.mark.integracao
 
 
-def _agendado(c) -> str:
+def _agendado(c, hora: int) -> str:
     pedido_id = abrir_pedido(c)
     orcamento_id = enviar_orcamento(c, pedido_id)
     r = acao(c, "cliente", pedido_id, "aceitar_orcamento", {"orcamento_id": orcamento_id})
@@ -35,20 +36,24 @@ def _agendado(c) -> str:
         ProvaPagamento(f"pi_{uuid.uuid4().hex[:8]}"),
     )
     c.contexto.pedidos.salvar(t.pedido, t.evento)
-    inicio = agora() + timedelta(minutes=2)
+    # amanhã numa hora fixa de São Paulo: o resultado não depende de quando o teste roda
+    amanha = agora().astimezone(BRASILIA).date() + timedelta(days=1)
+    inicio = datetime.combine(amanha, time(hora), BRASILIA)
     janela = {"inicio": inicio.isoformat(), "fim": (inicio + timedelta(hours=3)).isoformat()}
     r = acao(c, "profissional", pedido_id, "confirmar_agenda", {"janela": janela})
     assert r.status_code == 200, r.text
     return pedido_id
 
 
-def test_reenvio_recusado_pelo_dia_abre_chamado_e_segura_a_falta(cenario, monkeypatch):
+@pytest.mark.parametrize("hora", [10, 22])  # a das 22h tem a janela cruzando a meia-noite
+def test_reenvio_recusado_pelo_dia_abre_chamado_e_segura_a_falta(cenario, monkeypatch, hora):
     # o conftest desliga a regra do dia nos outros testes; aqui ela vale
     monkeypatch.setattr(estados, "_exigir_dia_da_visita", REGRA_DO_DIA)
     c = cenario
-    pedido_id = _agendado(c)
-    inicio = c.contexto.pedidos.obter(pedido_id).janela.inicio
-    depois = inicio + timedelta(days=1, hours=1)  # o envio chega no dia seguinte
+    pedido_id = _agendado(c, hora)
+    janela = c.contexto.pedidos.obter(pedido_id).janela
+    inicio = janela.inicio
+    depois = janela.fim + timedelta(days=1)  # o envio chega depois do último dia da visita
     monkeypatch.setattr(c.contexto, "agora", lambda: depois)
     codigo = get(c, f"/v1/pedidos/{pedido_id}", "cliente").json()["codigo_inicio"]
     prova = {

@@ -1361,3 +1361,11 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: BE-FINAL entregue (local). Em andamento: APP-FINAL-VALORES. Depois: Seguranca, envio, reteste do que mudou.
 - 05/12: APP-FINAL-VALORES entregue (local; +1129). Em andamento: SEG-LOTE-31. Depois: envio, reteste no emulador so do que mudou.
 - 05/12: SEG-LOTE-31 pode enviar. Em andamento: PUB-LOTE-31; fila apos commit: BE-RETIDO-NEUTRO (media: rotulo revela denuncia). Depois: reteste no emulador so do que mudou.
+- 05/12: PUB-LOTE-31 = d3d43ff (CI em andamento). BE-RETIDO-NEUTRO entregue (local). Em andamento: SEG-LOTE-32. Depois: envio apos CI, reteste no emulador.
+- 05/12: SEG-LOTE-32 aprovado (3 baixas de retencao/texto abertas). Em andamento: PUB-LOTE-32 (apos CI d3d43ff), EMU-RETESTE.
+- 05/12: Em andamento: BE-RETIDO-BAIXAS (apos commit 32), APP-RETIDO-TEXTO.
+- 05/12: APP-RETIDO-TEXTO entregue (local, +5; novo test/retido_texto_test.dart). Falta: BE-RETIDO-BAIXAS, PUB-LOTE-32, EMU-RETESTE, Seguranca, envio.
+- 05/12 23:xx: CI 47594404157 (d3d43ff) vermelho: teste de check-in offline dependente de horario. PUB-LOTE-32 suspenso. Em andamento: BE-CI-HORARIO (+baixas), EMU-RETESTE.
+- 05/12 23:0x: EMU-RETESTE passou. Sobras (proxima rodada): 'Valores do pedido' do profissional sem contratado/reembolso; 'Total pago' recibo x conclusao; texto 'em analise' apos decisao. Em andamento: BE-CI-HORARIO.
+- 05/12 23:0x: BE-CI-HORARIO entregue (local; 2 + 38 ok). Em andamento: SEG-LOTE-33. Depois: PUB-LOTE-33.
+- 05/12 23:0x: SEG-LOTE-33 aprovado. Em andamento: PUB-LOTE-33.

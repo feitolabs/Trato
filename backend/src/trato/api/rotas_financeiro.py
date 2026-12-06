@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
-from trato.api.liberacao import RELATO_DE_GARANTIA, fatos_da_liberacao
+from trato.api.liberacao import RELATO_DE_GARANTIA, fatos_da_liberacao, relato_de_garantia
 from trato.api.modelos import (
     ContaOut,
     ExtratoOut,
@@ -33,10 +34,12 @@ from trato.financeiro.ledger import (
     pago_e_reembolsado,
 )
 from trato.pedidos.estados import Estado, Pedido
+from trato.persistencia.cancelamentos import EM_ANALISE, PROPOSTA
 from trato.persistencia.comum import como_uuid
 from trato.rotinas.regras import ConfigRotinas, instante_liberacao, regra_de_liberacao
 
 router = APIRouter(prefix="/v1", tags=["financeiro"])
+log = logging.getLogger("trato.financeiro")
 
 LIMITE_MAXIMO = 100
 
@@ -103,16 +106,22 @@ def saldo_do_pedido(
     saldo = contexto.ledger.saldos_pedido(pedido.id, pedido.profissional_id)
     contrato = contexto.contratos.obter_do_pedido(pedido.id)
     _, reembolsado = pago_e_reembolsado(contexto.ledger.lancamentos(pedido.id), pedido.id)
+    retido_por = _retido_por(contexto, pedido) if saldo.a_liberar > 0 else None
+    previsto = liberacao_prevista(contexto, pedido)
+    if retido_por is not None:
+        previsto = None  # data presente ou ausente também denunciaria o motivo
+    if usuario.id == pedido.cliente_id and retido_por != RELATO_DE_GARANTIA:
+        retido_por = None
     return SaldoPedidoOut(
         valor_contratado_centavos=contrato.valor_centavos if contrato else None,
         reembolsado_centavos=reembolsado,
-        liberacao_retida_por=_retido_por(contexto, pedido) if saldo.a_liberar > 0 else None,
+        liberacao_retida_por=retido_por,
         pedido_id=pedido.id,
         cliente_pagou_centavos=saldo.cliente_pagou,
         retido_centavos=saldo.retido,
         a_liberar_centavos=saldo.a_liberar,
         liberado_centavos=saldo.liberado,
-        liberacao_prevista_em=liberacao_prevista(contexto, pedido),
+        liberacao_prevista_em=previsto,
     )
 
 
@@ -205,18 +214,41 @@ def _quando_libera(contexto: Contexto, pedido: Pedido, regra: ConfigRotinas) -> 
     return instante_liberacao(base, regra, fatos.confirmado, fatos.contestar_ate)
 
 
+RETIDO_NEUTRO = "em_analise"
+
+
 def _retido_por(contexto: Contexto, pedido: Pedido) -> str | None:
-    """Por que a liberação está parada. Relato de segurança, incidente e denúncia saem só como
-    `em_analise`, para não revelar ao profissional o que há contra ele. Nunca levanta."""
-    if pedido.estado not in (Estado.CONCLUIDO, Estado.CANCELADO):
-        return None
+    """`relato_de_garantia`, o rótulo neutro para QUALQUER outra retenção (para não revelar a
+    causa a quem consulta) ou `None`. Nunca levanta."""
     try:
-        relato = fatos_da_liberacao(contexto, pedido).relato
+        if relato_de_garantia(contexto, pedido.id):  # a outra parte já sabe deste relato
+            return RELATO_DE_GARANTIA
+        return RETIDO_NEUTRO if _retido_por_outro_motivo(contexto, pedido) else None
     except Exception:  # noqa: BLE001 - campo informativo: a carteira não quebra por ele
+        log.warning("motivo da retenção não lido", exc_info=True)
         return None
-    if relato is None:
-        return None
-    return relato if relato == RELATO_DE_GARANTIA else "em_analise"
+
+
+def _retido_por_outro_motivo(contexto: Contexto, pedido: Pedido) -> bool:
+    """Os mesmos impedimentos que a rotina de liberação respeita."""
+    if pedido.estado in (Estado.EM_DISPUTA, Estado.RETRABALHO):
+        return True
+    if pedido.estado not in (Estado.CONCLUIDO, Estado.CANCELADO):
+        return False
+    fatos = fatos_da_liberacao(contexto, pedido)
+    if (
+        fatos.relato
+        or fatos.disputa_aberta
+        or fatos.contestacao_pendente
+        or fatos.prazo_desconhecido
+        or contexto.contestacoes.abertas_do_pedido(pedido.id)
+    ):
+        return True
+    caso = contexto.cancelamentos.do_pedido(pedido.id)
+    if caso is not None and caso.status in (EM_ANALISE, PROPOSTA):
+        return True
+    limite = contexto.medidas.retencao_por_fraude(pedido.profissional_id or "", contexto.agora())
+    return limite is not None  # `None`: sem trava (o banco exige limite maior que zero)
 
 
 def liberacao_prevista(contexto: Contexto, pedido: Pedido) -> datetime | None:
@@ -248,12 +280,13 @@ def _liberacoes_previstas(contexto: Contexto, profissional_id: str) -> list[Libe
                 continue
             pedido = contexto.pedidos.obter(pedido_id)
             quando = None if pedido is None else _quando_libera(contexto, pedido, regra)
+            retido_por = None if pedido is None else _retido_por(contexto, pedido)
             saida.append(
                 LiberacaoPrevistaOut(
                     pedido_id=pedido_id,
                     valor_centavos=valor,
-                    liberacao_prevista_em=quando,
-                    retido_por=None if pedido is None else _retido_por(contexto, pedido),
+                    liberacao_prevista_em=None if retido_por else quando,
+                    retido_por=retido_por,
                 )
             )
         com_data = sorted(

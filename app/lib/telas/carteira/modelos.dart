@@ -93,6 +93,7 @@ class DetalheValoresPedido {
     required this.pagoPeloClienteCentavos,
     required this.voceRecebeCentavos,
     required this.situacao,
+    this.repasseRetido = false,
     this.retidoCentavos,
     this.aLiberarCentavos,
     this.liberadoCentavos,
@@ -116,6 +117,9 @@ class DetalheValoresPedido {
 
   /// O que fica para o profissional (o Trato não cobra taxa).
   final int voceRecebeCentavos;
+
+  /// O servidor informou o motivo de o repasse deste pedido estar parado.
+  final bool repasseRetido;
 
   /// Ex.: "Retido até o serviço ser confirmado".
   final String situacao;

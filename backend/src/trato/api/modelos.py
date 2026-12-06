@@ -392,7 +392,8 @@ class SaldoPedidoOut(BaseModel):
     liberacao_prevista_em: datetime | None = None  # quando o valor do pedido é liberado
     valor_contratado_centavos: int | None = None  # o orçamento aceito; não muda com reembolso
     reembolsado_centavos: int = 0  # o que já voltou ao cliente
-    liberacao_retida_por: str | None = None  # relato_de_garantia | em_analise
+    # relato_de_garantia | em_analise (rótulo neutro). Para o cliente: só relato_de_garantia
+    liberacao_retida_por: str | None = None
 
 
 class LiberacaoPrevistaOut(BaseModel):

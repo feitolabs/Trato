@@ -42,6 +42,7 @@ class DetalheValoresTela extends StatelessWidget {
               retidoCentavos: d.retidoCentavos,
               aLiberarCentavos: d.aLiberarCentavos,
               liberadoCentavos: d.liberadoCentavos,
+              repasseRetido: d.repasseRetido,
               chave: const ValueKey('regra-liberacao'),
             ),
             const SizedBox(height: EspacosTrato.x4),
