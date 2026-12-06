@@ -132,6 +132,29 @@ def ainda_segura(contexto: Contexto, chamado: Chamado) -> bool:
     return contexto.agora() <= contestar_ate(contexto, chamado.encerrado_em)
 
 
+def fase_da_garantia(contexto: Contexto, pedido_id: str) -> tuple[str, datetime | None] | None:
+    """Por que a garantia ainda segura o valor, e até quando vai o prazo de contestação (só
+    nessa fase). Olha só os chamados da garantia: não diz nada sobre outras retenções."""
+    if not contexto.sac.disponivel():
+        return None
+    segurando = [
+        c
+        for c in chamados_do_pedido(contexto, pedido_id)
+        if assunto_de_garantia(c) and ainda_segura(contexto, c)
+    ]
+    if not segurando:
+        return None
+    if any(eh_contestacao_de_garantia(c) for c in segurando):
+        return "contestacao_em_analise", None
+    if any(c.status != ENCERRADO or c.encerrado_em is None for c in segurando):
+        return "em_analise", None
+    fins = [contestar_ate(contexto, c.encerrado_em) for c in segurando if c.encerrado_em]
+    ate = max(fins)
+    if contexto.agora() > ate:  # encerrado sem decisão completa: continua com o Analista
+        return "em_analise", None
+    return "prazo_de_contestacao", ate
+
+
 MARCA_MANIFESTACAO = "Manifestação do profissional: "
 # Decisão acima da alçada à espera da segunda pessoa: "<decisao>|<solucao>|<valor>|<quem propôs>"
 MARCA_PROPOSTA = "Garantia proposta: "

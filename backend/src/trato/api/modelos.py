@@ -392,6 +392,10 @@ class SaldoPedidoOut(BaseModel):
     liberacao_prevista_em: datetime | None = None  # quando o valor do pedido é liberado
     valor_contratado_centavos: int | None = None  # o orçamento aceito; não muda com reembolso
     reembolsado_centavos: int = 0  # o que já voltou ao cliente
+    pago_centavos: int = 0  # tudo o que o cliente pagou, antes de qualquer reembolso
+    # só com garantia retendo: em_analise | prazo_de_contestacao | contestacao_em_analise
+    garantia_fase: str | None = None
+    garantia_contestar_ate: datetime | None = None  # fim do prazo (8.7), só nessa fase
     # relato_de_garantia | em_analise (rótulo neutro). Para o cliente: só relato_de_garantia
     liberacao_retida_por: str | None = None
 
@@ -401,6 +405,8 @@ class LiberacaoPrevistaOut(BaseModel):
     valor_centavos: int
     liberacao_prevista_em: datetime | None = None
     retido_por: str | None = None  # relato_de_garantia | em_analise
+    garantia_fase: str | None = None  # ver `SaldoPedidoOut`
+    garantia_contestar_ate: datetime | None = None
 
 
 class SaldoProfissionalOut(BaseModel):

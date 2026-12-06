@@ -15,7 +15,11 @@ class ResumoCarteira {
     this.proximaLiberacao,
     this.aLiberarRetidoCentavos = 0,
     this.retidoPorGarantia = false,
+    this.faseDaRetencao,
   });
+
+  /// Texto da fase da garantia, quando o servidor informa.
+  final String? faseDaRetencao;
 
   /// Parte do "a liberar" que o servidor diz estar parada, e se é por relato de garantia.
   final int aLiberarRetidoCentavos;
@@ -94,6 +98,8 @@ class DetalheValoresPedido {
     required this.voceRecebeCentavos,
     required this.situacao,
     this.repasseRetido = false,
+    this.valorContratadoCentavos,
+    this.reembolsadoCentavos = 0,
     this.retidoCentavos,
     this.aLiberarCentavos,
     this.liberadoCentavos,
@@ -120,6 +126,8 @@ class DetalheValoresPedido {
 
   /// O servidor informou o motivo de o repasse deste pedido estar parado.
   final bool repasseRetido;
+  final int? valorContratadoCentavos;
+  final int reembolsadoCentavos;
 
   /// Ex.: "Retido até o serviço ser confirmado".
   final String situacao;
@@ -184,6 +192,16 @@ String textoRegraLiberacao(DateTime? libera, {
   return 'Cai na sua conta depois que o cliente confirmar o serviço';
 }
 
+/// Nulo: sem fase (ou `em_analise`), vale o texto de retenção de sempre. A data é o fim do prazo
+/// para contestar, não a data do repasse.
+String? textoDaFaseDaGarantia(Object? fase, Object? contestarAte) {
+  if (fase == 'contestacao_em_analise') return 'Contestação em análise';
+  if (fase != 'prazo_de_contestacao') return null;
+  final ate = DateTime.tryParse('$contestarAte')?.toLocal();
+  const base = 'Aguardando o prazo para contestar a decisão';
+  return ate == null ? base : '$base, até ${diaMesDoAparelho(ate)}';
+}
+
 String motivoDaRetencao(bool relatoDeGarantia) =>
     relatoDeGarantia ? 'relato de garantia em análise' : 'em análise pela equipe';
 
@@ -193,8 +211,9 @@ String textoDoRepasse(ResumoCarteira r) {
       ? r.textoALiberar
       : diaMesDoAparelho(r.proximaLiberacao!);
   if (r.aLiberarRetidoCentavos <= 0) return 'Repasse do dinheiro: $prazo';
-  final motivo = motivoDaRetencao(r.retidoPorGarantia);
-  if (r.aLiberarRetidoCentavos >= r.aLiberarCentavos) return 'Repasse retido: $motivo';
+  final fase = r.faseDaRetencao;
+  final motivo = fase ?? motivoDaRetencao(r.retidoPorGarantia);
+  if (r.aLiberarRetidoCentavos >= r.aLiberarCentavos) return fase ?? 'Repasse retido: $motivo';
   return '${Dinheiro.formatar(r.aLiberarRetidoCentavos)} retidos: $motivo. '
       'O restante: $prazo';
 }
@@ -215,6 +234,7 @@ ResumoCarteira resumoCarteiraDoSaldo({
   ContaRecebimento? conta,
   int aLiberarRetidoCentavos = 0,
   bool retidoPorGarantia = false,
+  String? faseDaRetencao,
 }) {
   final chave = conta?.resumoExibicao ?? conta?.chavePixMascarada;
   final cadastrada = conta?.cadastrada == true && (chave ?? '').isNotEmpty;
@@ -229,6 +249,7 @@ ResumoCarteira resumoCarteiraDoSaldo({
     proximaLiberacao: proximaLiberacao,
     aLiberarRetidoCentavos: aLiberarRetidoCentavos,
     retidoPorGarantia: retidoPorGarantia,
+    faseDaRetencao: faseDaRetencao,
   );
 }
 

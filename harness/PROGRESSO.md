@@ -1369,3 +1369,8 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12 23:0x: EMU-RETESTE passou. Sobras (proxima rodada): 'Valores do pedido' do profissional sem contratado/reembolso; 'Total pago' recibo x conclusao; texto 'em analise' apos decisao. Em andamento: BE-CI-HORARIO.
 - 05/12 23:0x: BE-CI-HORARIO entregue (local; 2 + 38 ok). Em andamento: SEG-LOTE-33. Depois: PUB-LOTE-33.
 - 05/12 23:0x: SEG-LOTE-33 aprovado. Em andamento: PUB-LOTE-33.
+- 05/12 23:2x: PUB-LOTE-33 = 39b494b, CI 47596080190 verde (integracao pulada). Aberto: 3 sobras do reteste; analistas suficientes; checklist do piloto. Nada publicado.
+- 05/12: Em andamento: BE-SOBRAS (3 sobras do reteste). Depois: app, Seguranca, envio.
+- 05/12 23:3x: BE-SOBRAS entregue (local). Em andamento: APP-SOBRAS. Depois: Seguranca, envio (OK ate 00:00).
+- 05/12: APP-SOBRAS entregue (local; +117). Em andamento: SEG-LOTE-34.
+- 05/12 23:3x: SEG-LOTE-34 aprovado. Em andamento: PUB-LOTE-34.

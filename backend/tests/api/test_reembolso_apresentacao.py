@@ -86,3 +86,30 @@ def test_outra_retencao_sai_com_rotulo_neutro_e_o_cliente_nao_recebe(fluxo, monk
     assert cliente["liberacao_prevista_em"] is None  # com retenção, nem a data vai
     texto = str(carteira) + str(prof) + str(cliente)
     assert "denuncia" not in texto and "seguranca" not in texto
+
+
+def test_depois_da_decisao_a_carteira_diz_que_e_o_prazo_de_contestacao(fluxo):
+    pid, caso = _com_relato(fluxo)
+
+    def vistos():
+        carteira = _ler(fluxo, "/v1/profissionais/me/saldo", "t-prof")
+        (item,) = carteira["liberacoes_previstas"]
+        saldo = _ler(fluxo, f"/v1/pedidos/{pid}/saldo", "t-cliente")
+        assert saldo["garantia_fase"] == item["garantia_fase"]
+        return item, saldo
+
+    item, _ = vistos()
+    assert (item["garantia_fase"], item["garantia_contestar_ate"]) == ("em_analise", None)
+    total = item["valor_centavos"]
+    extra = {"solucao": "reembolso_parcial", "valor_centavos": 5_000}
+    assert encerrar(fluxo.amb, caso.id, "procedente", **extra).status_code == 200
+    item, saldo = vistos()
+    assert item["retido_por"] == "relato_de_garantia"
+    assert item["garantia_fase"] == "prazo_de_contestacao" and item["garantia_contestar_ate"]
+    assert item["liberacao_prevista_em"] is None
+    assert (saldo["pago_centavos"], saldo["cliente_pagou_centavos"]) == (total, total - 5_000)
+    url = f"/v1/pedidos/{pid}/garantia/relato/contestacao"
+    r = fluxo.chamar("POST", url, "t-prof", {"texto": "A análise não viu as minhas fotos."})
+    assert r.status_code == 201, r.text
+    item, _ = vistos()
+    assert item["garantia_fase"] == "contestacao_em_analise"

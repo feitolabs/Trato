@@ -5234,7 +5234,7 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
   ContaRecebimento _conta = const ContaRecebimento(cadastrada: false);
   DateTime? _proximaLiberacao;
   String? _tratinhosPendentes;
-  (int, int, int, int, bool)? _saldo; // liberado, retido, a liberar (como a API devolveu)
+  (int, int, int, int, bool, String?)? _saldo; // liberado, retido, a liberar (como a API devolveu)
   Object? _erro;
   bool _iniciado = false;
   bool _carregando = false;
@@ -5298,7 +5298,7 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
               (_) => const ContaRecebimento(cadastrada: false),
             ),
         // Extras da Carteira (data do repasse e Tratinhos pendentes): se falhar, só não aparecem.
-        RotasTrato.repos.profissional.inicio().then<(DateTime?, String?, (int, int, int, int, bool)?)>((i) {
+        RotasTrato.repos.profissional.inicio().then<(DateTime?, String?, (int, int, int, int, bool, String?)?)>((i) {
           final ex = i.exclusividades;
           return (
             i.carteira.proximaLiberacao,
@@ -5315,6 +5315,7 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
               i.carteira.retidoCentavos,
               i.carteira.aLiberarRetidoCentavos,
               i.carteira.retidoPorGarantia,
+              i.carteira.faseDaRetencao,
             ),
           );
         }).catchError((Object _) => (null, null, null)),
@@ -5400,6 +5401,7 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
                   aLiberarCentavos: _saldo!.$3,
                   aLiberarRetidoCentavos: _saldo!.$4,
                   retidoPorGarantia: _saldo!.$5,
+                  faseDaRetencao: _saldo!.$6,
                   proximaLiberacao: _proximaLiberacao,
                   conta: _conta,
                 ),

@@ -72,6 +72,17 @@ bool _soRelatoDeGarantia(Object? previstas) {
   return motivos.isNotEmpty && motivos.every((m) => m == 'relato_de_garantia');
 }
 
+/// A fase da garantia só vale para o cartão quando é a mesma em tudo o que está parado.
+String? _faseComum(Object? previstas) {
+  final fases = {
+    if (previstas is List)
+      for (final l in previstas)
+        if (l is Map && (l['retido_por'] != null || l['garantia_fase'] != null))
+          textoDaFaseDaGarantia(l['garantia_fase'], l['garantia_contestar_ate']),
+  };
+  return fases.length == 1 ? fases.single : null;
+}
+
 /// Motivos da tela → motivos aceitos pelo backend (`MotivoDisputa`), na ordem da tela.
 const _motivosDisputa = [
   'mal_feito',
@@ -836,8 +847,8 @@ class RepositorioPedidosApi
           saldo.valorContratadoCentavos ?? saldo.clientePagouCentavos - aditivosPagos,
       aditivoCentavos: aditivosPagos,
       reembolsadoCentavos: saldo.reembolsadoCentavos,
-      totalPagoCentavos:
-          saldo.valorContratadoCentavos == null ? null : saldo.clientePagouCentavos,
+      totalPagoCentavos: saldo.pagoCentavos ??
+          (saldo.valorContratadoCentavos == null ? null : saldo.clientePagouCentavos),
       codigo: podeConfirmar ? pedido.codigoConclusao ?? '' : '',
       avisoLiberacao: ConfigPublica.atual.textoLiberacao,
       checkOutSemCodigo: pedido.checkOutSemCodigo,
@@ -1113,7 +1124,7 @@ class RepositorioPedidosApi
     int? pago;
     try {
       final s = await _saldo(pedidoId);
-      pago = pedido.pagamentoConfirmado ? s.clientePagouCentavos : null;
+      pago = pedido.pagamentoConfirmado ? s.pagoCentavos ?? s.clientePagouCentavos : null;
     } on ErroTrato {
       pago = null;
     }
@@ -2667,6 +2678,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
         retidoDesdePagamentoCentavos: (saldo['retido_centavos'] as num?)?.toInt(),
         aLiberarRetidoCentavos: (saldo['a_liberar_retido_centavos'] as num?)?.toInt() ?? 0,
         retidoPorGarantia: _soRelatoDeGarantia(saldo['liberacoes_previstas']),
+        faseDaRetencao: _faseComum(saldo['liberacoes_previstas']),
         proximaLiberacao: DateTime.tryParse('${saldo['proxima_liberacao_em'] ?? ''}')?.toLocal(),
         liberacoesPrevistas: [
           for (final l in (saldo['liberacoes_previstas'] as List? ?? const []))
@@ -3114,7 +3126,10 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
     final aLiberar = cent(saldo['a_liberar_centavos']);
     final liberado = cent(saldo['liberado_centavos']);
     final retidaPor = saldo['liberacao_retida_por'] as String?;
-    final situacao = retidaPor != null && aLiberar > 0
+    final fase = textoDaFaseDaGarantia(saldo['garantia_fase'], saldo['garantia_contestar_ate']);
+    final situacao = fase != null
+        ? '$fase.'
+        : retidaPor != null && aLiberar > 0
         ? 'Repasse retido: ${motivoDaRetencao(retidaPor == 'relato_de_garantia')}.'
         : liberado > 0
         ? 'Valor já liberado para você.'
@@ -3134,7 +3149,9 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       pagoPeloClienteCentavos: cent(saldo['cliente_pagou_centavos']),
       voceRecebeCentavos: retido + aLiberar + liberado,
       situacao: situacao,
-      repasseRetido: retidaPor != null && aLiberar > 0,
+      repasseRetido: fase != null || (retidaPor != null && aLiberar > 0),
+      valorContratadoCentavos: (saldo['valor_contratado_centavos'] as num?)?.toInt(),
+      reembolsadoCentavos: cent(saldo['reembolsado_centavos']),
       retidoCentavos: retido,
       aLiberarCentavos: aLiberar,
       liberadoCentavos: liberado,

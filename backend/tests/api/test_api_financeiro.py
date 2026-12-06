@@ -23,6 +23,9 @@ def test_saldo_do_pedido_vem_do_ledger(amb):
         "valor_contratado_centavos": 100_000,
         "reembolsado_centavos": 0,
         "liberacao_retida_por": None,
+        "pago_centavos": 100_000,
+        "garantia_fase": None,
+        "garantia_contestar_ate": None,
     }
 
 
@@ -74,6 +77,8 @@ def test_carteira_traz_a_data_prevista_de_repasse_pelo_prazo_da_configuracao(amb
             "valor_centavos": 92_500,
             "liberacao_prevista_em": previsto,
             "retido_por": None,
+            "garantia_fase": None,
+            "garantia_contestar_ate": None,
         }
     ]
     assert corpo["proxima_liberacao_em"] == previsto

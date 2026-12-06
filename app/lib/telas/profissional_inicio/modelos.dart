@@ -275,12 +275,14 @@ class ResumoCarteira {
     this.retidoDesdePagamentoCentavos,
     this.aLiberarRetidoCentavos = 0,
     this.retidoPorGarantia = false,
+    this.faseDaRetencao,
   });
 
   /// Valor retido desde o pagamento do cliente (`retido_centavos` do saldo); nulo/0 = sem linha.
   final int? retidoDesdePagamentoCentavos;
   final int aLiberarRetidoCentavos;
   final bool retidoPorGarantia;
+  final String? faseDaRetencao;
 
   final int retidoCentavos;
   final int paraSacarCentavos;

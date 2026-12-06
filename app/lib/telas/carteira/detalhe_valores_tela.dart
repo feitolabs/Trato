@@ -50,6 +50,10 @@ class DetalheValoresTela extends StatelessWidget {
               key: const ValueKey('valores-do-pedido'),
               child: Column(
                 children: [
+                  if (d.valorContratadoCentavos != null)
+                    _Linha('Valor contratado', Dinheiro.formatar(d.valorContratadoCentavos!)),
+                  if (d.reembolsadoCentavos > 0)
+                    _Linha('Reembolsado ao cliente', Dinheiro.formatar(d.reembolsadoCentavos)),
                   _Linha('Valor pago pelo cliente', Dinheiro.formatar(d.pagoPeloClienteCentavos)),
                   const Divider(),
                   _Linha('Você recebe', Dinheiro.formatar(d.voceRecebeCentavos), forte: true),

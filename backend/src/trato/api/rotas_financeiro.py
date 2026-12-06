@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
+from trato.api.garantia_relato import fase_da_garantia
 from trato.api.liberacao import RELATO_DE_GARANTIA, fatos_da_liberacao, relato_de_garantia
 from trato.api.modelos import (
     ContaOut,
@@ -105,7 +106,7 @@ def saldo_do_pedido(
     )
     saldo = contexto.ledger.saldos_pedido(pedido.id, pedido.profissional_id)
     contrato = contexto.contratos.obter_do_pedido(pedido.id)
-    _, reembolsado = pago_e_reembolsado(contexto.ledger.lancamentos(pedido.id), pedido.id)
+    pago, reembolsado = pago_e_reembolsado(contexto.ledger.lancamentos(pedido.id), pedido.id)
     retido_por = _retido_por(contexto, pedido) if saldo.a_liberar > 0 else None
     previsto = liberacao_prevista(contexto, pedido)
     if retido_por is not None:
@@ -113,6 +114,8 @@ def saldo_do_pedido(
     if usuario.id == pedido.cliente_id and retido_por != RELATO_DE_GARANTIA:
         retido_por = None
     return SaldoPedidoOut(
+        pago_centavos=pago,
+        **_campos_da_garantia(contexto, pedido, retido_por),
         valor_contratado_centavos=contrato.valor_centavos if contrato else None,
         reembolsado_centavos=reembolsado,
         liberacao_retida_por=retido_por,
@@ -217,6 +220,17 @@ def _quando_libera(contexto: Contexto, pedido: Pedido, regra: ConfigRotinas) -> 
 RETIDO_NEUTRO = "em_analise"
 
 
+def _campos_da_garantia(contexto: Contexto, pedido: Pedido, retido_por: str | None) -> dict:
+    if retido_por != RELATO_DE_GARANTIA:
+        return {}
+    try:
+        fase = fase_da_garantia(contexto, pedido.id)
+    except Exception:  # noqa: BLE001 - campo informativo
+        log.warning("fase da garantia não lida", exc_info=True)
+        return {}
+    return {} if fase is None else {"garantia_fase": fase[0], "garantia_contestar_ate": fase[1]}
+
+
 def _retido_por(contexto: Contexto, pedido: Pedido) -> str | None:
     """`relato_de_garantia`, o rótulo neutro para QUALQUER outra retenção (para não revelar a
     causa a quem consulta) ou `None`. Nunca levanta."""
@@ -287,6 +301,7 @@ def _liberacoes_previstas(contexto: Contexto, profissional_id: str) -> list[Libe
                     valor_centavos=valor,
                     liberacao_prevista_em=None if retido_por else quando,
                     retido_por=retido_por,
+                    **({} if pedido is None else _campos_da_garantia(contexto, pedido, retido_por)),
                 )
             )
         com_data = sorted(

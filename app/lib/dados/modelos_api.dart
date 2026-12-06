@@ -177,6 +177,7 @@ class SaldoPedidoApi {
     required this.liberadoCentavos,
     this.valorContratadoCentavos,
     this.reembolsadoCentavos = 0,
+    this.pagoCentavos,
   });
 
   factory SaldoPedidoApi.deJson(Map<String, dynamic> j) => SaldoPedidoApi(
@@ -186,11 +187,15 @@ class SaldoPedidoApi {
         liberadoCentavos: j['liberado_centavos'] as int,
         valorContratadoCentavos: (j['valor_contratado_centavos'] as num?)?.toInt(),
         reembolsadoCentavos: (j['reembolsado_centavos'] as num?)?.toInt() ?? 0,
+        pagoCentavos: (j['pago_centavos'] as num?)?.toInt(),
       );
 
   /// O orçamento aceito; não muda com reembolso. Nulo: backend antigo.
   final int? valorContratadoCentavos;
   final int reembolsadoCentavos;
+
+  /// Tudo o que o cliente pagou, antes de reembolso. Nulo: backend antigo.
+  final int? pagoCentavos;
   final int clientePagouCentavos;
   final int retidoCentavos;
   final int aLiberarCentavos;
