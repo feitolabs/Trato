@@ -178,6 +178,12 @@ def test_nao_existe_escrita_nem_saque_nem_saldo_proprio(adm):
 
 
 def test_auditoria_filtros_e_cadeia(adm):
+    from trato.api import rotas_mei
+    from trato.profissional.mei import RegistroMei, StatusMei
+
+    rotas_mei._PADRAO.repo.salvar(  # aprovar exige MEI válido
+        RegistroMei("pro-1", "11222333000181", StatusMei.VALIDO, tipo_cnpj="mei")
+    )
     cadastro = cab("t-cadastro")
     aprovar = {"aprovar": True, "motivo": "Tudo conferido"}
     adm.cliente.post(f"{BASE}/verificacoes/ver-1/decisao", json=aprovar, headers=cadastro)

@@ -54,6 +54,14 @@ String formatarRestante(DateTime limite, {DateTime? agora}) {
   return '${dif.inDays} dias';
 }
 
+/// CNPJ só com os 4 últimos dígitos à vista. O backend já manda mascarado; isto é uma segunda
+/// guarda: se vier mais que isso, o resto é escondido antes de chegar à tela.
+String mascararCnpj(String texto) {
+  final digitos = texto.replaceAll(RegExp(r'\D'), '');
+  if (digitos.length <= 4) return texto;
+  return '${'*' * (digitos.length - 4)}${digitos.substring(digitos.length - 4)}';
+}
+
 /// Mensagem para um campo em reais com texto que não vale.
 const kErroReais = 'Valor inválido. Use vírgula nos centavos: 12,50 ou 1.234,56.';
 

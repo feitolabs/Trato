@@ -777,11 +777,19 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
       'atende_presencial': dados.atendePresencial,
       'atende_remoto': dados.atendeRemoto,
     };
+    // O CNPJ vai só no cadastro novo e nunca é registrado em log.
+    final cnpj = dados.cnpj.replaceAll(RegExp(r'\D'), '');
     try {
-      await _api.post('/v1/profissional/cadastro', corpo: corpo);
+      if (cnpj.isEmpty) {
+        // Edição (sem CNPJ): atualiza o perfil direto. O POST exige CNPJ e recusaria com 422.
+        await _api.patch('/v1/profissional/perfil', corpo: corpo);
+      } else {
+        await _api.post('/v1/profissional/cadastro', corpo: {...corpo, 'cnpj': cnpj});
+      }
     } on ErroTrato catch (e) {
       // 21.9: o 409 da trava do portfólio não é "já tem cadastro": o `detail` vai para a tela.
-      if (e.codigo != 'texto_portfolio_travado' &&
+      if (cnpj.isNotEmpty &&
+          e.codigo != 'texto_portfolio_travado' &&
           e.codigo != 'bio_travada' &&
           (e.codigoHttp == 409 || e.mensagem.contains('já tem cadastro'))) {
         await _api.patch('/v1/profissional/perfil', corpo: corpo);

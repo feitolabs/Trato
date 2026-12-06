@@ -275,6 +275,7 @@ def enviar_docs(e2, quem, tipos=("documento_frente", "selfie")):
 def cadastrar(e2, quem="t-prof", categorias=("cat-pintura",)):
     return e2.post("/v1/profissional/cadastro", quem, {
         "categorias": list(categorias), "regioes": [{"cidade_id": "cid-bh", "bairro": "Savassi"}],
+        "cnpj": "11222333000181",
     })  # fmt: skip
 
 
@@ -405,7 +406,11 @@ def test_checkout_com_foto_registrada(e2, amb):
 
 
 def test_cadastro_valida_categorias_e_cidades_ativas(e2):
-    base = {"categorias": ["cat-pintura"], "regioes": [{"cidade_id": "cid-bh"}]}
+    base = {
+        "categorias": ["cat-pintura"],
+        "regioes": [{"cidade_id": "cid-bh"}],
+        "cnpj": "11222333000181",
+    }
     assert (
         e2.post(
             "/v1/profissional/cadastro", "t-prof", {**base, "categorias": ["cat-velha"]}

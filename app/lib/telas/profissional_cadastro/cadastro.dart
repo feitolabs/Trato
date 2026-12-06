@@ -38,13 +38,13 @@ class DadosCadastroProfissional {
     this.atendeRemoto = false,
     this.urlsDasFotos = const {},
     this.categoriasTravadas = false,
+    this.cnpj = '',
   });
 
   /// Categorias já vinculadas à verificação (não podem ser alteradas sem nova verificação).
   final bool categoriasTravadas;
 
-  DadosCadastroProfissional comCategoriasTravadas(bool valor) =>
-      DadosCadastroProfissional(
+  DadosCadastroProfissional comCategoriasTravadas(bool valor) => DadosCadastroProfissional(
         nome: nome,
         sobre: sobre,
         categorias: categorias,
@@ -57,6 +57,7 @@ class DadosCadastroProfissional {
         atendeRemoto: atendeRemoto,
         urlsDasFotos: urlsDasFotos,
         categoriasTravadas: valor,
+        cnpj: cnpj,
       );
 
   /// Para mostrar na edição as fotos já enviadas: `[Foto:id]` → URL assinada da imagem.
@@ -65,6 +66,9 @@ class DadosCadastroProfissional {
   /// Atende no local do cliente (padrão) e/ou à distância. Pelo menos um dos dois.
   final bool atendePresencial;
   final bool atendeRemoto;
+
+  /// CNPJ do MEI, só dígitos. Obrigatório no cadastro novo; vazio na edição (o servidor decide).
+  final String cnpj;
 
   final String nome;
   final String sobre;

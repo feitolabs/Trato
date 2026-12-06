@@ -4,6 +4,7 @@ import '../../componentes/componentes.dart';
 import '../../dados/erros.dart';
 import '../../tema/tema.dart';
 import '../profissional_apoio/apoio.dart';
+import '../profissional_mei/mei.dart';
 import 'verificacao.dart';
 
 /// F6.1: verificação de identidade (documento + selfie) e status da análise.
@@ -17,8 +18,13 @@ class VerificacaoTela extends StatelessWidget {
     this.aoConcluir,
     this.obrigatoria = false,
     this.aoVoltarCliente,
+    this.servicoMei,
+    this.aoAbrirMei,
   });
 
+  /// Para avisar, com a análise em andamento, que o MEI está pendente ou inválido.
+  final ServicoMei? servicoMei;
+  final VoidCallback? aoAbrirMei;
   final ServicoVerificacao servico;
   final CapturarFoto? aoCapturarDocumento;
   final CapturarFoto? aoCapturarSelfie;
@@ -43,6 +49,8 @@ class VerificacaoTela extends StatelessWidget {
         aoConcluir: aoConcluir,
         obrigatoria: obrigatoria,
         aoVoltarCliente: aoVoltarCliente,
+        servicoMei: servicoMei,
+        aoAbrirMei: aoAbrirMei,
       ),
     );
   }
@@ -58,8 +66,12 @@ class _Corpo extends StatefulWidget {
     required this.aoConcluir,
     required this.obrigatoria,
     required this.aoVoltarCliente,
+    this.servicoMei,
+    this.aoAbrirMei,
   });
 
+  final ServicoMei? servicoMei;
+  final VoidCallback? aoAbrirMei;
   final SituacaoVerificacao situacao;
   final TextoLgpd lgpd;
   final ServicoVerificacao servico;
@@ -83,6 +95,19 @@ class _CorpoState extends State<_Corpo> {
   String? _erro;
 
   late StatusVerificacao _status = widget.situacao.status;
+
+  /// Situação do MEI; falha ao consultar = sem aviso (a análise segue normal).
+  late final Future<DadosMei?> _mei = _carregarMei();
+
+  Future<DadosMei?> _carregarMei() async {
+    final s = widget.servicoMei;
+    if (s == null) return null;
+    try {
+      return await s.carregar();
+    } on Object {
+      return null;
+    }
+  }
 
   @override
   void dispose() {
@@ -186,6 +211,36 @@ class _CorpoState extends State<_Corpo> {
           Text('Confirme sua identidade', style: TipografiaTrato.tituloGrande),
           const SizedBox(height: EspacosTrato.x3),
           _CartaoStatus(status: _status, motivo: widget.situacao.motivo),
+          if (_status == StatusVerificacao.emAnalise && widget.servicoMei != null)
+            FutureBuilder<DadosMei?>(
+              future: _mei,
+              builder: (context, snap) {
+                final s = snap.data?.status;
+                if (s != StatusMei.pendente && s != StatusMei.invalido) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  key: const Key('aviso-mei-verificacao'),
+                  padding: const EdgeInsets.only(top: EspacosTrato.x3),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AvisoFaixa(
+                        texto: s == StatusMei.invalido
+                            ? 'Seu MEI não foi aceito. Seu cadastro só é aprovado com MEI ativo: confira o CNPJ.'
+                            : 'Seu MEI ainda não foi confirmado. Seu cadastro só é aprovado com MEI ativo.',
+                        tipo: TipoStatus.alerta,
+                        icone: Icons.error_outline,
+                      ),
+                      if (widget.aoAbrirMei != null) ...[
+                        const SizedBox(height: EspacosTrato.x2),
+                        BotaoSecundario(texto: 'Conferir meu CNPJ', aoTocar: widget.aoAbrirMei),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
           const SizedBox(height: EspacosTrato.x3),
           Text(
             'A verificação confere sua identidade para dar mais segurança a quem contrata, '

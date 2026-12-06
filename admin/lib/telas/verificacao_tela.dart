@@ -165,6 +165,30 @@ class _VerificacaoTelaState extends State<VerificacaoTela> {
   }
 }
 
+const kMotivoAprovarBloqueado = 'Só dá para aprovar com o MEI válido. Confira o CNPJ acima; recusar continua '
+    'liberado.';
+
+(String, Tom) chipMei(String status) => switch (status) {
+      'valido' => ('MEI válido', Tom.ok),
+      'invalido' => ('MEI inválido', Tom.erro),
+      'pendente' => ('MEI pendente de conferência', Tom.alerta),
+      _ => ('MEI não informado', Tom.alerta),
+    };
+
+class _ChipMei extends StatelessWidget {
+  const _ChipMei(this.status);
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (texto, tom) = chipMei(status);
+    return Padding(
+      padding: const EdgeInsets.only(top: EspacosTrato.x3),
+      child: ChipEstado(texto, tom: tom),
+    );
+  }
+}
+
 /// Motivos padronizados de recusa (RF-VER-04): a pessoa escolhe um e pode somar texto livre.
 const motivosRecusaPadrao = [
   'Documento ilegível ou cortado',
@@ -217,6 +241,9 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
 
   /// Mensagem do servidor quando a aprovação é recusada porque o selo está retirado (10.3).
   String? _erroSelo;
+
+  /// Mensagem do servidor quando a aprovação é recusada porque o MEI não está válido.
+  String? _erroMei;
 
   @override
   void dispose() {
@@ -363,6 +390,7 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
     setState(() {
       _decidindo = true;
       _erroSelo = null;
+      _erroMei = null;
     });
     try {
       final ok = await executar(
@@ -372,6 +400,7 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
             await api.decidirVerificacao(v.id, aprovar: aprovar, motivo: motivo);
           } on ErroApi catch (e) {
             if (e.codigo == 'selo_retirado' && mounted) setState(() => _erroSelo = e.mensagem);
+            if (e.codigo == 'mei_obrigatorio' && mounted) setState(() => _erroMei = e.mensagem);
             rethrow;
           }
         },
@@ -398,6 +427,8 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
     // Assumido por outra pessoa: só decide depois de assumir no lugar dela (o backend também barra).
     final podeDecidir = podeAgir && !comOutro;
     final semCpf = v.cpfMascarado == null || v.cpfMascarado!.isEmpty;
+    // MEI válido é pré-requisito da aprovação (o backend também recusa). Recusar segue livre.
+    final meiValido = v.meiStatus == 'valido';
 
     return ListView(
       padding: const EdgeInsets.all(EspacosTrato.x6),
@@ -464,6 +495,8 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
               _cpfRevelado ?? (semCpf ? 'Não informado' : v.cpfMascarado!),
               alerta: semCpf ? 'Cadastro sem CPF. Confira antes de aprovar.' : null,
             ),
+            CampoLeitura('CNPJ do MEI', v.cnpjMascarado == null ? 'Não informado' : mascararCnpj(v.cnpjMascarado!)),
+            _ChipMei(v.meiStatus),
             if (!semCpf && _cpfRevelado == null && podeRevelarPessoais)
               Padding(
                 padding: const EdgeInsets.only(top: EspacosTrato.x3),
@@ -536,6 +569,13 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
           const SizedBox(height: EspacosTrato.x6),
           const Divider(),
           const SizedBox(height: EspacosTrato.x4),
+          if (!meiValido) ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(kMotivoAprovarBloqueado, style: TipografiaTrato.legenda, textAlign: TextAlign.end),
+            ),
+            const SizedBox(height: EspacosTrato.x3),
+          ],
           Wrap(
             alignment: WrapAlignment.end,
             spacing: EspacosTrato.x3,
@@ -549,12 +589,17 @@ class _DetalheVerificacaoState extends State<DetalheVerificacao> {
               BotaoTrato.secundario('Recusar cadastro', aoPressionar: _decidindo ? null : () => _decidir(false)),
               BotaoTrato.primario(
                 'Aprovar profissional',
-                aoPressionar: _decidindo ? null : () => _decidir(true),
+                aoPressionar: _decidindo || !meiValido ? null : () => _decidir(true),
                 carregando: _decidindo,
                 rotuloCarregando: 'Enviando',
               ),
             ],
           ),
+          // Abaixo dos botões: é onde o olho está depois do clique em Aprovar.
+          if (_erroMei case final erro?) ...[
+            const SizedBox(height: EspacosTrato.x3),
+            BannerInfo(erro, titulo: 'MEI obrigatório.', tom: Tom.erro),
+          ],
         ],
       ],
     );

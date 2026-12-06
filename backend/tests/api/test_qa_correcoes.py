@@ -254,7 +254,11 @@ def test_trava_categorias_apos_verificacao_e_aprovacao(amb):
     assert (
         amb.cliente.post(
             "/v1/profissional/cadastro",
-            json={"categorias": ["cat-1"], "regioes": [{"cidade_id": "bh"}]},
+            json={
+                "categorias": ["cat-1"],
+                "regioes": [{"cidade_id": "bh"}],
+                "cnpj": "11222333000181",
+            },
             headers=cab("t-prof"),
         ).status_code
         == 201

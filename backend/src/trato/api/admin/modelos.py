@@ -76,6 +76,12 @@ class VerificacaoOut(Saida):
     envios_anteriores: list[EnvioAnteriorOut] = []
     analista_id: str | None = None
     analista_nome: str | None = None
+    mei_status: str = Field(
+        "nao_informado", description="nao_informado | pendente | valido | invalido"
+    )
+    cnpj_mascarado: str | None = Field(
+        None, description="Só os 4 últimos dígitos visíveis; null sem MEI válido."
+    )
 
 
 class DecisaoVerificacaoIn(Entrada):

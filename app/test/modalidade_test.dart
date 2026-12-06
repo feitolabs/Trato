@@ -734,6 +734,7 @@ void main() {
       await servico.salvar(
         DadosCadastroProfissional(
           nome: 'Ana',
+          cnpj: '11222333000181',
           sobre: '',
           categorias: const {'Design'},
           cidade: 'Divinopolis',
@@ -785,6 +786,7 @@ void main() {
       await servico.salvar(
         const DadosCadastroProfissional(
           nome: 'Ana Souza',
+          cnpj: '11222333000181',
           sobre: '',
           categorias: {'Design'},
           cidade: 'Divinopolis',

@@ -51,7 +51,16 @@ class Verificacao {
     this.motivoDecisao,
     this.analistaId,
     this.analistaNome,
+    this.meiStatus = 'nao_informado',
+    this.cnpjMascarado,
   });
+
+  /// `nao_informado`, `pendente`, `valido` ou `invalido` (MEI obrigatório antes da aprovação).
+  /// API antiga, sem o campo, vale `nao_informado`.
+  final String meiStatus;
+
+  /// Só os 4 últimos dígitos. Nunca o CNPJ inteiro.
+  final String? cnpjMascarado;
 
   /// Quem assumiu a análise. Outra pessoa só decide depois de assumir no lugar dela.
   final String? analistaId;
@@ -99,6 +108,8 @@ class Verificacao {
         motivoDecisao: motivo,
         analistaId: analistaId,
         analistaNome: analistaNome,
+        meiStatus: meiStatus,
+        cnpjMascarado: cnpjMascarado,
       );
 
   Verificacao assumidaPor(String id, String nome) => Verificacao(
@@ -117,6 +128,8 @@ class Verificacao {
         motivoDecisao: motivoDecisao,
         analistaId: id,
         analistaNome: nome,
+        meiStatus: meiStatus,
+        cnpjMascarado: cnpjMascarado,
       );
 }
 

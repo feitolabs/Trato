@@ -174,7 +174,11 @@ def test_falha_ao_ler_as_remocoes_nao_libera_texto(cena, monkeypatch, onde, erro
 
 def test_o_cadastro_tambem_respeita_a_trava(travado):
     del travado.modulo.repo._itens["pro-1"]
-    base = {"categorias": ["cat-pintura"], "regioes": [{"cidade_id": "cid-bh"}]}
+    base = {
+        "categorias": ["cat-pintura"],
+        "regioes": [{"cidade_id": "cid-bh"}],
+        "cnpj": "11222333000181",
+    }
     com_texto = base | {"portfolio": [{"titulo": "Novo", "descricao": "Texto novo"}]}
     r = travado.post("/v1/profissional/cadastro", "t-prof", com_texto)
     assert (r.status_code, r.json()["codigo"]) == (409, "texto_portfolio_travado"), r.text

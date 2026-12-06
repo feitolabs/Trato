@@ -225,6 +225,7 @@ void main() {
 
     DadosCadastroProfissional dadosCadastro(String cidade) => DadosCadastroProfissional(
           nome: 'Ana Souza',
+          cnpj: '11222333000181',
           categorias: const {'Eletricista'},
           cidade: cidade,
           raioKm: 10,
@@ -615,7 +616,8 @@ void main() {
       final corpo = chamadas.single.corpo!;
       expect(corpo['garantia_dias'], 90);
       expect(corpo['prazo_execucao_dias'], 3);
-      expect(DateTime.parse(corpo['validade_ate'] as String).isAfter(DateTime.now().toUtc()), isTrue);
+      expect(
+          DateTime.parse(corpo['validade_ate'] as String).isAfter(DateTime.now().toUtc()), isTrue);
       expect(corpo['sinal_material_centavos'], 4500);
       final itens = corpo['itens'] as List;
       expect(itens.length, 3);
@@ -624,7 +626,10 @@ void main() {
         expect((i as Map).keys.toSet(),
             {'tipo', 'descricao', 'quantidade', 'valor_unitario_centavos'});
       }
-      expect(itens.every((i) => const {'horas', 'deslocamento', 'material', 'outro'}.contains(i['tipo'])), isTrue);
+      expect(
+          itens.every(
+              (i) => const {'horas', 'deslocamento', 'material', 'outro'}.contains(i['tipo'])),
+          isTrue);
       // Por hora: quantidade = horas, valor unitário = valor da hora (o backend soma).
       expect(itens[0]['tipo'], 'deslocamento');
       expect(itens[0]['descricao'], 'Horas de deslocamento');

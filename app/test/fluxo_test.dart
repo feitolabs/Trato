@@ -135,6 +135,8 @@ void main() {
       expect(find.byType(CadastroProfissionalTela), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, 'Carlos Almeida');
+
+      await tester.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       for (final texto in [
         'Continuar',
         'Eletricista',

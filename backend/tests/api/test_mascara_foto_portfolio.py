@@ -67,6 +67,7 @@ def test_no_cadastro_tambem_fica_inteira(e2):
         {
             "categorias": ["cat-pintura"],
             "regioes": [{"cidade_id": "cid-bh"}],
+            "cnpj": "11222333000181",
             "portfolio": [{"titulo": "Trabalho 1", "descricao": ref}],
         },
     )

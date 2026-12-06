@@ -23,6 +23,22 @@ obter_config.cache_clear()
 os.environ.setdefault("TRATO_MEI_OBRIGATORIO", "false")
 
 
+_MEI_ATIVO = {"descricao_situacao_cadastral": "ATIVA", "opcao_pelo_mei": True, "razao_social": "X"}
+
+
+@pytest.fixture(autouse=True)
+def _sem_receita_real(monkeypatch):
+    """O cadastro do profissional consulta a Receita (BrasilAPI): nos testes é sempre simulada
+    (MEI ativo) e o serviço padrão começa vazio. Testes de MEI passam o próprio buscador."""
+    from trato.api import rotas_mei
+    from trato.profissional import mei
+
+    monkeypatch.setattr(mei, "_buscar_httpx_com", lambda _t: lambda _u: (200, dict(_MEI_ATIVO)))
+    monkeypatch.setattr(rotas_mei._PADRAO.consulta, "_buscador", lambda _u: (200, dict(_MEI_ATIVO)))
+    monkeypatch.setattr(rotas_mei._PADRAO, "repo", mei.MeiEmMemoria())
+    rotas_mei._PADRAO.consulta._cache.clear()
+
+
 @pytest.fixture(autouse=True)
 def _check_in_em_qualquer_dia(request, monkeypatch):
     """Os testes que não são sobre o dia do check-in marcam a visita para dias à frente e iniciam

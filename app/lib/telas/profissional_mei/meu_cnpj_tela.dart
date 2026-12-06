@@ -10,8 +10,7 @@ import '../comuns/estados.dart';
 import 'mei.dart';
 
 /// Portal do Empreendedor (gov.br): onde se abre o MEI de graça.
-final Uri enderecoAbrirMei =
-    Uri.parse('https://www.gov.br/empresas-e-negocios/pt-br/empreendedor');
+final Uri enderecoAbrirMei = Uri.parse('https://www.gov.br/empresas-e-negocios/pt-br/empreendedor');
 
 /// "Meu MEI": o profissional informa o CNPJ do MEI e vê a situação. O app só pede e mostra; quem
 /// decide é o servidor. A razão social aparece só aqui, para o próprio profissional.
@@ -126,7 +125,7 @@ class _CorpoState extends State<_Corpo> {
           dica: '00.000.000/0000-00',
           ajuda: _erro == null ? _dica : null,
           erro: _erro,
-          formatadores: [_FormatadorCnpj()],
+          formatadores: [FormatadorCnpj()],
           aoMudar: (_) => setState(() {
             _erro = null;
             _recusadoPorMei = false;
@@ -267,7 +266,7 @@ class _CaminhoMei extends StatelessWidget {
 }
 
 /// Máscara 00.000.000/0000-00 enquanto digita.
-class _FormatadorCnpj extends TextInputFormatter {
+class FormatadorCnpj extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue antigo, TextEditingValue novo) {
     final texto = formatarCnpj(novo.text);

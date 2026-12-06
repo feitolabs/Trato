@@ -1230,6 +1230,8 @@ abstract final class RotasTrato {
             context,
             Builder(
               builder: (ctxVerif) => VerificacaoTela(
+                servicoMei: repos.mei,
+                aoAbrirMei: repos.mei == null ? null : () => abrirMeuCnpj(ctxVerif),
                 servico: repos.verificacao!,
                 obrigatoria: true,
                 aoCapturarDocumento: repos.capturaVerificacao?.documento ?? _fotografar,
@@ -1309,6 +1311,8 @@ abstract final class RotasTrato {
               context,
               Builder(
                 builder: (ctxVerif) => VerificacaoTela(
+                  servicoMei: repos.mei,
+                  aoAbrirMei: repos.mei == null ? null : () => abrirMeuCnpj(ctxVerif),
                   servico: repos.verificacao!,
                   obrigatoria: true,
                   aoCapturarDocumento: repos.capturaVerificacao?.documento ?? _fotografar,
@@ -2656,6 +2660,8 @@ abstract final class RotasTrato {
                 : () => _abrir<void>(
                       context,
                       VerificacaoTela(
+                        servicoMei: repos.mei,
+                        aoAbrirMei: repos.mei == null ? null : () => abrirMeuCnpj(context),
                         servico: repos.verificacao!,
                         aoCapturarDocumento: repos.capturaVerificacao?.documento ?? _fotografar,
                         aoCapturarSelfie: repos.capturaVerificacao?.selfie ?? _fotografar,

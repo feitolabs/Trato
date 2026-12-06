@@ -392,6 +392,9 @@ class ApiFake implements ApiAdmin {
     await Future<void>.delayed(atraso);
     if (falhaDecisaoVerificacao != null) throw falhaDecisaoVerificacao!;
     final atual = _verificacoes.firstWhere((x) => x.id == id);
+    if (aprovar && atual.meiStatus != 'valido') {
+      throw const ErroApi('Só dá para aprovar com o MEI válido.', status: 409, codigo: 'mei_obrigatorio');
+    }
     if (atual.status == StatusVerificacao.emAnalise && atual.analistaId != null && atual.analistaId != _eu?.id) {
       throw ErroApi('${atual.analistaNome ?? 'Outra pessoa'} está analisando este cadastro. Assuma a análise antes de decidir.');
     }
@@ -2753,6 +2756,8 @@ class ApiFake implements ApiAdmin {
           cidade: 'Belo Horizonte',
           enviadaEm: _base.subtract(const Duration(hours: 6)),
           cpfMascarado: '***.***.***-45',
+          meiStatus: 'valido',
+          cnpjMascarado: '**.***.***/****-90',
           documentos: const ['Frente do documento', 'Verso do documento', 'Selfie'],
           enviosAnteriores: [
             EnvioVerificacao(
@@ -2773,6 +2778,8 @@ class ApiFake implements ApiAdmin {
           enviadaEm: _base.subtract(const Duration(days: 1)),
           documentos: const ['Frente do documento', 'Selfie'],
           status: StatusVerificacao.emAnalise,
+          meiStatus: 'valido',
+          cnpjMascarado: '**.***.***/****-31',
         ),
         Verificacao(
           id: 'ver-3',

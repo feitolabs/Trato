@@ -125,6 +125,7 @@ void main() {
       final fake = ServicoCadastroProfissionalFake();
       await _abrir(t, CadastroProfissionalTela(servico: fake));
       await t.enterText(find.byType(TextField).first, 'Carlos Almeida');
+      await t.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await _tocar(t, find.text('Continuar'));
       await _tocar(t, find.text('Eletricista'));
       await _tocar(t, find.text('Continuar'));
@@ -141,6 +142,7 @@ void main() {
     testWidgets('recusa com motivo mostra o motivo, não "confira sua conexão"', (t) async {
       await _abrir(t, CadastroProfissionalTela(servico: _CadastroRecusado()));
       await t.enterText(find.byType(TextField).first, 'Carlos Almeida');
+      await t.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await _tocar(t, find.text('Continuar'));
       await _tocar(t, find.text('Eletricista'));
       await _tocar(t, find.text('Continuar'));
@@ -172,6 +174,8 @@ void main() {
       expect(fake.salvos, isEmpty);
 
       await t.enterText(find.byType(TextField).first, 'Carlos Almeida');
+
+      await t.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await t.enterText(find.byType(TextField).at(1), 'x');
       await _tocar(t, find.text('Continuar'));
 
@@ -204,6 +208,7 @@ void main() {
       final fake = ServicoCadastroProfissionalFake(falharAoSalvar: true);
       await _abrir(t, CadastroProfissionalTela(servico: fake));
       await t.enterText(find.byType(TextField).first, 'Carlos Almeida');
+      await t.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await _tocar(t, find.text('Continuar'));
       await _tocar(t, find.text('Eletricista'));
       await _tocar(t, find.text('Continuar'));

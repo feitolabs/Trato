@@ -72,6 +72,7 @@ def cadastrar(c, quem, **extra):
         "categorias": [c.cat_eletrica],
         "regioes": [{"cidade_id": c.cidade_b, "bairro": "Centro"}],
         "bio": "Instalações e reparos.",
+        "cnpj": "11222333000181",
         **extra,
     }
     return c.cliente.post("/v1/profissional/cadastro", json=corpo, headers=c.token(quem))

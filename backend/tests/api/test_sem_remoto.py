@@ -65,6 +65,7 @@ def cadastro(**extra):
     return {
         "categorias": ["cat-pintura"],
         "regioes": [{"cidade_id": "cid-bh"}],
+        "cnpj": "11222333000181",
         **extra,
     }
 

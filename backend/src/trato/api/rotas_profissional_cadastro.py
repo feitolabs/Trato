@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
@@ -39,6 +39,7 @@ from trato.api.repositorios_app import NIVEIS_VERIFICACAO, PerfilDetalhe
 from trato.api.resposta_real import responde_em_faixa
 from trato.garantias.config import garantia_minima_do_slug
 from trato.profissional.config import ConfigProfissional, obter_config_profissional
+from trato.profissional.mei import cnpj_valido, normalizar_cnpj
 from trato.profissional.nota import minimo_de_avaliacoes, nota_visivel
 from trato.profissional.repositorio import (
     CatalogoEmMemoria,
@@ -95,6 +96,21 @@ class CadastroIn(_Entrada):
     disponibilidade: list[JanelaIO] = Field(default_factory=list, max_length=100)
     bio: str | None = Field(None, max_length=20_000)
     portfolio: list[PortfolioIO] = Field(default_factory=list, max_length=100)
+    cnpj: str = Field(
+        min_length=1,
+        max_length=32,
+        description=(
+            "CNPJ do MEI (obrigatório; 14 dígitos com dígito verificador válido, com ou sem "
+            "pontuação). A aprovação do cadastro só sai com MEI `valido`."
+        ),
+    )
+
+    @field_validator("cnpj")
+    @classmethod
+    def _cnpj_com_digito_valido(cls, v: str) -> str:
+        if not cnpj_valido(v):
+            raise ValueError("Informe um CNPJ válido (14 dígitos).")
+        return normalizar_cnpj(v)
 
 
 class ContaRecebimentoIn(_Entrada):
@@ -152,6 +168,14 @@ class PerfilProfissionalOut(BaseModel):
     regioes: list[RegiaoIO]
     disponibilidade: list[JanelaIO]
     portfolio: list[PortfolioIO]
+    mei_status: str | None = Field(
+        None,
+        description=(
+            "Só no POST do cadastro: nao_informado | pendente | valido | invalido. Pendente = a "
+            "Receita não respondeu; reenvie com PUT /v1/profissional/mei."
+        ),
+    )
+    mei_motivo: str | None = None
 
 
 class AvaliacaoRecebidaOut(BaseModel):
@@ -649,7 +673,25 @@ def cadastrar(
             modulo.repo.salvar(perfil)
     except (_NaoConferido, _Travado) as erro:
         return _resposta_da_trava(erro)
-    return _perfil_out(modulo, perfil)
+    saida = _perfil_out(modulo, perfil)
+    # Depois de gravar o perfil (no Postgres o MEI mora nele). Falha de rede = pendente; nada aqui
+    # bloqueia o cadastro: quem decide é a aprovação (409 `mei_obrigatorio`).
+    registro = _validar_mei(request, usuario.id, corpo.cnpj)
+    if registro is not None:
+        saida = saida.model_copy(
+            update={"mei_status": registro.mei_status.value, "mei_motivo": registro.mei_motivo}
+        )
+    return saida
+
+
+def _validar_mei(request: Request, profissional_id: str, cnpj: str):  # type: ignore[no-untyped-def]
+    from trato.api.rotas_mei import servico_mei
+
+    try:
+        return servico_mei(request).informar(profissional_id, cnpj)
+    except Exception:  # noqa: BLE001 - o cadastro já foi gravado; o MEI segue nao_informado
+        logging.getLogger(__name__).warning("MEI do cadastro não validado", exc_info=True)
+        return None
 
 
 def _exigir_alguma_modalidade(perfil: PerfilProfissional) -> None:

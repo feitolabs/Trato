@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../nucleo/formato.dart' show mascararCnpj;
 import '../nucleo/papeis.dart';
 import '../nucleo/navegador.dart';
 import 'api_admin.dart';
@@ -342,6 +343,14 @@ class ApiAdminHttp implements ApiAdmin {
             motivoDecisao: v['motivo_recusa'] as String?,
             analistaId: v['analista_id'] as String?,
             analistaNome: v['analista_nome'] as String?,
+            meiStatus: switch (v['mei_status']) {
+              final String s when const ['pendente', 'valido', 'invalido'].contains(s) => s,
+              _ => 'nao_informado',
+            },
+            cnpjMascarado: switch (v['cnpj_mascarado']) {
+              final String s when s.isNotEmpty => mascararCnpj(s),
+              _ => null,
+            },
           );
         }(),
     ];

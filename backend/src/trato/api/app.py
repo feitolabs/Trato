@@ -47,6 +47,7 @@ from trato.api import (
     rotas_webhook,
 )
 from trato.api.admin import criar_router_admin
+from trato.api.admin.rotas_verificacoes import MeiObrigatorioErro, tratar_mei_obrigatorio
 from trato.api.contexto import (
     ContaBloqueada,
     ContaInativa,
@@ -132,6 +133,7 @@ def instalar(app: FastAPI, contexto: Contexto | None = None) -> FastAPI:
     app.add_exception_handler(OrcamentoVencido, tratar_orcamento_vencido)
     app.add_exception_handler(OrcamentoIncompleto, tratar_orcamento_vencido)
     app.add_exception_handler(SeloRetiradoErro, tratar_selo_retirado)
+    app.add_exception_handler(MeiObrigatorioErro, tratar_mei_obrigatorio)
     cfg_seg = obter_config_seguranca()
 
     app.add_middleware(CabecalhoAuditoria)

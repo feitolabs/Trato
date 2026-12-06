@@ -60,6 +60,7 @@ void main() {
     ));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'Carlos Almeida');
+    await t.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
     await t.enterText(find.byType(TextField).at(1), '10 anos em elétrica residencial.');
     await t.tap(find.text('Continuar'));
     await t.pumpAndSettle();
@@ -76,6 +77,7 @@ void main() {
     ));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'Carlos Almeida');
+    await t.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
     await t.tap(find.text('Continuar'));
     await t.pumpAndSettle();
     await t.tap(find.text('Eletricista'));

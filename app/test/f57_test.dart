@@ -77,6 +77,8 @@ void main() {
       expect(find.text('1 de 4'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, 'Carlos Almeida');
+
+      await tester.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await tester.enterText(find.byType(TextField).at(1), '10 anos em elétrica residencial.');
       await _tocar(tester, find.text('Continuar'));
 
@@ -146,6 +148,8 @@ void main() {
       );
 
       await tester.enterText(find.byType(TextField).first, 'Maria Silva');
+
+      await tester.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await _tocar(tester, find.text('Continuar'));
       await _tocar(tester, find.text('Pintor'));
       await _tocar(tester, find.text('Continuar'));
@@ -171,6 +175,7 @@ void main() {
 
       await _abrir(tester, CadastroProfissionalTela(servico: servico));
       await tester.enterText(find.byType(TextField).first, 'Carlos Almeida');
+      await tester.enterText(find.byKey(const Key('campo-cnpj-cadastro')), '11222333000181');
       await _tocar(tester, find.text('Continuar'));
       await _tocar(tester, find.text('Eletricista'));
       await _tocar(tester, find.text('Continuar'));

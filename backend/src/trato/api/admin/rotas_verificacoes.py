@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 
 from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admin
 from trato.api.admin.modelos import (
@@ -18,7 +19,9 @@ from trato.api.admin.modelos import (
 from trato.api.admin.papeis import Permissao
 from trato.api.admin.repositorios import VerificacaoAdmin
 from trato.api.contexto import Contexto, obter_contexto
+from trato.api.rotas_mei import servico_mei
 from trato.api.selo import APROVACAO_BLOQUEADA, SeloRetiradoErro, selo_retirado
+from trato.profissional.mei import RegistroMei, StatusMei
 
 router = APIRouter(prefix="/v1/admin/verificacoes", tags=["admin: verificação"])
 
@@ -26,8 +29,40 @@ STATUS_DA_FILA = ("enviada", "em_analise")
 STATUS_VALIDOS = ("enviada", "em_analise", "aprovada", "recusada")
 
 
-def _saida(v: VerificacaoAdmin) -> VerificacaoOut:
+MEI_OBRIGATORIO = "Aprovação bloqueada: o profissional precisa de um MEI válido (CNPJ validado)."
+
+
+class MeiObrigatorioErro(HTTPException):
+    codigo = "mei_obrigatorio"
+
+    def __init__(self) -> None:
+        super().__init__(409, MEI_OBRIGATORIO)
+
+
+async def tratar_mei_obrigatorio(_: Request, erro: MeiObrigatorioErro) -> JSONResponse:
+    return JSONResponse(
+        status_code=erro.status_code, content={"detail": erro.detail, "codigo": erro.codigo}
+    )
+
+
+def _registro_mei(request: Request, profissional_id: str) -> RegistroMei:
+    try:
+        return servico_mei(request).status(profissional_id)
+    except Exception:  # noqa: BLE001 - leitura do detalhe nunca derruba a fila
+        return RegistroMei(profissional_id)
+
+
+def _mascarar_cnpj(cnpj: str | None) -> str | None:
+    if not cnpj:
+        return None
+    return "*" * (len(cnpj) - 4) + cnpj[-4:]
+
+
+def _saida(v: VerificacaoAdmin, mei: RegistroMei | None = None) -> VerificacaoOut:
+    mei = mei or RegistroMei(v.profissional_id)
     return VerificacaoOut(
+        mei_status=mei.mei_status.value,
+        cnpj_mascarado=_mascarar_cnpj(mei.cnpj),
         id=v.id,
         profissional_id=v.profissional_id,
         profissional_nome=v.profissional_nome,
@@ -54,6 +89,7 @@ def _saida(v: VerificacaoAdmin) -> VerificacaoOut:
 
 @router.get("", response_model=Pagina[VerificacaoOut], summary="Fila de verificações")
 def listar(
+    request: Request,
     status: list[str] | None = Query(None, description="Padrão: enviada e em_analise."),
     busca: str | None = Query(None, max_length=80, description="Nome ou id curto (PRO-XXXX)."),
     limite: int = Query(20, ge=1, le=100),
@@ -66,7 +102,10 @@ def listar(
         raise HTTPException(422, f"status deve ser um de: {', '.join(STATUS_VALIDOS)}.")
     itens, total = admin.verificacoes.listar(escolhidos, limite, deslocamento, busca)
     return Pagina(
-        itens=[_saida(v) for v in itens], total=total, limite=limite, deslocamento=deslocamento
+        itens=[_saida(v, _registro_mei(request, v.profissional_id)) for v in itens],
+        total=total,
+        limite=limite,
+        deslocamento=deslocamento,
     )
 
 
@@ -81,13 +120,14 @@ def contagem(
 @router.get("/{verificacao_id}", response_model=VerificacaoOut, summary="Detalhe (sem arquivos)")
 def detalhe(
     verificacao_id: str,
+    request: Request,
     _: Operador = Depends(exigir(Permissao.VERIFICACOES_VER)),
     admin: AdminContexto = Depends(obter_admin),
 ) -> VerificacaoOut:
     achada = admin.verificacoes.obter(verificacao_id)
     if achada is None:
         raise HTTPException(404, "Verificação não encontrada.")
-    return _saida(achada)
+    return _saida(achada, _registro_mei(request, achada.profissional_id))
 
 
 @router.post(
@@ -135,13 +175,15 @@ def url_do_documento(
 def assumir(
     verificacao_id: str,
     corpo: AssumirIn,
+    request: Request,
     operador: Operador = Depends(exigir(Permissao.VERIFICACOES_DECIDIR)),
     admin: AdminContexto = Depends(obter_admin),
 ) -> VerificacaoOut:
     if admin.verificacoes.obter(verificacao_id) is None:
         raise HTTPException(404, "Verificação não encontrada.")
     admin.verificacoes.assumir(verificacao_id, operador.id, corpo.motivo, corpo.substituir)
-    return _saida(admin.verificacoes.obter(verificacao_id))  # type: ignore[arg-type]
+    nova = admin.verificacoes.obter(verificacao_id)
+    return _saida(nova, _registro_mei(request, nova.profissional_id))  # type: ignore[union-attr]
 
 
 @router.post(
@@ -152,6 +194,7 @@ def assumir(
 def decidir(
     verificacao_id: str,
     corpo: DecisaoVerificacaoIn,
+    request: Request,
     operador: Operador = Depends(exigir(Permissao.VERIFICACOES_DECIDIR)),
     admin: AdminContexto = Depends(obter_admin),
     contexto: Contexto = Depends(obter_contexto),
@@ -163,5 +206,15 @@ def decidir(
     # recusa (a decisão inteira volta atrás).
     if corpo.aprovar and selo_retirado(contexto, atual.profissional_id):
         raise SeloRetiradoErro(APROVACAO_BLOQUEADA)
+    # MEI é obrigatório ANTES da aprovação (recusar é livre). Quem já está aprovado não é
+    # afetado: pedido de nível maior de quem já é profissional não exige MEI de novo.
+    if (
+        corpo.aprovar
+        and contexto.usuarios.status_perfil_profissional(atual.profissional_id) != "aprovado"
+    ):
+        mei = _registro_mei(request, atual.profissional_id)
+        if mei.mei_status is not StatusMei.VALIDO or mei.tipo_cnpj != "mei":
+            raise MeiObrigatorioErro
     admin.verificacoes.decidir(verificacao_id, operador.id, corpo.aprovar, corpo.motivo)
-    return _saida(admin.verificacoes.obter(verificacao_id))  # type: ignore[arg-type]
+    nova = admin.verificacoes.obter(verificacao_id)
+    return _saida(nova, _registro_mei(request, nova.profissional_id))  # type: ignore[union-attr]

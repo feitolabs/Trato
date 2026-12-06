@@ -94,6 +94,7 @@ Future<ServicoCadastroProfissionalApi> _servico(_Servidor s) async {
 
 const _dados = DadosCadastroProfissional(
   nome: 'Mariana Alves',
+  cnpj: '11222333000181',
   sobre: 'Texto novo',
   categorias: {'Eletricista'},
   cidade: 'Belo Horizonte',
@@ -220,7 +221,8 @@ void main() {
       );
       expect(find.text(digitado), findsOneWidget);
       expect(concluiu, 0);
-      expect(s.envios, [_post, _patch]);
+      // Edição pela tela: vai direto para o PATCH, sem POST /cadastro (que exige CNPJ).
+      expect(s.envios, [_patch]);
       expect(t.takeException(), isNull);
 
       // A remoção deixou de valer (ou o servidor voltou): o mesmo texto é enviado.

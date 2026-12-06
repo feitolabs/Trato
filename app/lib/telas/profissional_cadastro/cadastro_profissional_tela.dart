@@ -8,6 +8,8 @@ import '../../tema/tema.dart';
 import '../comuns/foco_rolagem.dart';
 import '../profissional_apoio/apoio.dart';
 import '../comuns/servicos_nao_cobertos.dart';
+import '../profissional_mei/mei.dart';
+import '../profissional_mei/meu_cnpj_tela.dart' show FormatadorCnpj;
 import 'cadastro.dart';
 import 'componentes_cadastro.dart';
 
@@ -88,12 +90,10 @@ class _FormularioCadastroProfissional extends StatefulWidget {
   final bool edicao;
 
   @override
-  State<_FormularioCadastroProfissional> createState() =>
-      _FormularioCadastroProfissionalState();
+  State<_FormularioCadastroProfissional> createState() => _FormularioCadastroProfissionalState();
 }
 
-class _FormularioCadastroProfissionalState
-    extends State<_FormularioCadastroProfissional> {
+class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProfissional> {
   static const _totalPassos = 4;
 
   // O cadastro salvo preenche o formulário; só entra o que ainda está entre as opções
@@ -104,8 +104,10 @@ class _FormularioCadastroProfissionalState
   );
   late final _sobre = TextEditingController(text: _atual?.sobre ?? '');
   final _cep = TextEditingController();
-  late String? _cidade =
-      widget.opcoes.cidades.contains(_atual?.cidade) ? _atual!.cidade : null;
+  final _cnpj = TextEditingController();
+  final _focoCnpj = FocusNode();
+  String? _erroCnpjServidor;
+  late String? _cidade = widget.opcoes.cidades.contains(_atual?.cidade) ? _atual!.cidade : null;
   String? _avisoCep;
   final _scrollController = ScrollController();
   final _focoNome = FocusNode();
@@ -123,8 +125,8 @@ class _FormularioCadastroProfissionalState
       : (widget.opcoes.raiosKm.isEmpty ? 0 : widget.opcoes.raiosKm.first);
 
   /// Modo edição ativa quando `edicao` é true ou quando já existe cadastro preenchido.
-  late final bool _modoEdicao = widget.edicao ||
-      (_atual != null && _nome.text.trim().isNotEmpty && _categorias.isNotEmpty);
+  late final bool _modoEdicao =
+      widget.edicao || (_atual != null && _nome.text.trim().isNotEmpty && _categorias.isNotEmpty);
 
   int _passo = 0;
   _SecaoEdicao? _secaoAberta;
@@ -138,6 +140,8 @@ class _FormularioCadastroProfissionalState
     _nome.dispose();
     _sobre.dispose();
     _cep.dispose();
+    _cnpj.dispose();
+    _focoCnpj.dispose();
     _focoNome.dispose();
     _focoCep.dispose();
     _scrollController.dispose();
@@ -167,34 +171,36 @@ class _FormularioCadastroProfissionalState
     });
   }
 
-  String? get _erroNome => _nome.text.trim().length < 3
-      ? 'Informe seu nome completo (mínimo 3 letras).'
-      : null;
+  String? get _erroNome =>
+      _nome.text.trim().length < 3 ? 'Informe seu nome completo (mínimo 3 letras).' : null;
 
-  String? get _erroCategorias =>
-      _categorias.isEmpty ? 'Escolha pelo menos uma categoria.' : null;
+  /// Só ajuda a digitar: quem decide se o CNPJ vale é o servidor. Na edição o campo não aparece.
+  String? get _erroCnpj {
+    if (_modoEdicao) return null;
+    if (soDigitosCnpj(_cnpj.text).isEmpty) return 'Informe o CNPJ do seu MEI.';
+    if (!cnpjParecidoValido(_cnpj.text)) {
+      return 'Esse CNPJ não parece certo. Confira os 14 números.';
+    }
+    return null;
+  }
 
-  String? get _erroCidade =>
-      _cidade == null ? 'Escolha a cidade onde você atende.' : null;
+  String? get _erroCategorias => _categorias.isEmpty ? 'Escolha pelo menos uma categoria.' : null;
+
+  String? get _erroCidade => _cidade == null ? 'Escolha a cidade onde você atende.' : null;
 
   String? get _erroDias => _dias.isEmpty ? 'Escolha pelo menos um dia.' : null;
 
-  String? get _erroPeriodos =>
-      _periodos.isEmpty ? 'Escolha pelo menos um período.' : null;
+  String? get _erroPeriodos => _periodos.isEmpty ? 'Escolha pelo menos um período.' : null;
 
-  bool get _passo1Valido => _erroNome == null;
+  bool get _passo1Valido => _erroNome == null && _erroCnpj == null;
 
   bool get _passo2Valido => _erroCategorias == null;
 
-  bool get _passo3Valido =>
-      _erroCidade == null &&
-      _erroDias == null &&
-      _erroPeriodos == null;
+  bool get _passo3Valido => _erroCidade == null && _erroDias == null && _erroPeriodos == null;
 
   bool get _valido => _passo1Valido && _passo2Valido && _passo3Valido;
 
-  bool _deveMostrarErroPasso(int passo) =>
-      _tentouSalvar || _passosValidados.contains(passo);
+  bool _deveMostrarErroPasso(int passo) => _tentouSalvar || _passosValidados.contains(passo);
 
   void _alternar(Set<String> conjunto, String valor) => setState(() {
         conjunto.contains(valor) ? conjunto.remove(valor) : conjunto.add(valor);
@@ -212,7 +218,7 @@ class _FormularioCadastroProfissionalState
       _erroEnvio = null;
     });
     if (_passo == 0 && !_passo1Valido) {
-      _focoNome.requestFocus();
+      (_erroNome != null ? _focoNome : _focoCnpj).requestFocus();
       return;
     }
     if (_passo == 1 && !_passo2Valido) {
@@ -279,13 +285,11 @@ class _FormularioCadastroProfissionalState
           setState(() => _passo = passoComErro);
           _rolarParaTopo();
         }
-        if (passoComErro == 0) _focoNome.requestFocus();
+        if (passoComErro == 0) (_erroNome != null ? _focoNome : _focoCnpj).requestFocus();
       } else if (_secaoAberta == null) {
         final secaoComErro = !_passo1Valido
             ? _SecaoEdicao.dadosBasicos
-            : (!_passo2Valido
-                ? _SecaoEdicao.categorias
-                : _SecaoEdicao.areaHorarios);
+            : (!_passo2Valido ? _SecaoEdicao.categorias : _SecaoEdicao.areaHorarios);
         setState(() => _secaoAberta = secaoComErro);
         _rolarParaTopo();
       }
@@ -296,6 +300,7 @@ class _FormularioCadastroProfissionalState
     try {
       await widget.servico.salvar(DadosCadastroProfissional(
         nome: _nome.text.trim(),
+        cnpj: soDigitosCnpj(_cnpj.text),
         sobre: _sobre.text.trim(),
         categorias: {..._categorias},
         cidade: _cidade!,
@@ -312,15 +317,28 @@ class _FormularioCadastroProfissionalState
       widget.aoConcluir?.call();
     } catch (e) {
       if (!mounted) return;
-      final motivo = e is ErroTrato &&
-              e.tipo != TipoErro.semInternet &&
-              e.mensagem.isNotEmpty
+      // 422 sobre o CNPJ: a mensagem do servidor fica junto do campo, no primeiro passo.
+      if (!_modoEdicao &&
+          e is ErroTrato &&
+          e.codigoHttp == 422 &&
+          e.mensagem.isNotEmpty &&
+          mensagemDeCnpj(e.mensagem)) {
+        setState(() {
+          _enviando = false;
+          _erroCnpjServidor = e.mensagem;
+          _passo = 0;
+        });
+        _rolarParaTopo();
+        _focoCnpj.requestFocus();
+        return;
+      }
+      final motivo = e is ErroTrato && e.tipo != TipoErro.semInternet && e.mensagem.isNotEmpty
           ? e.mensagem
           : null;
       setState(() {
         _enviando = false;
-        _erroEnvio = motivo ??
-            'Não foi possível salvar os dados. Confira sua conexão e tente novamente.';
+        _erroEnvio =
+            motivo ?? 'Não foi possível salvar os dados. Confira sua conexão e tente novamente.';
       });
     }
   }
@@ -343,9 +361,7 @@ class _FormularioCadastroProfissionalState
       CabecalhoPasso(
         titulo: _modoEdicao ? 'Dados básicos' : 'Quem é você',
         subtitulo: 'Essas informações aparecem no seu perfil para os clientes.',
-        destaque: _modoEdicao
-            ? null
-            : 'Sem taxa de serviço. Receba pedidos direto no celular.',
+        destaque: _modoEdicao ? null : 'Sem taxa de serviço. Receba pedidos direto no celular.',
       ),
       const SizedBox(height: EspacosTrato.x6),
       CampoTrato(
@@ -375,15 +391,29 @@ class _FormularioCadastroProfissionalState
         ),
         onChanged: (_) => setState(() {}),
       ),
+      if (!_modoEdicao) ...[
+        const SizedBox(height: EspacosTrato.x5),
+        CampoTrato(
+          key: const Key('campo-cnpj-cadastro'),
+          rotulo: 'CNPJ (MEI)',
+          dica: '00.000.000/0000-00',
+          ajuda: 'Seu cadastro só é aprovado com MEI ativo. Conferimos o CNPJ na Receita.',
+          controlador: _cnpj,
+          foco: _focoCnpj,
+          teclado: TextInputType.number,
+          formatadores: [FormatadorCnpj()],
+          acaoTeclado: TextInputAction.next,
+          linhasDoErro: 3,
+          erro: _erroCnpjServidor ?? (mostrarErro ? _erroCnpj : null),
+          aoMudar: (_) => setState(() => _erroCnpjServidor = null),
+        ),
+      ],
     ];
   }
 
   List<Widget> _construirPassoCategorias(BuildContext context) {
-    final categoriasOrdenadas = [...widget.opcoes.categorias]
-      ..sort(compararAlfabeticoPtBr);
-    final travadas = _modoEdicao &&
-        (_atual?.categoriasTravadas ?? false) &&
-        _categorias.isNotEmpty;
+    final categoriasOrdenadas = [...widget.opcoes.categorias]..sort(compararAlfabeticoPtBr);
+    final travadas = _modoEdicao && (_atual?.categoriasTravadas ?? false) && _categorias.isNotEmpty;
     final mostrarErro = _deveMostrarErroPasso(1);
 
     return [
@@ -414,8 +444,7 @@ class _FormularioCadastroProfissionalState
           selecionadas: _categorias,
           aoAlternar: (v) => _alternar(_categorias, v),
         ),
-        if (mostrarErro && _erroCategorias != null)
-          _erroTexto(context, _erroCategorias!),
+        if (mostrarErro && _erroCategorias != null) _erroTexto(context, _erroCategorias!),
       ],
       const SizedBox(height: EspacosTrato.x4),
       const CartaoServicosNaoCobertos(),
@@ -431,8 +460,7 @@ class _FormularioCadastroProfissionalState
     return [
       CabecalhoPasso(
         titulo: _modoEdicao ? 'Área e horários' : 'Onde e quando atende',
-        subtitulo:
-            'Escolha sua cidade, distância e os horários em que pode receber pedidos.',
+        subtitulo: 'Escolha sua cidade, distância e os horários em que pode receber pedidos.',
       ),
       const SizedBox(height: EspacosTrato.x6),
       Text('Cidade', style: TipografiaTrato.corpoForte.copyWith(color: c.texto)),
@@ -486,13 +514,11 @@ class _FormularioCadastroProfissionalState
   }
 
   List<Widget> _construirPassoPortfolio(BuildContext context) {
-    final podeAdicionar =
-        widget.aoAdicionarFoto != null || widget.aoAdicionarFotos != null;
+    final podeAdicionar = widget.aoAdicionarFoto != null || widget.aoAdicionarFotos != null;
     return [
       const CabecalhoPasso(
         titulo: 'Portfólio (opcional)',
-        subtitulo:
-            'Adicione fotos de trabalhos que você já fez para passar mais confiança.',
+        subtitulo: 'Adicione fotos de trabalhos que você já fez para passar mais confiança.',
       ),
       const SizedBox(height: EspacosTrato.x6),
       GradePortfolio(
