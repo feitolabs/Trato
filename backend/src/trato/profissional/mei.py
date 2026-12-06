@@ -295,6 +295,18 @@ class ServicoMei:
             return replace(registro, mei_status=StatusMei.INVALIDO, mei_motivo=MOTIVO_NAO_MEI)
         return registro
 
+    def status_varios(self, ids: list[str]) -> dict[str, RegistroMei]:
+        """O mesmo que `status` para vários (listas do painel): UMA consulta no Postgres."""
+        lote = getattr(self.repo, "obter_varios", None)
+        achados = lote(ids) if lote is not None else {i: self.repo.obter(i) for i in ids}
+        saida: dict[str, RegistroMei] = {}
+        for i in ids:
+            r = achados.get(i) or RegistroMei(i)
+            if r.mei_status is StatusMei.VALIDO and r.tipo_cnpj == "outro":
+                r = replace(r, mei_status=StatusMei.INVALIDO, mei_motivo=MOTIVO_NAO_MEI)
+            saida[i] = r
+        return saida
+
     def informar(self, profissional_id: str, cnpj_bruto: str) -> RegistroMei:
         """Valida e grava. Só um MEI valido guarda o CNPJ. Quem já está valido nunca perde o MEI
         por uma tentativa que falhou: o resultado ruim volta, mas nada é regravado."""

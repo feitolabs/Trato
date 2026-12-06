@@ -2116,9 +2116,15 @@ class ApiFake implements ApiAdmin {
         ),
       ];
 
+  /// MEI que a API "devolve" na ficha dos profissionais. Null = API sem o campo.
+  String? meiDosProfissionais;
+  String? cnpjDosProfissionais;
+
   UsuarioBusca _comStatusAtual(UsuarioBusca u) {
     final s = _statusUsuariosOverride[u.id];
-    return s == null ? u : _copiarUsuarioComStatus(u, s);
+    final base = s == null ? u : _copiarUsuarioComStatus(u, s);
+    if (u.tipo != 'Profissional' || (meiDosProfissionais == null && cnpjDosProfissionais == null)) return base;
+    return _copiarUsuarioComStatus(base, base.status, mei: meiDosProfissionais, cnpj: cnpjDosProfissionais);
   }
 
   @override
@@ -2332,7 +2338,9 @@ class ApiFake implements ApiAdmin {
   final _statusUsuariosOverride = <String, String>{};
   final acoesInatividadeUsuario = <({String usuarioId, String acao, String motivo})>[];
 
-  UsuarioBusca _copiarUsuarioComStatus(UsuarioBusca u, String novoStatus) => UsuarioBusca(
+  UsuarioBusca _copiarUsuarioComStatus(UsuarioBusca u, String novoStatus, {String? mei, String? cnpj}) => UsuarioBusca(
+        meiStatus: mei ?? u.meiStatus,
+        cnpjMascarado: cnpj ?? u.cnpjMascarado,
         id: u.id,
         nome: u.nome,
         tipo: u.tipo,

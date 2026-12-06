@@ -2007,6 +2007,14 @@ class ApiAdminHttp implements ApiAdmin {
         emailMascarado: u['email_mascarado'] as String?,
         telefoneMascarado: u['telefone_mascarado'] as String?,
         cidade: u['cidade'] as String?,
+        meiStatus: switch (u['mei_status']) {
+          final String s when const ['nao_informado', 'pendente', 'valido', 'invalido'].contains(s) => s,
+          _ => null,
+        },
+        cnpjMascarado: switch (u['cnpj_mascarado']) {
+          final String s when s.isNotEmpty => mascararCnpj(s),
+          _ => null,
+        },
         categorias: [
           for (final c in (u['categorias'] as List? ?? const []))
             CategoriaProfissional(

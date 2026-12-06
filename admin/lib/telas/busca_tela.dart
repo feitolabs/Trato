@@ -14,6 +14,7 @@ import 'medidas_modais.dart';
 import 'resumo_pedidos.dart';
 import 'perfil_conteudo.dart';
 import 'portfolio_profissional.dart';
+import 'verificacao_tela.dart' show chipMei;
 import 'selo_profissional.dart';
 
 /// F7.4 — busca de usuários e pedidos, suporte, categorias e cidades. Cada aba depende do papel.
@@ -506,6 +507,15 @@ class _DetalheUsuarioState extends State<_DetalheUsuario> {
               if (d.emailMascarado != null) Linha('E-mail', d.emailMascarado!),
               if (d.telefoneMascarado != null) Linha('Telefone', d.telefoneMascarado!),
               if (d.cpfMascarado != null) Linha('CPF', d.cpfMascarado!),
+            ],
+            if (d.tipo == 'Profissional' && (d.meiStatus != null || d.cnpjMascarado != null)) ...[
+              const SizedBox(height: EspacosTrato.x3),
+              if (d.cnpjMascarado case final cnpj?) Linha('CNPJ do MEI', mascararCnpj(cnpj)),
+              if (d.meiStatus case final status?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ChipEstado(chipMei(status).$1, tom: chipMei(status).$2),
+                ),
             ],
             if (d.tipo == 'Profissional' &&
                 (context.pode(Permissao.seloRetirar) || context.pode(Permissao.seloRegularizar))) ...[

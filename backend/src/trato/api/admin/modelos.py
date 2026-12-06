@@ -286,6 +286,12 @@ class UsuarioOut(Saida):
     pedidos_em_andamento: int = 0
     pedidos_em_andamento_ids: list[str] = []
     pedidos_futuros_pendentes_ids: list[str] = []
+    # MEI: só para profissional (cliente e equipe: null). O CNPJ inteiro nunca sai.
+    mei_status: str | None = Field(
+        None,
+        description="nao_informado | pendente | valido | invalido; null se não é profissional.",
+    )
+    cnpj_mascarado: str | None = Field(None, description="Só os 4 últimos dígitos; null sem MEI.")
 
 
 class CategoriaProfissionalOut(BaseModel):

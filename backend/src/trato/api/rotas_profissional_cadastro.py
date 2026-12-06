@@ -289,16 +289,17 @@ def _texto(valor: str | None, campo: str, maximo: int) -> str | None:
 
 def _categorias(modulo: Modulo, ids: list[str], atuais: tuple[str, ...] = ()) -> tuple[str, ...]:
     unicas = tuple(dict.fromkeys(ids))
-    # Perfil antigo com mais categorias que o limite: reenviar as MESMAS não é barrado (o app
-    # manda o perfil inteiro a cada "Salvar"); aumentar ou trocar por outras acima do limite, sim.
-    if len(unicas) > modulo.config.categorias_max and set(unicas) != set(atuais):
+    # Edição de perfil (`atuais` preenchido): o limite só bloqueia se o conjunto CRESCE acima dele
+    # (perfil antigo com 23 pode reenviar, ou tirar uma). Categoria inativa que o perfil já tinha
+    # pode ficar; nova inativa não entra. Cadastro novo (`atuais` vazio): limite e só ativas.
+    if len(unicas) > modulo.config.categorias_max and len(unicas) > len(atuais):
         raise HTTPException(
             422,
             f"Categorias: escolha no máximo {modulo.config.categorias_max} "
             f"(você enviou {len(unicas)}). Remova algumas e tente de novo.",
         )
     ativas = modulo.catalogo.categorias_ativas()
-    if any(c not in ativas for c in unicas):
+    if any(c not in ativas and c not in atuais for c in unicas):
         raise HTTPException(422, "Uma das categorias não existe ou não está ativa.")
     return unicas
 

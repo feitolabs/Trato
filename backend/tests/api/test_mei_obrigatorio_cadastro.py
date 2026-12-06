@@ -127,24 +127,64 @@ def test_detalhe_e_fila_mostram_mei_status_e_so_os_4_ultimos_digitos(adm):
 # --- limite de categorias no perfil (perfil antigo) ----------------------------------------------
 
 
-def test_perfil_antigo_com_mais_categorias_que_o_limite_salva_outras_partes(e2):
+def _perfil_antigo(e2, quantas=23):
+    """Perfil com `quantas` categorias (acima do limite de 10); a primeira já ficou INATIVA."""
+    from dataclasses import replace
+
     e2.post("/v1/profissional/cadastro", "t-prof", {**BASE, "cnpj": CNPJ_OK})
     mod = e2.modulo
-    ids = [f"cat-x{i}" for i in range(23)]
+    ids = [f"cat-x{i}" for i in range(quantas + 2)]
     mod.catalogo.categorias.update({i: f"cat{n}" for n, i in enumerate(ids)})
     mod.catalogo.nomes.update({i: f"Cat {n}" for n, i in enumerate(ids)})
     perfil = next(iter(mod.repo._itens.values()))
-    from dataclasses import replace
+    mod.repo.salvar(replace(perfil, categorias=tuple(ids[:quantas])))
+    del mod.catalogo.categorias[ids[0]]  # a migration inativou esta
+    return ids[:quantas], ids[quantas:]  # (as do perfil, duas ativas de fora)
 
-    mod.repo.salvar(replace(perfil, categorias=tuple(ids)))
-    patch = e2.amb.cliente.patch
-    # o app reenvia as 23 de sempre junto com a bio nova: passa e a bio grava
-    r = patch(
-        "/v1/profissional/perfil", headers=cab("t-prof"), json={"categorias": ids, "bio": "Nova"}
-    )
-    assert r.status_code == 200 and r.json()["bio"] == "Nova" and len(r.json()["categorias"]) == 23
-    # acima do limite com um conjunto DIFERENTE continua barrado, com mensagem clara
-    outro = ids[:-1] + ["cat-x-nova"]
-    mod.catalogo.categorias["cat-x-nova"] = "nova"
-    r = patch("/v1/profissional/perfil", headers=cab("t-prof"), json={"categorias": outro})
+
+def _editar(e2, **corpo):
+    return e2.amb.cliente.patch("/v1/profissional/perfil", headers=cab("t-prof"), json=corpo)
+
+
+def test_perfil_antigo_reenvia_o_mesmo_conjunto_com_inativa_e_a_bio_grava(e2):
+    ids, _ = _perfil_antigo(e2)
+    r = _editar(e2, categorias=ids, bio="Nova")
+    assert r.status_code == 200, r.text
+    assert r.json()["bio"] == "Nova" and len(r.json()["categorias"]) == 23
+
+
+def test_perfil_antigo_tira_uma_categoria_e_passa(e2):  # 23 -> 22
+    ids, _ = _perfil_antigo(e2)
+    r = _editar(e2, categorias=ids[:22])  # mantém a inativa já existente
+    assert r.status_code == 200 and len(r.json()["categorias"]) == 22
+
+
+def test_perfil_antigo_troca_uma_por_outra_ativa_com_mesmo_tamanho(e2):  # 23 -> 23
+    ids, fora = _perfil_antigo(e2)
+    r = _editar(e2, categorias=ids[:22] + [fora[0]])
+    assert r.status_code == 200 and len(r.json()["categorias"]) == 23
+
+
+def test_perfil_antigo_crescer_acima_do_limite_e_422(e2):  # 23 -> 24
+    ids, fora = _perfil_antigo(e2)
+    r = _editar(e2, categorias=ids + [fora[0]])
     assert r.status_code == 422 and "Categorias: escolha no máximo" in r.json()["detail"]
+
+
+def test_perfil_antigo_nao_ganha_categoria_inativa_nova(e2):
+    ids, fora = _perfil_antigo(e2)
+    del e2.modulo.catalogo.categorias[fora[0]]  # inativa e NÃO estava no perfil
+    r = _editar(e2, categorias=ids[:22] + [fora[0]])
+    assert r.status_code == 422 and "não está ativa" in r.json()["detail"]
+
+
+def test_cadastro_novo_segue_com_limite_10_e_so_ativas(e2):
+    ids = [f"cat-n{i}" for i in range(11)]
+    e2.modulo.catalogo.categorias.update({i: f"n{n}" for n, i in enumerate(ids)})
+    corpo = {**BASE, "cnpj": CNPJ_OK}
+    r = e2.post("/v1/profissional/cadastro", "t-prof", {**corpo, "categorias": ids})
+    assert r.status_code == 422 and "Categorias: escolha no máximo 10" in r.json()["detail"]
+    r = e2.post("/v1/profissional/cadastro", "t-prof", {**corpo, "categorias": ["cat-fora"]})
+    assert r.status_code == 422 and "não está ativa" in r.json()["detail"]
+    r = e2.post("/v1/profissional/cadastro", "t-prof", {**corpo, "categorias": ids[:10]})
+    assert r.status_code == 201

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from functools import partial
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from trato.api import medidas, pedidos_conta
@@ -37,7 +37,9 @@ from trato.api.admin.papeis import Permissao, pode
 from trato.api.admin.repositorios import FiltroAuditoria
 from trato.api.admin.rotas_avisos_previos import antecedencia_dias
 from trato.api.admin.rotas_medidas import campos_de_pedidos
+from trato.api.admin.rotas_verificacoes import _mascarar_cnpj
 from trato.api.contexto import Contexto, obter_contexto
+from trato.api.rotas_mei import servico_mei
 from trato.financeiro import periodo
 from trato.persistencia.comum import como_uuid
 
@@ -71,6 +73,22 @@ def _usuario_out(u: object, extras: dict) -> UsuarioOut:
     return saida
 
 
+def _marcar_mei(request: Request, itens: list[UsuarioOut]) -> None:
+    """MEI só dos profissionais, em UMA consulta para a lista toda. Nunca derruba a rota."""
+    pros = [u for u in itens if u.tipo == "profissional"]
+    if not pros:
+        return
+    try:
+        registros = servico_mei(request).status_varios([u.id for u in pros])
+    except Exception:  # noqa: BLE001 - campo informativo: sem ele, o painel não mostra a linha
+        return
+    for u in pros:
+        r = registros.get(u.id)
+        if r is not None:
+            u.mei_status = r.mei_status.value
+            u.cnpj_mascarado = _mascarar_cnpj(r.cnpj)
+
+
 # Só quem pode reativar a conta ou mexer em medidas e risco sabe da trava por fraude.
 _VEEM_A_TRAVA = (Permissao.USUARIOS_STATUS, Permissao.MEDIDAS_APLICAR, Permissao.RISCO_VER)
 
@@ -85,6 +103,7 @@ def _marcar_trava(contexto: Contexto, operador: Operador, itens: list[UsuarioOut
 
 @router.get("/usuarios", response_model=Pagina[UsuarioOut], summary="Buscar usuários")
 def buscar_usuarios(
+    request: Request,
     q: str | None = Query(None, min_length=2, max_length=100, description="Nome ou id."),
     status: str | None = Query(None, pattern="^(ativo|restrito|bloqueado|inativo|anonimizado)$"),
     limite: int = Query(20, ge=1, le=100),
@@ -97,6 +116,7 @@ def buscar_usuarios(
     extras = admin.usuarios.complementos(itens)
     saidas = [_usuario_out(u, extras) for u in itens]
     _marcar_trava(contexto, operador, saidas)
+    _marcar_mei(request, saidas)
     return Pagina(
         itens=saidas,
         total=total,
@@ -111,6 +131,7 @@ def buscar_usuarios(
     summary="Detalhe (contato mascarado, categorias e histórico)",
 )
 def detalhe_usuario(
+    request: Request,
     usuario_id: str,
     operador: Operador = Depends(exigir(Permissao.USUARIOS_BUSCAR)),
     admin: AdminContexto = Depends(obter_admin),
@@ -121,6 +142,7 @@ def detalhe_usuario(
         raise HTTPException(404, "Usuário não encontrado.")
     base = _usuario_out(achado, admin.usuarios.complementos([achado]))
     _marcar_trava(contexto, operador, [base])
+    _marcar_mei(request, [base])
     return UsuarioDetalheOut(
         **base.model_dump(),
         categorias=[

@@ -57,6 +57,40 @@ class MeiPostgres:
             tipo_cnpj=linha.get("tipo_cnpj"),
         )
 
+    def obter_varios(self, ids: list[str]) -> dict[str, RegistroMei]:
+        """Uma consulta para vários perfis (lista do painel). Sem as colunas novas: vazio."""
+        uids = {u: i for i in ids if (u := como_uuid(i)) is not None}
+        if not uids:
+            return {}
+        for com_tipo in (True, False):
+            colunas = "usuario_id, " + self._LER + (", tipo_cnpj" if com_tipo else "")
+            try:
+                with self._banco.transacao() as con:
+                    linhas = con.execute(
+                        f"select {colunas} from public.perfis_profissional "  # noqa: S608
+                        "where usuario_id = any(%s)",
+                        (list(uids),),
+                    ).fetchall()
+            except ErroPersistencia as erro:
+                if isinstance(erro.__cause__, psycopg.errors.UndefinedColumn):
+                    continue
+                raise
+            saida = {}
+            for linha in linhas:
+                pid = uids.get(linha["usuario_id"]) or str(linha["usuario_id"])
+                status = StatusMei(linha["mei_status"])
+                saida[pid] = RegistroMei(
+                    profissional_id=pid,
+                    cnpj=linha["cnpj"],
+                    mei_status=status,
+                    mei_motivo=linha["mei_motivo"] or MOTIVOS.get(status, ""),
+                    mei_validado_em=linha["mei_validado_em"],
+                    razao_social=linha["razao_social"],
+                    tipo_cnpj=linha.get("tipo_cnpj"),
+                )
+            return saida
+        return {}
+
     def _ler(self, uid, *, com_tipo: bool):  # type: ignore[no-untyped-def]
         colunas = self._LER + (", tipo_cnpj" if com_tipo else "")
         with self._banco.transacao() as con:

@@ -1449,7 +1449,16 @@ class UsuarioBusca {
     this.cidade,
     this.categorias = const [],
     this.historico = const [],
+    this.meiStatus,
+    this.cnpjMascarado,
   });
+
+  /// `nao_informado`, `pendente`, `valido` ou `invalido`. Null = a API não mandou o campo: a ficha
+  /// não mostra a linha (nunca assume "não informado").
+  final String? meiStatus;
+
+  /// Só os 4 últimos dígitos. Nunca o CNPJ inteiro.
+  final String? cnpjMascarado;
   final String id;
   final String nome;
   final String tipo;
