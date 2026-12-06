@@ -157,6 +157,7 @@ class ServicoAditivoApi implements ServicoAditivo {
       motivo: a['descricao'] as String,
       valorCentavos: a['valor_centavos'] as int,
       estado: estado,
+      pago: a['estado'] == 'pago',
       semValor: aditivoSemValor(a['estado'] as String?, estadoDoPedido),
     );
   }

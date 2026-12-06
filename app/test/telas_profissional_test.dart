@@ -476,7 +476,7 @@ void main() {
       await _tocar(t, find.text('Aprovar aditivo'));
       expect(fake.respostas.single, ('ad-1', true));
       expect(resposta, isTrue);
-      expect(find.text('Aditivo aprovado'), findsOneWidget);
+      expect(find.text('Aguardando pagamento'), findsOneWidget);
     });
 
     testWidgets('cliente recusa depois de confirmar', (t) async {

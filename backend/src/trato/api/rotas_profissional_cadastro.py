@@ -287,10 +287,16 @@ def _texto(valor: str | None, campo: str, maximo: int) -> str | None:
     return limpar_texto(valor, campo, maximo, obter_config_seguranca())
 
 
-def _categorias(modulo: Modulo, ids: list[str]) -> tuple[str, ...]:
+def _categorias(modulo: Modulo, ids: list[str], atuais: tuple[str, ...] = ()) -> tuple[str, ...]:
     unicas = tuple(dict.fromkeys(ids))
-    if len(unicas) > modulo.config.categorias_max:
-        raise HTTPException(422, f"Escolha no máximo {modulo.config.categorias_max} categorias.")
+    # Perfil antigo com mais categorias que o limite: reenviar as MESMAS não é barrado (o app
+    # manda o perfil inteiro a cada "Salvar"); aumentar ou trocar por outras acima do limite, sim.
+    if len(unicas) > modulo.config.categorias_max and set(unicas) != set(atuais):
+        raise HTTPException(
+            422,
+            f"Categorias: escolha no máximo {modulo.config.categorias_max} "
+            f"(você enviou {len(unicas)}). Remova algumas e tente de novo.",
+        )
     ativas = modulo.catalogo.categorias_ativas()
     if any(c not in ativas for c in unicas):
         raise HTTPException(422, "Uma das categorias não existe ou não está ativa.")
@@ -737,7 +743,7 @@ def editar_perfil(
             enviados = corpo.model_fields_set
             categorias = atual.categorias
             if corpo.categorias is not None:
-                novas = _categorias(modulo, corpo.categorias)
+                novas = _categorias(modulo, corpo.categorias, atual.categorias)
                 travado = atual.status == "aprovado" or any(
                     v.status in ("enviada", "em_analise", "aprovada")
                     for v in contexto.verificacoes.da_pessoa(usuario.id)

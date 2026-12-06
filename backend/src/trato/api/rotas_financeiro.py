@@ -107,7 +107,14 @@ def saldo_do_pedido(
     saldo = contexto.ledger.saldos_pedido(pedido.id, pedido.profissional_id)
     contrato = contexto.contratos.obter_do_pedido(pedido.id)
     pago, reembolsado = pago_e_reembolsado(contexto.ledger.lancamentos(pedido.id), pedido.id)
-    retido_por = _retido_por(contexto, pedido) if saldo.a_liberar > 0 else None
+    # Em disputa/retrabalho o dinheiro ainda está em custódia (retido, não "a liberar"): o rótulo
+    # também vale aí, para os valores do pedido dizerem o mesmo que a carteira. Só rótulo.
+    em_custodia_parada = pedido.estado in (Estado.EM_DISPUTA, Estado.RETRABALHO) and (
+        saldo.retido > 0
+    )
+    retido_por = (
+        _retido_por(contexto, pedido) if saldo.a_liberar > 0 or em_custodia_parada else None
+    )
     previsto = liberacao_prevista(contexto, pedido)
     if retido_por is not None:
         previsto = None  # data presente ou ausente também denunciaria o motivo

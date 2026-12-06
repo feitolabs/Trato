@@ -93,7 +93,7 @@ void main() {
       await tester.tap(find.text('Aprovar aditivo'));
       await tester.pumpAndSettle();
       expect(aprovou, isTrue);
-      expect(find.text('Aditivo aprovado'), findsOneWidget);
+      expect(find.text('Aguardando pagamento'), findsOneWidget);
       expect(find.text('Recusar'), findsNothing);
     });
 

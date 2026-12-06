@@ -59,13 +59,13 @@ class DetalheOrcamentoEnviadoTela extends StatelessWidget {
                           Text(
                             'Valor proposto ao cliente',
                             style: TipografiaTrato.corpoPequeno
-                                .copyWith(color: context.cores.sobrePetroleo),
+                                .copyWith(color: CoresTrato.creme),
                           ),
                           const SizedBox(height: EspacosTrato.x1),
                           Text(
                             formatarReais(detalhe.valorCentavos),
                             style: TipografiaTrato.tituloGrande
-                                .copyWith(color: context.cores.sobrePetroleo),
+                                .copyWith(color: CoresTrato.creme),
                           ),
                         ],
                       ),

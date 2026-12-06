@@ -158,8 +158,10 @@ class _CorpoState extends State<_Corpo> {
           switch (_estado) {
           EstadoAditivo.aguardando =>
             const ChipStatus(texto: 'Aguardando sua resposta', tipo: TipoStatus.alerta),
-          EstadoAditivo.aprovado => const ChipStatus(
-              texto: 'Aditivo aprovado', tipo: TipoStatus.sucesso, icone: Icons.check),
+          EstadoAditivo.aprovado => d.pago
+              ? const ChipStatus(texto: 'Aditivo pago', tipo: TipoStatus.sucesso, icone: Icons.check)
+              : const ChipStatus(
+                  texto: 'Aguardando pagamento', tipo: TipoStatus.alerta, icone: Icons.schedule),
           EstadoAditivo.recusado =>
             const ChipStatus(texto: 'Aditivo recusado', tipo: TipoStatus.perigo),
         },

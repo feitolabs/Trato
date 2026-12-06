@@ -122,3 +122,29 @@ def test_detalhe_e_fila_mostram_mei_status_e_so_os_4_ultimos_digitos(adm):
     assert r.json()["mei_status"] == "valido"
     assert r.json()["cnpj_mascarado"] == "*" * 10 + CNPJ_OK[-4:]
     assert CNPJ_OK not in r.text
+
+
+# --- limite de categorias no perfil (perfil antigo) ----------------------------------------------
+
+
+def test_perfil_antigo_com_mais_categorias_que_o_limite_salva_outras_partes(e2):
+    e2.post("/v1/profissional/cadastro", "t-prof", {**BASE, "cnpj": CNPJ_OK})
+    mod = e2.modulo
+    ids = [f"cat-x{i}" for i in range(23)]
+    mod.catalogo.categorias.update({i: f"cat{n}" for n, i in enumerate(ids)})
+    mod.catalogo.nomes.update({i: f"Cat {n}" for n, i in enumerate(ids)})
+    perfil = next(iter(mod.repo._itens.values()))
+    from dataclasses import replace
+
+    mod.repo.salvar(replace(perfil, categorias=tuple(ids)))
+    patch = e2.amb.cliente.patch
+    # o app reenvia as 23 de sempre junto com a bio nova: passa e a bio grava
+    r = patch(
+        "/v1/profissional/perfil", headers=cab("t-prof"), json={"categorias": ids, "bio": "Nova"}
+    )
+    assert r.status_code == 200 and r.json()["bio"] == "Nova" and len(r.json()["categorias"]) == 23
+    # acima do limite com um conjunto DIFERENTE continua barrado, com mensagem clara
+    outro = ids[:-1] + ["cat-x-nova"]
+    mod.catalogo.categorias["cat-x-nova"] = "nova"
+    r = patch("/v1/profissional/perfil", headers=cab("t-prof"), json={"categorias": outro})
+    assert r.status_code == 422 and "Categorias: escolha no máximo" in r.json()["detail"]

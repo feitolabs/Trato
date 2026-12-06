@@ -125,3 +125,15 @@ def test_extrato_do_pedido(amb):
     assert r["total"] == 1
     assert r["itens"][0]["valor_centavos"] == 30_000
     assert isinstance(r["itens"][0]["valor_centavos"], int)
+
+
+def test_pedido_em_disputa_devolve_o_rotulo_neutro_so_ao_profissional(amb):
+    amb.semear_pedido(Estado.EM_DISPUTA)
+    amb.semear_dinheiro(30_000)
+
+    pro = amb.cliente.get("/v1/pedidos/ped-1/saldo", headers=cab("t-prof")).json()
+    cli = amb.cliente.get("/v1/pedidos/ped-1/saldo", headers=cab("t-cliente")).json()
+
+    assert pro["liberacao_retida_por"] == "em_analise" and pro["liberacao_prevista_em"] is None
+    assert cli["liberacao_retida_por"] is None  # o cliente não recebe a causa
+    assert pro["a_liberar_centavos"] == cli["a_liberar_centavos"]  # nenhum valor mudou

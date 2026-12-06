@@ -91,7 +91,10 @@ def estado(b):
 def main():
     b = Banco(RAIZ, TEMP, nome="pgdata_seeds")
     try:
-        b.aplicar_todas()
+        # A migration de catálogo (200 categorias) entra DEPOIS dos seeds: este teste exige categorias vazias.
+        for m in b.migrations:
+            if "categorias_200_ativas" not in m.name:
+                b.aplicar(m)
         verifica("migrations F3.2 a F3.8 aplicadas", n(b, "select count(*) from pg_tables where schemaname='public'") > 40)
         zero = estado(b)
         verifica("tabelas preenchidas pelos seeds começam vazias (definições vindas de migrations ficam intactas)",
@@ -195,6 +198,17 @@ def main():
             msg = roda(b, RB[nome], admin=adm, cat3_incluir="true")
             verifica(f"rollback {nome} roda", msg is None, msg)
         verifica("rollback devolve o banco ao estado inicial (antes dos seeds)", estado(b) == zero, str(estado(b)))
+
+        # Catálogo de 200 categorias (migration 20261206130000), aplicada por último, com as 3 do piloto já no banco.
+        cat200 = [m for m in b.migrations if "categorias_200_ativas" in m.name][0]
+        b.exec("insert into categorias (nome, slug, ordem, ativa) values ('Pintura interna','pintura-interna',3,true) on conflict (slug) do nothing")
+        b.aplicar(cat200)
+        verifica("catálogo: exatamente 200 categorias ativas", n(b, "select count(*) from categorias where ativa") == 200)
+        verifica("catálogo: pelo menos 50 aceitam remoto", n(b, "select count(*) from categorias where ativa and aceita_remoto") >= 50)
+        b.aplicar(cat200)
+        verifica("catálogo: reaplicar não muda nada", n(b, "select count(*) from categorias where ativa") == 200)
+        b.exec(ler(RAIZ / "supabase/rollback/20261206130000_categorias_200_ativas_rollback.sql"))
+        verifica("catálogo: rollback devolve só a categoria de partida", n(b, "select count(*) from categorias") == 1)
 
         # valor acima do máximo em versão nova: o trigger de parâmetros barra e nada é gravado
         msg = roda(b, SEED["seed_config_taxa"], admin=adm, cfg_prazo_liberacao_dias=(99, 0, 30))

@@ -18,9 +18,15 @@ cd admin
 TRATO_BACKEND_TESTE=http://127.0.0.1:8765 flutter test test/integracao   # reinicie o servidor entre rodadas
 
 # 4) o painel no navegador (flutter build web + qualquer servidor estático em :8080 ou :8081)
-flutter build web --release --dart-define=ADMIN_MODO=api --dart-define=ADMIN_API_URL=http://127.0.0.1:8765 \
+flutter build web --release --no-web-resources-cdn --dart-define=ADMIN_MODO=api --dart-define=ADMIN_API_URL=http://127.0.0.1:8765 \
   --dart-define=ADMIN_SUPABASE_URL=http://127.0.0.1:8765 --dart-define=ADMIN_SUPABASE_ANON_KEY=anon-de-teste
 ```
+
+**Build de produção (Vercel): sempre com `--no-web-resources-cdn`.** Sem a flag o Flutter busca `canvaskit.wasm` e a
+fonte Roboto no `gstatic.com`, e a CSP do `vercel.json` (`connect-src 'self' https://trato.fly.dev https://*.supabase.co`)
+bloqueia: o painel abre em branco. Com a flag, `build/web` já leva `canvaskit/` e `assets/fonts/fallback/Roboto-Regular.ttf`
+e tudo vem do próprio domínio. Não afrouxe a CSP. Comando de produção (a partir de uma cópia limpa do commit):
+`flutter build web --release --no-web-resources-cdn --dart-define-from-file=.env --dart-define=ADMIN_MODO=api --dart-define=ADMIN_API_URL=https://trato.fly.dev`.
 
 Contas: `<papel>@teste.trato.local`, senha de teste `senha-de-teste-local` (vale só nesse servidor). O
 servidor tem: uma conta por papel (+ `administrador2`), 2 verificações pendentes, 2 disputas abertas

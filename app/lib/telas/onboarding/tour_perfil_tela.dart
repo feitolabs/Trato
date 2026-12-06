@@ -62,8 +62,7 @@ List<PaginaTour> paginasTourDoPerfil(PerfilUso perfil) => switch (perfil) {
           PaginaTour(
             icone: Icons.star_outline,
             titulo: 'Ganhe Tratinhos',
-            texto:
-                'Avalie seus clientes e ganhe Tratinhos.',
+            texto: 'Avalie seus clientes e ganhe Tratinhos.',
           ),
         ],
     };
@@ -116,6 +115,13 @@ class TourPerfilTela extends StatefulWidget {
 class _TourPerfilTelaState extends State<TourPerfilTela> {
   final _controlador = PageController();
   var _pagina = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Abriu, conta como visto: sair pelo "voltar" do aparelho não faz a apresentação voltar.
+    if (widget.registrarVisto) PreferenciaTourPerfil.marcarVisto(widget.perfil);
+  }
 
   List<PaginaTour> get _paginas => paginasTourDoPerfil(widget.perfil);
   bool get _ultima => _pagina == _paginas.length - 1;

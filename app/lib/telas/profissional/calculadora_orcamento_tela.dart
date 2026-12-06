@@ -919,7 +919,7 @@ class _ResumoEscuro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final claroForte = TipografiaTrato.corpoForte.copyWith(color: context.cores.sobrePetroleo);
+    final claroForte = TipografiaTrato.corpoForte.copyWith(color: CoresTrato.creme);
     final r = resumo;
     return CartaoTrato(
       escuro: true,
@@ -938,7 +938,7 @@ class _ResumoEscuro extends StatelessWidget {
                   child: Text(
                     r == null ? '—' : Dinheiro.formatar(r.totalCentavos),
                     style: TipografiaTrato.tituloGrande.copyWith(
-                      color: context.cores.sobrePetroleo,
+                      color: CoresTrato.creme,
                       fontSize: 34,
                     ),
                     maxLines: 1,
@@ -950,7 +950,7 @@ class _ResumoEscuro extends StatelessWidget {
           const SizedBox(height: EspacosTrato.x3),
           Text(
             'O Trato é grátis: não cobramos taxa sobre o seu serviço.',
-            style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.sobrePetroleo),
+            style: TipografiaTrato.corpoPequeno.copyWith(color: CoresTrato.creme),
           ),
         ],
       ),

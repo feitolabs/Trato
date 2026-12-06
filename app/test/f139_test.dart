@@ -225,7 +225,7 @@ void main() {
     await t.tap(find.text('Aprovar aditivo'));
     await t.pumpAndSettle();
     expect(find.text(motivo), findsOneWidget);
-    expect(find.text('Aditivo aprovado'), findsNothing);
+    expect(find.text('Aguardando pagamento'), findsNothing);
     expect(cobrancas, 0);
   });
 

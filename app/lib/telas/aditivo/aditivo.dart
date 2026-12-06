@@ -25,7 +25,11 @@ class DetalheAditivo {
     required this.valorCentavos,
     this.estado = EstadoAditivo.aguardando,
     this.semValor = false,
+    this.pago = false,
   });
+
+  /// O servidor diz que o aditivo já foi pago (`estado: pago`). Aprovado e não pago = aguardando.
+  final bool pago;
 
   /// Termos 6.8: não foi pago e a execução acabou; não há o que aprovar nem pagar.
   final bool semValor;

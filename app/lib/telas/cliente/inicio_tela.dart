@@ -65,8 +65,8 @@ class InicioTela extends StatelessWidget {
                   children: [
                     Text(
                       nome.isEmpty ? 'Olá' : 'Olá, $nome',
-                      style:
-                          TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+                      style: TipografiaTrato.corpoPequeno
+                          .copyWith(color: context.cores.textoSecundario),
                     ),
                     const SizedBox(height: EspacosTrato.x1),
                     Text('O que você precisa hoje?', style: TipografiaTrato.tituloGrande),
@@ -105,14 +105,14 @@ class InicioTela extends StatelessWidget {
                 const SizedBox(height: EspacosTrato.x3),
                 Text(
                   'Descreva o problema',
-                  style: TipografiaTrato.titulo.copyWith(color: context.cores.sobrePetroleo),
+                  style: TipografiaTrato.titulo.copyWith(color: CoresTrato.creme),
                 ),
                 const SizedBox(height: EspacosTrato.x3),
                 Text(
                   'Receba até ${ConfigPublica.atual.limiteOrcamentos} orçamentos de '
                   'profissionais com identidade verificada. '
                   'O pagamento é protegido pelo app até você confirmar o serviço.',
-                  style: TipografiaTrato.corpo.copyWith(color: context.cores.sobrePetroleo),
+                  style: TipografiaTrato.corpo.copyWith(color: CoresTrato.creme),
                 ),
                 const SizedBox(height: EspacosTrato.x5),
                 BotaoSecundario(
@@ -186,32 +186,33 @@ class _BotaoSino extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.cores;
     final icone = Icon(Icons.notifications_none, color: c.texto);
+    final botao = Material(
+      color: c.superficie,
+      shape: CircleBorder(side: BorderSide(color: c.borda)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: aoTocar,
+        child: SizedBox.square(dimension: 48, child: Center(child: icone)),
+      ),
+    );
     return Semantics(
       button: true,
       label: 'Notificações',
       value: naoLidas > 0 ? '$naoLidas não lidas' : null,
       excludeSemantics: true,
-      child: Material(
-        color: c.superficie,
-        shape: CircleBorder(side: BorderSide(color: c.borda)),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: aoTocar,
-          child: SizedBox.square(
-            dimension: 48,
-            child: Center(
-              child: naoLidas > 0
-                  ? Badge.count(
-                      count: naoLidas,
-                      maxCount: 99,
-                      backgroundColor: c.laranja,
-                      textColor: context.cores.petroleo,
-                      child: icone,
-                    )
-                  : icone,
-            ),
-          ),
-        ),
+      // Folga em cima e à direita: com fonte grande o selo passa da borda do botão e não pode cortar.
+      child: Padding(
+        padding: const EdgeInsets.only(top: EspacosTrato.x1, right: EspacosTrato.x1),
+        child: naoLidas > 0
+            ? Badge.count(
+                count: naoLidas,
+                maxCount: 99,
+                offset: const Offset(-2, -2),
+                backgroundColor: c.laranja,
+                textColor: CoresTrato.petroleo,
+                child: botao,
+              )
+            : botao,
       ),
     );
   }

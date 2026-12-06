@@ -211,10 +211,10 @@ class CartaoAditivo extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: ChipStatus(
                 texto: aditivo.estado == EstadoAditivo.aprovado
-                    ? 'Aditivo aprovado'
+                    ? 'Aguardando pagamento'
                     : 'Aditivo recusado',
                 tipo: aditivo.estado == EstadoAditivo.aprovado
-                    ? TipoStatus.sucesso
+                    ? TipoStatus.alerta
                     : TipoStatus.perigo,
               ),
             ),

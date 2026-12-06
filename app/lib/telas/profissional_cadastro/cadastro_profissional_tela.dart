@@ -96,6 +96,13 @@ class _FormularioCadastroProfissional extends StatefulWidget {
 class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProfissional> {
   static const _totalPassos = 4;
 
+  /// Só ajuda a pessoa: quem decide o limite de categorias é o servidor.
+  static const _maxCategorias = 10;
+  static const _limiteSemBusca = 30;
+  final _buscaCategoria = TextEditingController();
+  String? _avisoLimite;
+  String? _erroCategoriasServidor;
+
   // O cadastro salvo preenche o formulário; só entra o que ainda está entre as opções
   // (categoria ou cidade desativada não volta marcada).
   late final DadosCadastroProfissional? _atual = widget.atual;
@@ -140,6 +147,7 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
     _nome.dispose();
     _sobre.dispose();
     _cep.dispose();
+    _buscaCategoria.dispose();
     _cnpj.dispose();
     _focoCnpj.dispose();
     _focoNome.dispose();
@@ -184,7 +192,33 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
     return null;
   }
 
-  String? get _erroCategorias => _categorias.isEmpty ? 'Escolha pelo menos uma categoria.' : null;
+  String? get _erroCategorias {
+    if (_categorias.isEmpty) return 'Escolha pelo menos uma categoria.';
+    final travadas = _modoEdicao && (_atual?.categoriasTravadas ?? false);
+    // Perfil antigo com mais de 10 pode reenviar o mesmo conjunto: o servidor aceita.
+    final igualAoSalvo = _atual != null &&
+        _atual.categorias.length == _categorias.length &&
+        _atual.categorias.containsAll(_categorias);
+    if (!travadas && !igualAoSalvo && _categorias.length > _maxCategorias) {
+      final sobra = _categorias.length - _maxCategorias;
+      return 'Você marcou ${_categorias.length} categorias e o máximo é $_maxCategorias. '
+          'Desmarque $sobra ${sobra == 1 ? 'categoria' : 'categorias'} para salvar.';
+    }
+    return null;
+  }
+
+  void _alternarCategoria(String valor) {
+    if (!_categorias.contains(valor) && _categorias.length >= _maxCategorias) {
+      setState(() => _avisoLimite = 'Você já escolheu $_maxCategorias categorias, que é o máximo. '
+          'Desmarque uma para escolher outra.');
+      return;
+    }
+    setState(() {
+      _avisoLimite = null;
+      _erroCategoriasServidor = null;
+      _categorias.contains(valor) ? _categorias.remove(valor) : _categorias.add(valor);
+    });
+  }
 
   String? get _erroCidade => _cidade == null ? 'Escolha a cidade onde você atende.' : null;
 
@@ -286,12 +320,15 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
           _rolarParaTopo();
         }
         if (passoComErro == 0) (_erroNome != null ? _focoNome : _focoCnpj).requestFocus();
-      } else if (_secaoAberta == null) {
+      } else {
+        // Também com uma subtela aberta: o "Salvar" nunca pode ficar mudo.
         final secaoComErro = !_passo1Valido
             ? _SecaoEdicao.dadosBasicos
             : (!_passo2Valido ? _SecaoEdicao.categorias : _SecaoEdicao.areaHorarios);
-        setState(() => _secaoAberta = secaoComErro);
-        _rolarParaTopo();
+        if (_secaoAberta != secaoComErro) {
+          setState(() => _secaoAberta = secaoComErro);
+          _rolarParaTopo();
+        }
       }
       return;
     }
@@ -317,6 +354,20 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
       widget.aoConcluir?.call();
     } catch (e) {
       if (!mounted) return;
+      // 422 "Categorias: ...": o texto do servidor fica junto das categorias.
+      if (e is ErroTrato && e.codigoHttp == 422 && e.mensagem.startsWith('Categorias:')) {
+        setState(() {
+          _enviando = false;
+          _erroCategoriasServidor = e.mensagem;
+          if (_modoEdicao) {
+            _secaoAberta = _SecaoEdicao.categorias;
+          } else {
+            _passo = 1;
+          }
+        });
+        _rolarParaTopo();
+        return;
+      }
       // 422 sobre o CNPJ: a mensagem do servidor fica junto do campo, no primeiro passo.
       if (!_modoEdicao &&
           e is ErroTrato &&
@@ -439,15 +490,63 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
           icone: Icons.lock_outline,
         ),
       ] else ...[
-        PilulasSelecao(
-          opcoes: categoriasOrdenadas,
-          selecionadas: _categorias,
-          aoAlternar: (v) => _alternar(_categorias, v),
+        if (categoriasOrdenadas.length > 12) ...[
+          CampoTrato(
+            key: const Key('busca-categoria'),
+            rotulo: 'Buscar categoria',
+            dica: 'Digite parte do nome',
+            iconeInicio: Icons.search,
+            controlador: _buscaCategoria,
+            aoMudar: (_) => setState(() {}),
+          ),
+          const SizedBox(height: EspacosTrato.x3),
+        ],
+        Text(
+          '${_categorias.length} de $_maxCategorias categorias escolhidas',
+          key: const Key('contador-categorias'),
+          style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
         ),
+        const SizedBox(height: EspacosTrato.x2),
+        ..._pilulasDeCategorias(context, categoriasOrdenadas),
+        if (_avisoLimite != null) _erroTexto(context, _avisoLimite!),
+        if (_erroCategoriasServidor != null) _erroTexto(context, _erroCategoriasServidor!),
         if (mostrarErro && _erroCategorias != null) _erroTexto(context, _erroCategorias!),
       ],
       const SizedBox(height: EspacosTrato.x4),
       const CartaoServicosNaoCobertos(),
+    ];
+  }
+
+  /// Com muitas categorias: as escolhidas ficam sempre à vista; o resto, filtrado pela busca
+  /// (sem busca, só as primeiras, para a lista não ficar enorme).
+  List<Widget> _pilulasDeCategorias(BuildContext context, List<String> todas) {
+    final termo = normalizarTextoBusca(_buscaCategoria.text);
+    final filtradas = [
+      for (final c in todas)
+        if (_categorias.contains(c) || termo.isEmpty || normalizarTextoBusca(c).contains(termo)) c,
+    ];
+    final recortar = termo.isEmpty && todas.length > _limiteSemBusca;
+    final visiveis = recortar
+        ? [
+            for (var i = 0; i < filtradas.length; i++)
+              if (i < _limiteSemBusca || _categorias.contains(filtradas[i])) filtradas[i],
+          ]
+        : filtradas;
+    return [
+      if (visiveis.isEmpty)
+        Text(
+          'Nenhuma categoria com esse nome.',
+          style: TipografiaTrato.corpo.copyWith(color: context.cores.textoSecundario),
+        )
+      else
+        PilulasSelecao(opcoes: visiveis, selecionadas: _categorias, aoAlternar: _alternarCategoria),
+      if (recortar) ...[
+        const SizedBox(height: EspacosTrato.x2),
+        Text(
+          'Mostrando ${visiveis.length} de ${todas.length}. Use a busca para achar as outras.',
+          style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+        ),
+      ],
     ];
   }
 

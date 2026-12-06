@@ -1178,7 +1178,20 @@ abstract final class RotasTrato {
   /// Ao tocar em "Usar como profissional" no perfil do cliente: exibe o tour de 4 páginas do
   /// profissional na 1ª vez (gravado em [PreferenciaTourPerfil]) antes de entrar no modo profissional.
   static Future<void> abrirModoProfissionalComTour(BuildContext context) async {
-    final jaViu = await PreferenciaTourPerfil.visto(PerfilUso.profissional);
+    var jaViu = await PreferenciaTourPerfil.visto(PerfilUso.profissional);
+    if (!jaViu) {
+      // Quem já tem perfil de profissional não precisa da apresentação (ex.: app reinstalado).
+      var jaEhProfissional = false;
+      try {
+        jaEhProfissional = await repos.perfilPublico?.temPerfilProfissional() ?? false;
+      } on Object {
+        jaEhProfissional = false;
+      }
+      if (jaEhProfissional) {
+        await PreferenciaTourPerfil.marcarVisto(PerfilUso.profissional);
+        jaViu = true;
+      }
+    }
     if (!context.mounted) return;
     if (!jaViu) {
       await _abrir<void>(

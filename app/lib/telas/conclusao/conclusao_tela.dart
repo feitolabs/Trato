@@ -156,7 +156,7 @@ class _ConclusaoTelaState extends State<ConclusaoTela> {
             children: [
               LinhaValor(rotulo: 'Orçamento', valor: formatarReais(resumo.orcamentoCentavos)),
               const SizedBox(height: EspacosTrato.x3),
-              LinhaValor(rotulo: 'Aditivo aprovado', valor: formatarReais(resumo.aditivoCentavos)),
+              LinhaValor(rotulo: 'Aditivo pago', valor: formatarReais(resumo.aditivoCentavos)),
               const SizedBox(height: EspacosTrato.x3),
               const Divider(),
               const SizedBox(height: EspacosTrato.x3),

@@ -3101,9 +3101,11 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
   Future<DetalheValoresPedido> valoresDoPedido(String pedidoId) async {
     final saldo = _mapa(await _api.get('/v1/pedidos/$pedidoId/saldo'));
     var concluidoSemAvaliar = false;
+    var emDisputa = false;
     var prazo = PrazoAvaliacao.desconhecido;
     try {
       final pedido = _mapa(await _api.get('/v1/pedidos/$pedidoId'));
+      emDisputa = pedido['estado'] == 'em_disputa';
       concluidoSemAvaliar = pedido['estado'] == 'concluido' && pedido['ja_avaliou'] != true;
     } on ErroTrato {
       concluidoSemAvaliar = false;
@@ -3127,15 +3129,22 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
     final liberado = cent(saldo['liberado_centavos']);
     final retidaPor = saldo['liberacao_retida_por'] as String?;
     final fase = textoDaFaseDaGarantia(saldo['garantia_fase'], saldo['garantia_contestar_ate']);
+    // Pedido em disputa: mesmo termo da carteira ("Repasse retido: em análise pela equipe").
+    final retidoPorDisputa =
+        fase == null && retidaPor == null && emDisputa && retido + aLiberar > 0;
+    // `liberacao_retida_por` pode vir com saldo só em "retido" (disputa): conta como repasse retido.
+    final retidaComSaldo = retidaPor != null && retido + aLiberar > 0;
     final situacao = fase != null
         ? '$fase.'
-        : retidaPor != null && aLiberar > 0
-            ? 'Repasse retido: ${motivoDaRetencao(retidaPor == 'relato_de_garantia')}.'
-            : liberado > 0
-                ? 'Valor já liberado para você.'
-                : aLiberar > 0
-                    ? 'Serviço concluído: o valor está a liberar.'
-                    : 'Retido até o cliente confirmar o serviço.';
+        : retidoPorDisputa
+            ? 'Repasse retido: ${motivoDaRetencao(false)}.'
+            : retidaComSaldo
+                ? 'Repasse retido: ${motivoDaRetencao(retidaPor == 'relato_de_garantia')}.'
+                : liberado > 0
+                    ? 'Valor já liberado para você.'
+                    : aLiberar > 0
+                        ? 'Serviço concluído: o valor está a liberar.'
+                        : 'Retido até o cliente confirmar o serviço.';
     String estadoAditivo(String? e) => switch (e) {
           'proposto' => 'Aguardando o cliente aprovar',
           'aprovado' => 'Aprovado: aguardando o pagamento do cliente',
@@ -3149,7 +3158,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       pagoPeloClienteCentavos: cent(saldo['cliente_pagou_centavos']),
       voceRecebeCentavos: retido + aLiberar + liberado,
       situacao: situacao,
-      repasseRetido: fase != null || (retidaPor != null && aLiberar > 0),
+      repasseRetido: retidoPorDisputa || fase != null || retidaComSaldo,
       valorContratadoCentavos: (saldo['valor_contratado_centavos'] as num?)?.toInt(),
       reembolsadoCentavos: cent(saldo['reembolsado_centavos']),
       retidoCentavos: retido,
