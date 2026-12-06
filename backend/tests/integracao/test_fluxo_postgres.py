@@ -3,6 +3,8 @@ e check-in/out -> mensagem -> notificação -> auditoria (e a cadeia de hash).""
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -20,6 +22,33 @@ pytestmark = pytest.mark.integracao
 
 def agora() -> datetime:
     return datetime.now(UTC)
+
+
+def codigo_em_claro(prova_json: str, codigo: str) -> bool:
+    """O código de 4 dígitos foi gravado em claro na prova? Compara VALORES e CHAVES do JSON, não
+    texto solto: o JSON tem uuids, horários e ids com muitos dígitos, e "a cada 10 mil" um código
+    sorteado aparece por acaso como pedaço deles (falso alarme). Vazamento real é:
+    (a) um valor igual ao código; (b) chave "codigo*" com texto/número (bool e null são só o
+    resultado da conferência); (c) texto livre (com espaço) que traz o código como número solto."""
+    solto = re.compile(rf"(?<![0-9A-Za-z]){re.escape(codigo)}(?![0-9A-Za-z])")
+
+    def varrer(no) -> bool:  # type: ignore[no-untyped-def]
+        if isinstance(no, dict):
+            for chave, valor in no.items():
+                escalar = isinstance(valor, (str, int, float)) and not isinstance(valor, bool)
+                if "codigo" in str(chave).lower() and escalar:
+                    return True
+                if varrer(valor):
+                    return True
+            return False
+        if isinstance(no, list):
+            return any(varrer(v) for v in no)
+        if isinstance(no, bool) or no is None:
+            return False
+        texto = str(no)
+        return texto == codigo or (" " in texto and bool(solto.search(texto)))
+
+    return varrer(json.loads(prova_json))
 
 
 def corpo_pedido(c, **extra):
@@ -163,7 +192,7 @@ def test_fluxo_completo(cenario):
             "join public.contratos ct on ct.id = a.contrato_id where ct.pedido_id = %s",
             (pedido_id,),
         ).fetchone()[0]
-        assert len(h) == 64 and codigo not in h
+        assert re.fullmatch(r"[0-9a-f]{64}", h) and h != codigo  # só o hash, nunca o código
 
     # 6) check-in com o código errado falha; com o certo funciona
     entrada = {
@@ -202,7 +231,9 @@ def test_fluxo_completo(cenario):
         provas = con.execute(
             "select prova::text from public.pedido_historico where pedido_id = %s", (pedido_id,)
         ).fetchall()
-        assert all(codigo not in p[0] and codigo_saida not in p[0] for p in provas)
+        assert provas and not any(
+            codigo_em_claro(p[0], c_) for p in provas for c_ in (codigo, codigo_saida)
+        )
     historico = c.cliente.get(f"/v1/pedidos/{pedido_id}/eventos", headers=c.token("cliente")).json()
     assert [e["acao"] for e in historico] == [
         "aceitar_orcamento", "confirmar_pagamento", "confirmar_agenda",
@@ -508,3 +539,39 @@ def test_backend_so_tem_os_privilegios_do_service_role(cenario):
     # mídia é imutável: nem o service_role atualiza
     with pytest.raises(Exception, match="permission|permiss"), c.banco.transacao() as con:
         con.execute("update public.midias set mime = 'x'")
+
+
+# --- o detector do código em claro (sem banco): determinístico, sem falso alarme ---------------
+
+PROVA_REAL = (
+    '{"acao": "fazer_check_in", "dados": {"foto": {"tirada_em": "2026-12-06T20:25:30.999857'
+    '+00:00", "arquivo_id": "foto-1-1796588730.999857"}, "sem_codigo": false, "localizacao": '
+    '{"latitude": -19.9, "longitude": -43.9}, "justificativa": null, "codigo_validado": true}, '
+    '"papel": "profissional", "id": "f773dfab-928d-429a-902e-653145a2df3e"}'
+)
+
+
+@pytest.mark.parametrize("codigo", ["9998", "2026", "1796", "9857", "5887", "8730"])
+def test_codigo_que_so_e_pedaco_de_outro_numero_nao_e_vazamento(codigo):
+    # todos aparecem como SUBSTRING de horário, id ou uuid; o `codigo not in texto` antigo falharia
+    assert codigo in PROVA_REAL
+    assert not codigo_em_claro(PROVA_REAL, codigo)
+
+
+@pytest.mark.parametrize(
+    "prova",
+    [
+        '{"dados": {"codigo_inicio": "4821"}}',
+        '{"dados": {"codigo_conclusao": 4821}}',
+        '{"dados": {"qualquer": "4821"}}',
+        '{"dados": {"lista": ["x", "4821"]}}',
+        '{"dados": {"justificativa": "o código é 4821, ok"}}',
+    ],
+)
+def test_codigo_realmente_gravado_e_detectado(prova):
+    assert codigo_em_claro(prova, "4821")
+
+
+def test_numero_maior_que_contem_o_codigo_nao_e_o_codigo():
+    assert not codigo_em_claro('{"dados": {"justificativa": "pedido 148219"}}', "4821")
+    assert not codigo_em_claro('{"dados": {"codigo_validado": true}}', "4821")
