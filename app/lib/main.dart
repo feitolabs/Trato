@@ -13,6 +13,7 @@ import 'telas/profissional/aviso_recusa_reenvio.dart';
 import 'telas/profissional/servico_check_in.dart';
 import 'telas/auth/login_tela.dart';
 import 'telas/auth/nova_senha_tela.dart';
+import 'dados/modo_salvo.dart';
 import 'dados/aparelho_do_acesso.dart';
 import 'dados/cliente_api.dart';
 import 'componentes/banner_sem_conexao.dart';
@@ -105,7 +106,11 @@ Future<void> main() async {
   // Termos 14.3: identificação do aparelho nas chamadas com sessão.
   sessaoTrato.cabecalhosDoAparelho = await carregarCabecalhosDoAparelho();
   sessaoTrato.enviarAcesso = ClienteApi(urlBase: config.apiUrl, sessao: sessaoTrato).enviarAcesso;
-  sessaoTrato.aoExpirar = abrirLoginPorSessaoExpirada;
+  await ModoSalvo.carregar();
+  sessaoTrato.aoExpirar = () {
+    unawaited(ModoSalvo.gravar(null));
+    abrirLoginPorSessaoExpirada();
+  };
   // 403 `conta_bloqueada`: tela de bloqueio, sem logout. Sair da conta esquece o bloqueio.
   sessaoTrato.aoBloquear =
       (mensagem) => RotasTrato.contaFoiBloqueada(() => navegadorTrato.currentState, mensagem);

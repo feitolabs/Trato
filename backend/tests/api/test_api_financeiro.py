@@ -20,6 +20,9 @@ def test_saldo_do_pedido_vem_do_ledger(amb):
         "a_liberar_centavos": 92_500,
         "liberado_centavos": 0,
         "liberacao_prevista_em": None,  # B21: pedido ainda não concluído
+        "valor_contratado_centavos": 100_000,
+        "reembolsado_centavos": 0,
+        "liberacao_retida_por": None,
     }
 
 
@@ -66,7 +69,12 @@ def test_carteira_traz_a_data_prevista_de_repasse_pelo_prazo_da_configuracao(amb
 
     previsto = (AGORA + timedelta(hours=72)).isoformat().replace("+00:00", "Z")
     assert corpo["liberacoes_previstas"] == [
-        {"pedido_id": "ped-1", "valor_centavos": 92_500, "liberacao_prevista_em": previsto}
+        {
+            "pedido_id": "ped-1",
+            "valor_centavos": 92_500,
+            "liberacao_prevista_em": previsto,
+            "retido_por": None,
+        }
     ]
     assert corpo["proxima_liberacao_em"] == previsto
 

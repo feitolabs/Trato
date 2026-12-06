@@ -62,6 +62,16 @@ List<Map<String, dynamic>> _lista(Object? json) => [
 
 const _estadosFinalizados = {'concluido', 'cancelado'};
 
+/// Todo valor parado é por relato de garantia (senão, o texto genérico de análise).
+bool _soRelatoDeGarantia(Object? previstas) {
+  final motivos = [
+    if (previstas is List)
+      for (final l in previstas)
+        if (l is Map && l['retido_por'] != null) l['retido_por'],
+  ];
+  return motivos.isNotEmpty && motivos.every((m) => m == 'relato_de_garantia');
+}
+
 /// Motivos da tela → motivos aceitos pelo backend (`MotivoDisputa`), na ordem da tela.
 const _motivosDisputa = [
   'mal_feito',
@@ -672,10 +682,12 @@ class RepositorioPedidosApi
     }
     int? orcamentoCentavos;
     int? totalAtualizadoCentavos;
-    if (saldo != null && saldo.clientePagouCentavos > 0) {
-      final base = saldo.clientePagouCentavos >= aditivosPagos
-          ? saldo.clientePagouCentavos - aditivosPagos
-          : saldo.clientePagouCentavos;
+    if (saldo != null && (saldo.clientePagouCentavos > 0 || saldo.reembolsadoCentavos > 0)) {
+      // Com reembolso, o contratado continua o mesmo: vale o que o servidor manda.
+      final base = saldo.valorContratadoCentavos ??
+          (saldo.clientePagouCentavos >= aditivosPagos
+              ? saldo.clientePagouCentavos - aditivosPagos
+              : saldo.clientePagouCentavos);
       orcamentoCentavos = base;
       totalAtualizadoCentavos = base + aditivosPagos + aditivosAprovados;
     }
@@ -725,6 +737,7 @@ class RepositorioPedidosApi
       notas: notas,
       orcamentoCentavos: orcamentoCentavos,
       totalAtualizadoCentavos: totalAtualizadoCentavos,
+      reembolsadoCentavos: saldo?.reembolsadoCentavos ?? 0,
       totalNotasCentavos: notas.isEmpty ? null : totalNotas,
       fotos: const [],
       // O código de conclusão é o que o cliente passa ao profissional para encerrar o serviço.
@@ -819,8 +832,12 @@ class RepositorioPedidosApi
       fotosCarregadas: true,
       legendaFotoAntes: 'Antes',
       legendaFotoDepois: 'Depois',
-      orcamentoCentavos: saldo.clientePagouCentavos - aditivosPagos,
+      orcamentoCentavos:
+          saldo.valorContratadoCentavos ?? saldo.clientePagouCentavos - aditivosPagos,
       aditivoCentavos: aditivosPagos,
+      reembolsadoCentavos: saldo.reembolsadoCentavos,
+      totalPagoCentavos:
+          saldo.valorContratadoCentavos == null ? null : saldo.clientePagouCentavos,
       codigo: podeConfirmar ? pedido.codigoConclusao ?? '' : '',
       avisoLiberacao: ConfigPublica.atual.textoLiberacao,
       checkOutSemCodigo: pedido.checkOutSemCodigo,
@@ -2648,6 +2665,8 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
         retidoCentavos: (saldo['a_liberar_centavos'] as num?)?.toInt() ?? 0,
         paraSacarCentavos: (saldo['liberado_centavos'] as num?)?.toInt() ?? 0,
         retidoDesdePagamentoCentavos: (saldo['retido_centavos'] as num?)?.toInt(),
+        aLiberarRetidoCentavos: (saldo['a_liberar_retido_centavos'] as num?)?.toInt() ?? 0,
+        retidoPorGarantia: _soRelatoDeGarantia(saldo['liberacoes_previstas']),
         proximaLiberacao: DateTime.tryParse('${saldo['proxima_liberacao_em'] ?? ''}')?.toLocal(),
         liberacoesPrevistas: [
           for (final l in (saldo['liberacoes_previstas'] as List? ?? const []))
@@ -3039,21 +3058,26 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
                   'cobranca' => 'pagamento',
                   'taxa' => 'custo do parcelamento',
                   'estorno' => 'estorno',
+                  'reembolso' => 'reembolso ao cliente',
                   _ => l.tipo.replaceAll('_', ' '),
                 }}',
           detalheData: _dia(l.data.toLocal()),
           brutoCentavos: l.valorCentavos,
           pedidoId: l.pedidoId,
           textoTaxa: l.estornoDe != null ? 'Estorno' : 'Toque para ver os valores',
-          rodape: l.ehCompensacao
+          rodape: l.tipo == 'reembolso'
+              ? 'Devolvido ao cliente'
+              : l.ehCompensacao
               ? 'Descontado do repasse'
               : l.ehCompensacaoDevolvida
                   ? 'Desconto devolvido'
                   : null,
           // A compensação sai do que seria repassado: aparece com sinal de menos.
-          liquidoCentavos: l.ehCompensacao ? -l.valorCentavos : l.valorCentavos,
+          liquidoCentavos: l.tipo == 'reembolso'
+              ? -l.valorCentavos.abs()
+              : (l.ehCompensacao ? -l.valorCentavos : l.valorCentavos),
           // O lançamento é histórico: a entrada do pagamento não quer dizer "liberado".
-          status: const {'retencao', 'cobranca'}.contains(l.tipo) && l.estornoDe == null
+          status: const {'retencao', 'cobranca', 'reembolso'}.contains(l.tipo) && l.estornoDe == null
               ? StatusExtrato.registrado
               : StatusExtrato.liberado,
         ),
@@ -3089,7 +3113,10 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
     final retido = cent(saldo['retido_centavos']);
     final aLiberar = cent(saldo['a_liberar_centavos']);
     final liberado = cent(saldo['liberado_centavos']);
-    final situacao = liberado > 0
+    final retidaPor = saldo['liberacao_retida_por'] as String?;
+    final situacao = retidaPor != null && aLiberar > 0
+        ? 'Repasse retido: ${motivoDaRetencao(retidaPor == 'relato_de_garantia')}.'
+        : liberado > 0
         ? 'Valor já liberado para você.'
         : aLiberar > 0
             ? 'Serviço concluído: o valor está a liberar.'

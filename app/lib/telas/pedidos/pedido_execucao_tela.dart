@@ -775,6 +775,13 @@ class _CartaoValoresAditivosNotas extends StatelessWidget {
                   ),
                 ],
               ],
+              if (pedido.reembolsadoCentavos > 0) ...[
+                const SizedBox(height: EspacosTrato.x2),
+                _LinhaValorResumo(
+                  rotulo: 'Reembolsado ao cliente',
+                  valor: formatarReais(pedido.reembolsadoCentavos),
+                ),
+              ],
               if (pedido.aditivos.isNotEmpty) ...[
                 if (pedido.orcamentoCentavos != null) const Divider(height: EspacosTrato.x5),
                 Text('Aditivos vinculados', style: TipografiaTrato.corpoForte),

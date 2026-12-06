@@ -1,4 +1,5 @@
 import '../../dados/config_publica.dart';
+import '../profissional/dinheiro.dart';
 import '../comuns/formato_aparelho.dart' show diaMesDoAparelho;
 
 /// Dados da Carteira do profissional. TUDO vem pronto do backend: o app só exibe.
@@ -12,7 +13,13 @@ class ResumoCarteira {
     required this.aLiberarCentavos,
     required this.textoALiberar,
     this.proximaLiberacao,
+    this.aLiberarRetidoCentavos = 0,
+    this.retidoPorGarantia = false,
   });
+
+  /// Parte do "a liberar" que o servidor diz estar parada, e se é por relato de garantia.
+  final int aLiberarRetidoCentavos;
+  final bool retidoPorGarantia;
 
   final int disponivelCentavos;
 
@@ -22,7 +29,7 @@ class ResumoCarteira {
 
   final int retidoCentavos;
 
-  /// Ex.: "Serviço em andamento".
+  /// Ex.: "Serviços ainda não confirmados".
   final String textoRetido;
 
   final int aLiberarCentavos;
@@ -167,7 +174,25 @@ String textoRegraLiberacao(DateTime? libera, {
   if (retidoCentavos == 0 && aLiberarCentavos == 0 && (liberadoCentavos ?? 0) > 0) {
     return 'Nenhum valor esperando a confirmação do cliente';
   }
+  if ((retidoCentavos ?? 0) > 0 && (aLiberarCentavos ?? 0) > 0) {
+    return 'O que já foi confirmado aguarda a data do repasse; o restante, a confirmação do cliente';
+  }
   return 'Cai na sua conta depois que o cliente confirmar o serviço';
+}
+
+String motivoDaRetencao(bool relatoDeGarantia) =>
+    relatoDeGarantia ? 'relato de garantia em análise' : 'em análise pela equipe';
+
+/// Texto do cartão "A liberar". Parte parada nunca promete prazo automático.
+String textoDoRepasse(ResumoCarteira r) {
+  final prazo = r.proximaLiberacao == null
+      ? r.textoALiberar
+      : diaMesDoAparelho(r.proximaLiberacao!);
+  if (r.aLiberarRetidoCentavos <= 0) return 'Repasse do dinheiro: $prazo';
+  final motivo = motivoDaRetencao(r.retidoPorGarantia);
+  if (r.aLiberarRetidoCentavos >= r.aLiberarCentavos) return 'Repasse retido: $motivo';
+  return '${Dinheiro.formatar(r.aLiberarRetidoCentavos)} retidos: $motivo. '
+      'O restante: $prazo';
 }
 
 /// Resposta do toque em "Por quê?" na regra de liberação.
@@ -184,6 +209,8 @@ ResumoCarteira resumoCarteiraDoSaldo({
   required int aLiberarCentavos,
   DateTime? proximaLiberacao,
   ContaRecebimento? conta,
+  int aLiberarRetidoCentavos = 0,
+  bool retidoPorGarantia = false,
 }) {
   final chave = conta?.resumoExibicao ?? conta?.chavePixMascarada;
   final cadastrada = conta?.cadastrada == true && (chave ?? '').isNotEmpty;
@@ -191,11 +218,13 @@ ResumoCarteira resumoCarteiraDoSaldo({
     disponivelCentavos: liberadoCentavos,
     textoPix: cadastrada ? 'Pix na chave $chave' : 'Cadastre sua conta Pix para receber',
     retidoCentavos: retidoCentavos,
-    textoRetido: 'Serviço em andamento',
+    textoRetido: 'Serviços ainda não confirmados',
     aLiberarCentavos: aLiberarCentavos,
     textoALiberar:
         'Automático em até ${ConfigPublica.horas(ConfigPublica.atual.prazoConfirmacaoHoras)}',
     proximaLiberacao: proximaLiberacao,
+    aLiberarRetidoCentavos: aLiberarRetidoCentavos,
+    retidoPorGarantia: retidoPorGarantia,
   );
 }
 

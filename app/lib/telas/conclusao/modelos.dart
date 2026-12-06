@@ -15,6 +15,8 @@ class ResumoConclusao {
     required this.legendaFotoDepois,
     required this.orcamentoCentavos,
     required this.aditivoCentavos,
+    this.reembolsadoCentavos = 0,
+    this.totalPagoCentavos,
     required this.codigo,
     required this.avisoLiberacao,
     this.fotoAntes,
@@ -66,6 +68,10 @@ class ResumoConclusao {
   final String legendaFotoDepois;
   final int orcamentoCentavos;
   final int aditivoCentavos;
+  final int reembolsadoCentavos;
+
+  /// O que o cliente pagou, já líquido, como o servidor mandou.
+  final int? totalPagoCentavos;
 
   /// Código de 4 dígitos que o cliente passa ao profissional.
   final String codigo;

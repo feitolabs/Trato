@@ -390,12 +390,16 @@ class SaldoPedidoOut(BaseModel):
     a_liberar_centavos: int
     liberado_centavos: int
     liberacao_prevista_em: datetime | None = None  # quando o valor do pedido é liberado
+    valor_contratado_centavos: int | None = None  # o orçamento aceito; não muda com reembolso
+    reembolsado_centavos: int = 0  # o que já voltou ao cliente
+    liberacao_retida_por: str | None = None  # relato_de_garantia | em_analise
 
 
 class LiberacaoPrevistaOut(BaseModel):
     pedido_id: str
     valor_centavos: int
     liberacao_prevista_em: datetime | None = None
+    retido_por: str | None = None  # relato_de_garantia | em_analise
 
 
 class SaldoProfissionalOut(BaseModel):
@@ -405,6 +409,7 @@ class SaldoProfissionalOut(BaseModel):
     # Só leitura: quando cada valor "a liberar" passa a liberado (null se o prazo não existe).
     proxima_liberacao_em: datetime | None = None
     liberacoes_previstas: list[LiberacaoPrevistaOut] = Field(default_factory=list)
+    a_liberar_retido_centavos: int = 0  # parte do "a liberar" parada (ver `retido_por`)
 
 
 class AceitarPropostaIn(_Entrada):

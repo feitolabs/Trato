@@ -1,0 +1,65 @@
+"""BE-FINAL: depois do reembolso parcial de garantia, recibo, saldo, extrato e carteira mostram o
+reembolso e a retenção, sem lançar nada novo."""
+
+# ruff: noqa: F811 - o parâmetro com nome da fixture importada é do pytest
+
+from __future__ import annotations
+
+import pytest
+from test_fluxo_pagamento_e2e import fluxo  # noqa: F401
+from test_garantia_relato import encerrar
+from test_garantia_solucao import _com_relato
+
+from trato.financeiro import recibo_pedido
+
+
+def _ler(fluxo, url, quem):
+    r = fluxo.chamar("GET", url, quem)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_retencao_aparece_na_carteira_enquanto_o_relato_segura(fluxo):
+    pid, _ = _com_relato(fluxo)
+    carteira = _ler(fluxo, "/v1/profissionais/me/saldo", "t-prof")
+    (item,) = carteira["liberacoes_previstas"]
+    assert item["retido_por"] == "relato_de_garantia" and item["liberacao_prevista_em"] is None
+    assert carteira["a_liberar_retido_centavos"] == carteira["a_liberar_centavos"] > 0
+    saldo = _ler(fluxo, f"/v1/pedidos/{pid}/saldo", "t-cliente")
+    assert saldo["liberacao_retida_por"] == "relato_de_garantia"
+
+
+@pytest.mark.parametrize("devolver", [5_000, None])
+def test_reembolso_aparece_como_reembolso_em_tudo(fluxo, monkeypatch, devolver):
+    pid, caso = _com_relato(fluxo)
+    total = _ler(fluxo, f"/v1/pedidos/{pid}/saldo", "t-cliente")["cliente_pagou_centavos"]
+    extra = {"solucao": "reembolso_total"}
+    if devolver:
+        extra = {"solucao": "reembolso_parcial", "valor_centavos": devolver}
+    assert encerrar(fluxo.amb, caso.id, "procedente", **extra).status_code == 200
+    voltou = devolver or total
+    livro = list(fluxo.ctx.ledger.lancamentos(pid))
+
+    saldo = _ler(fluxo, f"/v1/pedidos/{pid}/saldo", "t-cliente")
+    assert saldo["valor_contratado_centavos"] == total
+    assert saldo["reembolsado_centavos"] == voltou
+    assert saldo["cliente_pagou_centavos"] == total - voltou
+
+    extrato = _ler(fluxo, "/v1/extrato?como=profissional", "t-prof")["itens"]
+    tipos = sorted((i["tipo"], i["valor_centavos"]) for i in extrato)
+    assert tipos == [("reembolso", voltou), ("retencao", total)]
+
+    vistos = []
+    original = recibo_pedido.pdf
+    monkeypatch.setattr(
+        recibo_pedido, "pdf", lambda d, q, em: vistos.append(d) or original(d, q, em)
+    )
+    if fluxo.ctx.pedidos.obter(pid).estado.value == "concluido":
+        r = fluxo.chamar("GET", f"/v1/pedidos/{pid}/recibo.pdf", "t-cliente")
+        assert r.status_code == 200
+        (dados,) = vistos
+        assert dados.desconto_centavos == 0
+        assert (dados.cliente_pagou_centavos, dados.reembolsado_centavos) == (total, voltou)
+        texto = r.content
+        assert b"Desconto" not in texto and b"Reembolso" in texto
+    assert list(fluxo.ctx.ledger.lancamentos(pid)) == livro  # nada novo

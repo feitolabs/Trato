@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../componentes/componentes.dart';
 import '../../dados/carregador.dart';
 import '../../tema/tema.dart';
-import '../comuns/formato_aparelho.dart' show diaMesDoAparelho;
 import '../profissional/dinheiro.dart';
 import 'modelos.dart';
 import 'regra_liberacao.dart';
@@ -234,8 +233,7 @@ class _LinhaSaldos extends StatelessWidget {
               rotulo: 'A liberar',
               cor: context.cores.ambarTexto,
               centavos: resumo.aLiberarCentavos,
-              texto:
-                  'Repasse do dinheiro: ${resumo.proximaLiberacao == null ? resumo.textoALiberar : diaMesDoAparelho(resumo.proximaLiberacao!)}',
+              texto: textoDoRepasse(resumo),
             ),
           ),
         ],

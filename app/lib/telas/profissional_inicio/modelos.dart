@@ -273,10 +273,14 @@ class ResumoCarteira {
     this.proximaLiberacao,
     this.liberacoesPrevistas = const [],
     this.retidoDesdePagamentoCentavos,
+    this.aLiberarRetidoCentavos = 0,
+    this.retidoPorGarantia = false,
   });
 
   /// Valor retido desde o pagamento do cliente (`retido_centavos` do saldo); nulo/0 = sem linha.
   final int? retidoDesdePagamentoCentavos;
+  final int aLiberarRetidoCentavos;
+  final bool retidoPorGarantia;
 
   final int retidoCentavos;
   final int paraSacarCentavos;

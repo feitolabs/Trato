@@ -160,9 +160,16 @@ class _ConclusaoTelaState extends State<ConclusaoTela> {
               const SizedBox(height: EspacosTrato.x3),
               const Divider(),
               const SizedBox(height: EspacosTrato.x3),
+              if (resumo.reembolsadoCentavos > 0) ...[
+                LinhaValor(
+                  rotulo: 'Reembolsado ao cliente',
+                  valor: formatarReais(resumo.reembolsadoCentavos),
+                ),
+                const SizedBox(height: EspacosTrato.x3),
+              ],
               LinhaValor(
                 rotulo: 'Total pago',
-                valor: formatarReais(resumo.totalRetidoCentavos),
+                valor: formatarReais(resumo.totalPagoCentavos ?? resumo.totalRetidoCentavos),
                 destaque: true,
               ),
             ],

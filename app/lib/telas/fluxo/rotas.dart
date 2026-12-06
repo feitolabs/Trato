@@ -4,9 +4,11 @@ import 'dart:io' show Directory, File, Platform;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../comuns/hora_24h.dart';
 import '../comuns/textos_dos_termos.dart';
 import '../agenda/modelos.dart' show EstadoAgendamento;
 import '../../componentes/componentes.dart';
+import '../../dados/modo_salvo.dart';
 import '../../dados/servico_conta_api.dart';
 import '../../dados/carregador.dart';
 import '../auth/criar_conta_tela.dart';
@@ -411,6 +413,7 @@ abstract final class RotasTrato {
   }
 
   static void _abrirCascaCliente(NavigatorState navegador, {int abaInicial = 0}) {
+    unawaited(ModoSalvo.gravar(null));
     final casca = MaterialPageRoute<void>(
       builder: (_) => CascaClienteTela(abaInicial: abaInicial),
     );
@@ -502,6 +505,9 @@ abstract final class RotasTrato {
       } else {
         _entrarNaCascaProfissional(context);
       }
+    } else if (ModoSalvo.profissionalDe(s?.id)) {
+      // Já estava no modo profissional: volta direto, mesmo sem internet.
+      _entrarNaCascaProfissional(context);
     } else {
       irParaCliente(context);
     }
@@ -838,6 +844,7 @@ abstract final class RotasTrato {
     await sessao?.sair();
     esquecerBloqueio(); // espera apagar o cache de leitura antes de voltar ao login
     _aceiteOferecidoA = null;
+    unawaited(ModoSalvo.gravar(null));
     DeepLinks.esquecer(); // um link guardado é de quem saiu: não abre para a próxima pessoa
     navegador.pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginTela()),
@@ -1282,6 +1289,7 @@ abstract final class RotasTrato {
       return;
     }
     final navegador = Navigator.of(context);
+    unawaited(ModoSalvo.gravar(ServicoAuthPadrao.atual.sessaoAtual?.id));
     final casca = MaterialPageRoute<void>(builder: (_) => _cascaProfissional());
     navegador.pushAndRemoveUntil(casca, (rota) => false);
     unawaited(_oferecerAceiteDosTermos(navegador, casca));
@@ -1818,6 +1826,7 @@ abstract final class RotasTrato {
       context: context,
       initialTime: const TimeOfDay(hour: 9, minute: 0),
       helpText: tituloHora,
+      builder: seletor24h,
     );
     if (hora == null || !context.mounted) return null;
     final escolhido = DateTime(dia.year, dia.month, dia.day, hora.hour, hora.minute);
@@ -5225,7 +5234,7 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
   ContaRecebimento _conta = const ContaRecebimento(cadastrada: false);
   DateTime? _proximaLiberacao;
   String? _tratinhosPendentes;
-  (int, int, int)? _saldo; // liberado, retido, a liberar (como a API devolveu)
+  (int, int, int, int, bool)? _saldo; // liberado, retido, a liberar (como a API devolveu)
   Object? _erro;
   bool _iniciado = false;
   bool _carregando = false;
@@ -5289,7 +5298,7 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
               (_) => const ContaRecebimento(cadastrada: false),
             ),
         // Extras da Carteira (data do repasse e Tratinhos pendentes): se falhar, só não aparecem.
-        RotasTrato.repos.profissional.inicio().then<(DateTime?, String?, (int, int, int)?)>((i) {
+        RotasTrato.repos.profissional.inicio().then<(DateTime?, String?, (int, int, int, int, bool)?)>((i) {
           final ex = i.exclusividades;
           return (
             i.carteira.proximaLiberacao,
@@ -5304,6 +5313,8 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
               i.carteira.paraSacarCentavos,
               i.carteira.retidoDesdePagamentoCentavos ?? 0,
               i.carteira.retidoCentavos,
+              i.carteira.aLiberarRetidoCentavos,
+              i.carteira.retidoPorGarantia,
             ),
           );
         }).catchError((Object _) => (null, null, null)),
@@ -5387,6 +5398,8 @@ class _AbaCarteiraPaginadaState extends State<_AbaCarteiraPaginada> {
                   liberadoCentavos: _saldo!.$1,
                   retidoCentavos: _saldo!.$2,
                   aLiberarCentavos: _saldo!.$3,
+                  aLiberarRetidoCentavos: _saldo!.$4,
+                  retidoPorGarantia: _saldo!.$5,
                   proximaLiberacao: _proximaLiberacao,
                   conta: _conta,
                 ),

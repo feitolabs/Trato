@@ -359,6 +359,7 @@ void main() {
     expect(_oculto, findsNothing);
     await t.tap(_relatar);
     await t.pumpAndSettle();
+    expect(find.text(avisoTextoDoRelato), findsOneWidget);
     await _preencher(t);
     expect(s.corpos.single, {
       'descricao': 'A pintura descascou na sala.',

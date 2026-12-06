@@ -209,6 +209,7 @@ class PedidoEmExecucao {
     this.notas = const [],
     this.orcamentoCentavos,
     this.totalAtualizadoCentavos,
+    this.reembolsadoCentavos = 0,
     this.totalNotasCentavos,
     this.codigoInicio,
     this.codigoConclusao,
@@ -295,6 +296,7 @@ class PedidoEmExecucao {
   final List<ItemResumoNota> notas;
   final int? orcamentoCentavos;
   final int? totalAtualizadoCentavos;
+  final int reembolsadoCentavos;
   final int? totalNotasCentavos;
 }
 

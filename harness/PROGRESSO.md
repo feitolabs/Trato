@@ -1352,3 +1352,12 @@ App e painel em 0.1.27+28: correções da auditoria do app (disputa, retrabalho,
 - 05/12: PUB-LOTE-29 = 0a41ef7 (CI em andamento). APP-CONTESTACAO-NOTA entregue (local; +16). Em andamento: BE-CONTESTACAO-PRIV.
 - 05/12: BE-CONTESTACAO-PRIV entregue (local; 27 ok). Em andamento: SEG-LOTE-30. Depois: envio e teste final no emulador.
 - 05/12: SEG-LOTE-30 aprovado. Em andamento: PUB-LOTE-30 (apos CI 0a41ef7). Baixa: aviso no relato do cliente. Depois: teste final no emulador.
+- 05/12: PUB-LOTE-30 = 4dd4222, CI 47580125010 verde. Em andamento: EMU-FINAL (Tester Cliente). Baixa aberta: aviso no relato do cliente.
+- 05/12: EMU-FINAL passou no fluxo; falhas: recibo reembolso como desconto (alta), valor contratado, extrato, retencao nao citada, modo profissional. Relatorio OpenBot/Shared/superqa-relatorio-emu-final.md. Em andamento: BE-FINAL, APP-FINAL. Baixas abertas: itens 8 e 9. Reteste so do que mudar.
+- 05/12: APP-FINAL pronto (local); regravando 3 goldens da carteira. Em andamento: BE-FINAL, APP-FINAL-GOLDEN.
+- 05/12: APP-FINAL-GOLDEN cancelado; regravar 3 imagens depende do OK do Joao.
+- 05/12: Joao 'ok ate 00:00': liberado regravar 3 goldens. Em andamento: APP-FINAL-GOLDEN, BE-FINAL.
+- 05/12: APP-FINAL completo (3 goldens regravados com OK ate 00:00). Em andamento: BE-FINAL. Depois: Seguranca, envio, reteste do que mudou.
+- 05/12: BE-FINAL entregue (local). Em andamento: APP-FINAL-VALORES. Depois: Seguranca, envio, reteste do que mudou.
+- 05/12: APP-FINAL-VALORES entregue (local; +1129). Em andamento: SEG-LOTE-31. Depois: envio, reteste no emulador so do que mudou.
+- 05/12: SEG-LOTE-31 pode enviar. Em andamento: PUB-LOTE-31; fila apos commit: BE-RETIDO-NEUTRO (media: rotulo revela denuncia). Depois: reteste no emulador so do que mudou.

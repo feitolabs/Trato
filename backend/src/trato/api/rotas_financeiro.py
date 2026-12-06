@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
-from trato.api.liberacao import fatos_da_liberacao
+from trato.api.liberacao import RELATO_DE_GARANTIA, fatos_da_liberacao
 from trato.api.modelos import (
     ContaOut,
     ExtratoOut,
@@ -22,7 +22,16 @@ from trato.api.modelos import (
 )
 from trato.api.servicos import carregar_pedido
 from trato.financeiro import extrato_profissional, periodo, recibo_pedido
-from trato.financeiro.ledger import CUSTODIA, Conta, Lancamento, a_liberar, liberado
+from trato.financeiro.ledger import (
+    CLIENTE,
+    CUSTODIA,
+    Conta,
+    Lancamento,
+    a_liberar,
+    apresentar_reembolsos,
+    liberado,
+    pago_e_reembolsado,
+)
 from trato.pedidos.estados import Estado, Pedido
 from trato.persistencia.comum import como_uuid
 from trato.rotinas.regras import ConfigRotinas, instante_liberacao, regra_de_liberacao
@@ -49,10 +58,26 @@ def _lancamento_out(item: Lancamento) -> LancamentoOut:
     )
 
 
-def _extrato(itens: Sequence[Lancamento], limite: int, deslocamento: int) -> ExtratoOut:
+def _extrato(
+    itens: Sequence[Lancamento],
+    limite: int,
+    deslocamento: int,
+    reembolsos: dict[str, int] | None = None,
+) -> ExtratoOut:
     """Mais novos primeiro (empate de data: o gravado por último vem antes)."""
     ordem = sorted(enumerate(itens), key=lambda par: (par[1].data, par[0]), reverse=True)
     pagina = [_lancamento_out(i) for _, i in ordem[deslocamento : deslocamento + limite]]
+    for n, item in enumerate(pagina):
+        valor = (reembolsos or {}).get(item.id)
+        if valor is not None:  # apresentação: o estorno parcial aparece como o reembolso
+            pagina[n] = item.model_copy(
+                update={
+                    "tipo": "reembolso",
+                    "valor_centavos": valor,
+                    "credito": _conta_out(CLIENTE),
+                    "estorno_de": None,
+                }
+            )
     return ExtratoOut(itens=pagina, total=len(itens), limite=limite, deslocamento=deslocamento)
 
 
@@ -76,7 +101,12 @@ def saldo_do_pedido(
         consulta="saldo",
     )
     saldo = contexto.ledger.saldos_pedido(pedido.id, pedido.profissional_id)
+    contrato = contexto.contratos.obter_do_pedido(pedido.id)
+    _, reembolsado = pago_e_reembolsado(contexto.ledger.lancamentos(pedido.id), pedido.id)
     return SaldoPedidoOut(
+        valor_contratado_centavos=contrato.valor_centavos if contrato else None,
+        reembolsado_centavos=reembolsado,
+        liberacao_retida_por=_retido_por(contexto, pedido) if saldo.a_liberar > 0 else None,
         pedido_id=pedido.id,
         cliente_pagou_centavos=saldo.cliente_pagou,
         retido_centavos=saldo.retido,
@@ -120,6 +150,7 @@ def saldo_do_profissional(
     previstas = _liberacoes_previstas(contexto, usuario.id)
     datas = [p.liberacao_prevista_em for p in previstas if p.liberacao_prevista_em is not None]
     return SaldoProfissionalOut(
+        a_liberar_retido_centavos=sum(p.valor_centavos for p in previstas if p.retido_por),
         a_liberar_centavos=contexto.ledger.saldo_da_conta(a_liberar(usuario.id)),
         liberado_centavos=contexto.ledger.saldo_da_conta(liberado(usuario.id)),
         retido_centavos=_retido_do_profissional(contexto, usuario.id),
@@ -174,6 +205,20 @@ def _quando_libera(contexto: Contexto, pedido: Pedido, regra: ConfigRotinas) -> 
     return instante_liberacao(base, regra, fatos.confirmado, fatos.contestar_ate)
 
 
+def _retido_por(contexto: Contexto, pedido: Pedido) -> str | None:
+    """Por que a liberação está parada. Relato de segurança, incidente e denúncia saem só como
+    `em_analise`, para não revelar ao profissional o que há contra ele. Nunca levanta."""
+    if pedido.estado not in (Estado.CONCLUIDO, Estado.CANCELADO):
+        return None
+    try:
+        relato = fatos_da_liberacao(contexto, pedido).relato
+    except Exception:  # noqa: BLE001 - campo informativo: a carteira não quebra por ele
+        return None
+    if relato is None:
+        return None
+    return relato if relato == RELATO_DE_GARANTIA else "em_analise"
+
+
 def liberacao_prevista(contexto: Contexto, pedido: Pedido) -> datetime | None:
     """Quando o valor do pedido concluído é liberado (mesma regra da rotina). Nunca levanta."""
     try:
@@ -205,7 +250,10 @@ def _liberacoes_previstas(contexto: Contexto, profissional_id: str) -> list[Libe
             quando = None if pedido is None else _quando_libera(contexto, pedido, regra)
             saida.append(
                 LiberacaoPrevistaOut(
-                    pedido_id=pedido_id, valor_centavos=valor, liberacao_prevista_em=quando
+                    pedido_id=pedido_id,
+                    valor_centavos=valor,
+                    liberacao_prevista_em=quando,
+                    retido_por=None if pedido is None else _retido_por(contexto, pedido),
                 )
             )
         com_data = sorted(
@@ -234,18 +282,20 @@ def meu_extrato(
     usuario: Usuario = Depends(exigir_papel(PapelUsuario.CLIENTE, PapelUsuario.PROFISSIONAL)),
     contexto: Contexto = Depends(obter_contexto),
 ) -> ExtratoOut:
+    reembolsos: dict[str, int] = {}
     modo_profissional = como == "profissional" or (
         como is None and usuario.papel is PapelUsuario.PROFISSIONAL
     )
     if modo_profissional:
         minhas = {a_liberar(usuario.id), liberado(usuario.id)}
-        itens = [
-            i for i in contexto.ledger.lancamentos() if i.debito in minhas or i.credito in minhas
-        ]
+        itens, reembolsos = apresentar_reembolsos(
+            [i for i in contexto.ledger.lancamentos() if i.debito in minhas or i.credito in minhas],
+            usuario.id,
+        )
     else:
         pedidos = {p.id for p in contexto.pedidos.listar_do_usuario(usuario.id, True)}
         itens = [i for i in contexto.ledger.lancamentos() if i.pedido_id in pedidos]
-    return _extrato(itens, limite, deslocamento)
+    return _extrato(itens, limite, deslocamento, reembolsos)
 
 
 def _numeros_dos_pedidos(contexto: Contexto, ids: Sequence[str]) -> dict[str, int]:
@@ -355,6 +405,7 @@ def baixar_recibo_do_pedido(
     )
     categoria = _nomes_das_categorias(request).get(str(categoria_id), "") if categoria_id else ""
     saldo = contexto.ledger.saldos_pedido(pedido.id, pedido.profissional_id)
+    pago, reembolsado = pago_e_reembolsado(contexto.ledger.lancamentos(pedido.id), pedido.id)
     numero = _numeros_dos_pedidos(contexto, [pedido.id]).get(pedido.id)
     codigo = f"PED-{numero}" if numero is not None else pedido.id[:8]
     dados = recibo_pedido.DadosRecibo(
@@ -365,7 +416,8 @@ def baixar_recibo_do_pedido(
         cliente_nome=nome(pedido.cliente_id),
         profissional_nome=nome(pedido.profissional_id),
         valor_servico_centavos=contrato.valor_centavos if contrato else 0,
-        cliente_pagou_centavos=saldo.cliente_pagou,
+        cliente_pagou_centavos=pago,
+        reembolsado_centavos=reembolsado,
         taxa_trato_centavos=saldo.taxa_trato,
         liquido_profissional_centavos=saldo.a_liberar + saldo.liberado,
     )

@@ -126,6 +126,9 @@ class ItemContestacao {
   final bool podeManifestar;
 }
 
+const avisoTextoDoRelato =
+    'O profissional vai ler este texto. Não inclua dados pessoais nem contato.';
+
 const avisoTextoDaContestacao =
     'A outra parte vai ler este texto. Não inclua dados pessoais '
     'nem contato.';
@@ -516,6 +519,7 @@ class _RelatoGarantiaTelaState extends State<RelatoGarantiaTela> {
             linhas: 4,
             aoMudar: (_) => setState(() => _erroDescricao = null),
           ),
+          Text(avisoTextoDoRelato, style: secundario),
           if (_erroDescricao != null)
             Text(_erroDescricao!,
                 style: secundario.copyWith(color: c.vermelhoTexto)),

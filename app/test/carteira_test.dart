@@ -109,7 +109,7 @@ void main() {
             disponivelCentavos: 71250,
             textoPix: 'Pix na chave CPF ***.482.***-12',
             retidoCentavos: 42500,
-            textoRetido: 'Serviço em andamento',
+            textoRetido: 'Serviços ainda não confirmados',
             aLiberarCentavos: 19000,
             textoALiberar: 'Automático em até 48 horas',
           ),
@@ -147,7 +147,7 @@ void main() {
     // Bloco 2: Retido e A liberar lado a lado.
     expect(find.text('Retido'), findsOneWidget);
     expect(find.text('R\$ 425,00'), findsOneWidget);
-    expect(find.text('Serviço em andamento'), findsOneWidget);
+    expect(find.text('Serviços ainda não confirmados'), findsOneWidget);
     expect(find.text('R\$ 190,00'), findsOneWidget); // card A liberar
     expect(find.text('R\$ 200,00'), findsOneWidget); // linha do extrato
     expect(find.text('R\$ 400,00'), findsOneWidget);

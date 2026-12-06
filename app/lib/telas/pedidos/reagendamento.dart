@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../comuns/hora_24h.dart';
 import '../../componentes/componentes.dart';
 import '../../dados/erros.dart';
 import '../../tema/tema.dart';
@@ -35,7 +36,7 @@ Future<DateTime?> _diaPadrao(BuildContext context) {
 }
 
 Future<TimeOfDay?> _horaPadrao(BuildContext context, TimeOfDay inicial) =>
-    showTimePicker(context: context, initialTime: inicial);
+    showTimePicker(context: context, initialTime: inicial, builder: seletor24h);
 
 /// Proposta de nova data: dia, hora de início e de fim e motivo (opcional).
 typedef PropostaReagendamento = ({DateTime inicio, DateTime fim, String? motivo});

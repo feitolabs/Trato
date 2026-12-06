@@ -28,6 +28,7 @@ class DadosRecibo:
     cliente_pagou_centavos: int
     taxa_trato_centavos: int
     liquido_profissional_centavos: int
+    reembolsado_centavos: int = 0  # o que voltou ao cliente depois de pago (não é desconto)
 
     @property
     def desconto_centavos(self) -> int:
@@ -73,8 +74,14 @@ def pdf(
         if dados.desconto_centavos > 0:
             linhas.append(("Desconto (cupom ou Tratinhos)", reais(-dados.desconto_centavos), False))
         linhas.append(("Total pago por você", reais(dados.cliente_pagou_centavos), True))
+        if dados.reembolsado_centavos > 0:
+            linhas.append(("Reembolso a você", reais(-dados.reembolsado_centavos), False))
+            ficou = dados.cliente_pagou_centavos - dados.reembolsado_centavos
+            linhas.append(("Pago após o reembolso", reais(ficou), True))
     else:
         linhas.append(("Taxa do Trato", reais(-dados.taxa_trato_centavos), False))
+        if dados.reembolsado_centavos > 0:
+            linhas.append(("Reembolso ao cliente", reais(-dados.reembolsado_centavos), False))
         linhas.append(
             ("Valor líquido do profissional", reais(dados.liquido_profissional_centavos), True)
         )

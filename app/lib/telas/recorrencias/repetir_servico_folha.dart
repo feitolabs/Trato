@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../comuns/hora_24h.dart';
 import '../../componentes/componentes.dart';
 import '../../tema/tema.dart';
 import '../pedido_novo/pecas_pedido.dart' show ChipOpcao;
@@ -28,7 +29,7 @@ Future<DateTime?> _diaPadrao(BuildContext context) {
 }
 
 Future<TimeOfDay?> _horaPadrao(BuildContext context, TimeOfDay inicial) =>
-    showTimePicker(context: context, initialTime: inicial);
+    showTimePicker(context: context, initialTime: inicial, builder: seletor24h);
 
 /// "Repetir este serviço": frequência, data e hora da 1ª visita (horário de Brasília) e valor por
 /// visita. Devolve a proposta ou nulo se a pessoa fechar. O valor já vem preenchido quando se sabe.

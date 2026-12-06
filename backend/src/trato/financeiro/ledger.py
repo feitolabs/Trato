@@ -674,6 +674,49 @@ def _em_aberto(
     ]
 
 
+def pago_e_reembolsado(lancamentos: Sequence[Lancamento], pedido_id: str) -> tuple[int, int]:
+    """(o que o cliente pagou, o que voltou para ele). O estorno parcial desfaz a cobrança e
+    relança a parte mantida: contar o saldo líquido como "pago" esconderia o reembolso."""
+    pago = liquido = 0
+    for i in lancamentos:
+        if i.pedido_id != pedido_id:
+            continue
+        if i.tipo is TipoLancamento.COBRANCA and i.debito == CLIENTE and "/mantida/" not in i.chave:
+            pago += i.valor
+        liquido += i.valor if i.debito == CLIENTE else 0
+        liquido -= i.valor if i.credito == CLIENTE else 0
+    return pago, max(pago - liquido, 0)
+
+
+def apresentar_reembolsos(
+    lancamentos: Sequence[Lancamento], profissional_id: str
+) -> tuple[list[Lancamento], dict[str, int]]:
+    """Só para mostrar ao profissional (o livro não muda): o estorno parcial desfaz a parte dele
+    inteira e relança o resto. Devolve os itens a mostrar e, por id, os que representam um
+    reembolso, com o valor que ele deixou de ter. Os demais do mesmo estorno saem da lista."""
+    conta = a_liberar(profissional_id)
+    grupos: dict[tuple[str, str], list[Lancamento]] = {}
+    for i in lancamentos:
+        if i.tipo is TipoLancamento.ESTORNO and i.debito == conta and "/retencao/" in i.chave:
+            grupos.setdefault((i.pedido_id, i.chave.split("/retencao/")[0]), []).append(i)
+    fora: set[str] = set()
+    reembolsos: dict[str, int] = {}
+    for (pedido_id, prefixo), estornos in grupos.items():
+        mantidos = [
+            i
+            for i in lancamentos
+            if i.pedido_id == pedido_id
+            and i.credito == conta
+            and i.chave == f"{prefixo}/mantida/retencao"
+        ]
+        saiu = sum(i.valor for i in estornos) - sum(i.valor for i in mantidos)
+        fora |= {i.id for i in (*estornos, *mantidos)}
+        if saiu > 0:
+            reembolsos[estornos[0].id] = saiu
+            fora.discard(estornos[0].id)
+    return [i for i in lancamentos if i.id not in fora], reembolsos
+
+
 def custo_parcelamento_em_aberto(livro: Livro, pedido_id: str) -> int:
     """Custo de parcelamento do pedido que ainda não voltou ao cliente."""
     taxas = _em_aberto(livro, pedido_id, TipoLancamento.TAXA, None)

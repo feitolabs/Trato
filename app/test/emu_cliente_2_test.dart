@@ -63,7 +63,7 @@ void main() {
     const espera = 'Cai na sua conta depois que o cliente confirmar o serviço';
     expect(textoRegraLiberacao(null), espera);
     expect(textoRegraLiberacao(null, retidoCentavos: 100, aLiberarCentavos: 50),
-        espera);
+        startsWith('O que já foi confirmado'));
     expect(
         textoRegraLiberacao(null, retidoCentavos: 0, aLiberarCentavos: 33000),
         startsWith('Serviço confirmado'));
