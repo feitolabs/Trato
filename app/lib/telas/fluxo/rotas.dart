@@ -1790,10 +1790,6 @@ abstract final class RotasTrato {
         ),
       );
 
-  /// Só para testes: no lugar dos seletores de dia e hora.
-  @visibleForTesting
-  static Future<DateTime?> Function(BuildContext context)? escolherJanelaParaTeste;
-
   /// Só para testes: o caminho do profissional ("Remarcar data da visita" na agenda).
   @visibleForTesting
   static Future<void> marcarVisitaParaTeste(
@@ -1809,8 +1805,6 @@ abstract final class RotasTrato {
     String tituloDia = 'Dia da visita',
     String tituloHora = 'Hora da chegada',
   }) async {
-    final gancho = escolherJanelaParaTeste;
-    if (gancho != null) return gancho(context);
     final hoje = DateTime.now();
     final dia = await showDatePicker(
       context: context,
@@ -2526,17 +2520,6 @@ abstract final class RotasTrato {
         meuId: ServicoAuthPadrao.atual.sessaoAtual?.id,
         aoMudar: () => pedidosMudaram.value++,
         intervalo: _intervalo,
-        escolherDia: escolherJanelaParaTeste,
-        escolherHora: escolherJanelaParaTeste == null
-            ? null
-            : (c, inicial) async {
-                final d = await escolherJanelaParaTeste!(c);
-                return d == null
-                    ? null
-                    : inicial.hour == 9
-                        ? TimeOfDay(hour: d.hour, minute: d.minute)
-                        : inicial;
-              },
       );
 
   /// Comprovante do pedido (`GET /v1/pedidos/{id}/recibo.pdf`): salva e abre como o extrato em PDF,

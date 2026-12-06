@@ -17,7 +17,6 @@ import 'apoio/exemplos/dados/repositorios_fake.dart';
 import 'apoio/exemplos/demo.dart';
 import 'apoio/fontes.dart';
 
-final _inicio = DateTime(2030, 3, 14, 14);
 const _aguardando = 'Aguardando a outra parte aceitar';
 const _msg409 =
     'Para mudar a data, envie uma proposta de reagendamento; a outra parte precisa aceitar.';
@@ -90,12 +89,8 @@ const _fontes = [1.0, 1.3];
 
 void main() {
   setUpAll(carregarFontesTrato);
-  setUp(() {
-    ligarDemoNosTestes();
-    RotasTrato.escolherJanelaParaTeste = (_) async => _inicio;
-  });
+  setUp(ligarDemoNosTestes);
   tearDown(() {
-    RotasTrato.escolherJanelaParaTeste = null;
     RotasTrato.repos = repositoriosDemo();
   });
 
@@ -127,6 +122,10 @@ void main() {
         }))));
         final f = RotasTrato.marcarVisitaParaTeste(ctx, 'p1', remarcar: true);
         await t.pumpAndSettle();
+        await t.tap(find.text('OK')); // seletor de dia de verdade
+        await t.pumpAndSettle();
+        await t.tap(find.text('OK')); // seletor de hora de verdade
+        await t.pumpAndSettle();
         await f;
         expect(log.map((c) => '${c.metodo} ${c.caminho}'), ['POST /v1/pedidos/p1/reagendamentos']);
         expect(log.single.corpo!.keys, containsAll(['nova_janela_inicio', 'nova_janela_fim']));
@@ -154,15 +153,24 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('reagendar-dia')));
         await t.pumpAndSettle();
+        await t.tap(find.text('OK'));
+        await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('reagendar-inicio')));
         await t.pumpAndSettle();
+        await t.tap(find.text('OK'));
+        await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('reagendar-fim')));
+        await t.pumpAndSettle();
+        await t.tap(find.text('OK'));
         await t.pumpAndSettle();
         await t.scrollUntilVisible(find.text('Enviar proposta'), 200,
             scrollable: find.byType(Scrollable).last);
         await t.tap(find.text('Enviar proposta'));
         await t.pumpAndSettle();
         expect(pedidos.chamadasReagendamento, contains('propor'));
+        // a proposta pendente aparece no pedido, no lugar do botão "Reagendar"
+        expect(find.byKey(const ValueKey('cartao-reagendamento')), findsOneWidget);
+        expect(find.byKey(const ValueKey('janela-reagendamento')), findsOneWidget);
         expect(find.text('Reagendar'), findsNothing);
         expect(find.text('Remarcar visita'), findsNothing);
         expect(find.textContaining('Visita remarcada com sucesso'), findsNothing);
@@ -181,6 +189,10 @@ void main() {
       return const SizedBox();
     }))));
     final f = RotasTrato.marcarVisitaParaTeste(ctx, 'p1', remarcar: true);
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     await f;
     expect(find.textContaining('Para mudar a data, envie uma proposta'), findsOneWidget);
@@ -208,9 +220,15 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('reagendar-dia')));
     await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('reagendar-inicio')));
     await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('reagendar-fim')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.text('Enviar proposta'), 200,
         scrollable: find.byType(Scrollable).last);

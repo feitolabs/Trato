@@ -44,12 +44,10 @@ TABELAS_SO_BACKEND = {
     "reagendamentos", "recorrencia_visitas", "recorrencias", "selo_eventos", "termos_versoes",
     "upload_solicitacoes", "verificacao_documentos",
 }
-# Achado conhecido em 06/12/2026 (migration 20261102190000 criou estas tabelas sem GRANT ao service_role e sem
-# revogar o TRUNCATE padrão). O teste exige que a lista continue EXATAMENTE esta, para não esconder piora.
-# Corrigir exige migration nova, com OK do João; não é papel deste script.
-SEM_LEITURA_SERVICE_ROLE = {"alertas_risco", "campanhas_notificacao", "cupons"}
-COM_TRUNCATE_SERVICE_ROLE = {"alertas_risco", "campanhas_notificacao", "contestacoes", "cupom_usos", "cupons",
-                             "fechamentos_mensais", "lgpd_pedidos_exclusao", "papeis_alcada"}
+# Corrigido pela migration 20261206120000: service_role lê todas as tabelas e não tem TRUNCATE em nenhuma.
+# Em modo 'permissivo' (padrão antigo da plataforma) o TRUNCATE padrão ainda existe e não é exigido.
+SEM_LEITURA_SERVICE_ROLE = set()
+COM_TRUNCATE_SERVICE_ROLE = set()
 
 
 def verifica(nome, condicao, detalhe=""):
@@ -829,12 +827,14 @@ def seguranca_global(b):
     # O backend precisa funcionar: service_role lê tudo, escreve onde deve e nunca faz TRUNCATE.
     nao_le = [t for t in tabelas if b.tenta(None, f"select count(*) from public.{t}", papel="service_role")[0] != "ok"]
     esperado_sem_leitura = SEM_LEITURA_SERVICE_ROLE if MODO == "real" else set()
-    verifica(f"service_role lê todas as {len(tabelas)} tabelas, salvo o achado conhecido (backend funciona)", set(nao_le) == esperado_sem_leitura, str(sorted(set(nao_le) ^ esperado_sem_leitura)))
-    if esperado_sem_leitura:
-        print(f"      (ACHADO CONHECIDO, corrigir em migration nova com OK do João: service_role sem SELECT em {sorted(SEM_LEITURA_SERVICE_ROLE)})")
+    verifica(f"service_role lê todas as {len(tabelas)} tabelas, (backend funciona)", set(nao_le) == esperado_sem_leitura, str(sorted(set(nao_le) ^ esperado_sem_leitura)))
     truncou = [t for t in tabelas if b.um("select has_table_privilege('service_role', %s, 'truncate')", (f"public.{t}",))]
-    verifica("service_role não tem TRUNCATE, salvo o achado conhecido", set(truncou) == COM_TRUNCATE_SERVICE_ROLE, str(sorted(set(truncou) ^ COM_TRUNCATE_SERVICE_ROLE)))
-    print(f"      (ACHADO CONHECIDO: service_role com TRUNCATE em {sorted(COM_TRUNCATE_SERVICE_ROLE)})")
+    verifica("service_role não tem TRUNCATE em nenhuma tabela", set(truncou) == COM_TRUNCATE_SERVICE_ROLE, str(sorted(set(truncou) ^ COM_TRUNCATE_SERVICE_ROLE)))
+    exigidos = {"cupons": ("select", "insert", "update", "delete"), "alertas_risco": ("select", "insert", "update"),
+                "campanhas_notificacao": ("select", "insert")}
+    faltam = [f"{t}:{p}" for t, ps in exigidos.items() for p in ps
+              if not b.um("select has_table_privilege('service_role', %s, %s)", (f"public.{t}", p))]
+    verifica("service_role tem os grants que o backend usa em cupons, alertas_risco e campanhas_notificacao", not faltam, str(faltam))
     ref = [t for t in tabelas if any(b.um("select has_table_privilege(%s, %s, 'truncate')", (r, f"public.{t}")) for r in ("anon", "authenticated"))]
     verifica("anon e authenticated não têm TRUNCATE em nenhuma tabela", not ref, str(ref))
     verifica("service_role consegue gravar pedido e ler de volta (grants do backend)",
