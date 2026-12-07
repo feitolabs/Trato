@@ -84,6 +84,7 @@ from trato.api.servicos import (
     pedido_out_completo,
 )
 from trato.api.validade import OrcamentoVencido, orcamento_vencido
+from trato.config import remoto_ligado
 from trato.financeiro.ledger import taxa_descontada
 from trato.garantias import (
     ErroRetrabalho,
@@ -177,7 +178,10 @@ def _montar_prova(
         if bruto:
             raise estados.ProvaInvalida(f"Para {estados.REGRAS[acao].rotulo} não se envia prova.")
         return None
-    return _validar(modelo, bruto).para_regra()
+    prova = _validar(modelo, bruto).para_regra()
+    if pedido.remoto and remoto_ligado() and acao in (Acao.FAZER_CHECK_IN, Acao.FAZER_CHECK_OUT):
+        return replace(prova, remoto_simplificado=True)
+    return prova
 
 
 def _concluir_efeitos(contexto: Contexto, pedido: Pedido) -> None:
@@ -246,11 +250,30 @@ def _exigir_respostas(dados: Any, contexto: Contexto) -> None:
                 raise HTTPException(422, f"Escolha entre as opções em: {q.texto}")
 
 
-def _exigir_modalidade_e_endereco(dados: Any, contexto: Contexto) -> None:
-    """Termos 3.7: não há pedido remoto novo (os antigos seguem). O pedido exige o endereço
-    completo: sem ele o profissional contratado não sabe aonde ir."""
+def _exigir_modalidade_e_endereco(
+    dados: Any, contexto: Contexto, request: Request | None = None
+) -> None:
+    """Valida modalidade e endereço. Presencial exige endereço completo.
+    Remoto só é aceito com `TRATO_REMOTO_LIGADO`, em categoria `aceita_remoto=true`,
+    em cidade ativa do piloto e (se houver convite) para profissional que atende remoto."""
     if dados.modalidade == "remoto":
-        raise HTTPException(422, SEM_REMOTO)
+        if not remoto_ligado():
+            raise HTTPException(422, SEM_REMOTO)
+        if not contexto.pedidos.categoria_aceita_remoto(dados.categoria_id):
+            raise HTTPException(422, "Esta categoria não aceita atendimento remoto.")
+        modulo = getattr(request.app.state, "modulo_profissional", None) if request else None
+        if modulo is not None:
+            cidades = modulo.catalogo.cidades_ativas()
+            if dados.cidade_id not in cidades:
+                raise HTTPException(
+                    422,
+                    "O atendimento remoto está disponível apenas nas cidades ativas do piloto.",
+                )
+            if dados.profissional_convidado_id:
+                perfil = modulo.repo.obter(dados.profissional_convidado_id)
+                if perfil is None or not perfil.atende_remoto:
+                    raise HTTPException(422, "Este profissional não atende serviços remotos.")
+        return
     e = dados.endereco
     faltam = [
         nome
@@ -292,7 +315,10 @@ def abrir_pedido(
     if dados is not None:
         if dados.profissional_convidado_id == usuario.id:
             raise HTTPException(422, "Você não pode direcionar um pedido para si mesmo.")
-        _exigir_modalidade_e_endereco(dados, contexto)
+        _exigir_modalidade_e_endereco(dados, contexto, request)
+        if dados.modalidade == "remoto":
+            dados = replace(dados, endereco=None, local_aprox_lat=None, local_aprox_lng=None)
+            pedido = replace(pedido, remoto=True)
         _exigir_respostas(dados, contexto)
         _exigir_dentro_do_teto(dados, contexto)
     if dados is not None:  # M9: limite e mascaramento de contato no texto livre
@@ -565,7 +591,24 @@ def mudar_estado(
         prova = validar_prova_midia(servico_uploads, pedido, usuario.id, acao, prova)
     cfg = contexto.config.carregar()
     ip, dispositivo = ip_do_cliente(request), dispositivo_do_cliente(request)
-    com_codigo = acao in _ACOES_COM_CODIGO and not getattr(prova, "sem_codigo", False)
+    com_codigo = (
+        acao in _ACOES_COM_CODIGO
+        and not getattr(prova, "sem_codigo", False)
+        and not getattr(prova, "remoto_simplificado", False)
+    )
+    # Execução remota (TRATO_REMOTO_LIGADO): repetição idempotente de Iniciar e Entregar.
+    if pedido.remoto and remoto_ligado() and usuario.id == pedido.profissional_id:
+        if acao is Acao.FAZER_CHECK_IN and pedido.estado is Estado.EM_ANDAMENTO:
+            return pedido_out(pedido, usuario)
+        if acao is Acao.FAZER_CHECK_OUT and pedido.estado is Estado.EM_CONFIRMACAO:
+            tem_anexo = bool(getattr(prova, "anexos", ()))
+            tem_texto = bool((getattr(prova, "registro_entrega", None) or "").strip())
+            if not (tem_anexo or tem_texto):
+                raise estados.ProvaInvalida(
+                    "Para entregar o serviço remoto, envie pelo menos um anexo ou um registro "
+                    "de texto."
+                )
+            return pedido_out(pedido, usuario)
     if com_codigo:  # A1: o código de 4 dígitos tem limite de tentativas
         try:
             contexto.limite_codigo.checar(pedido.id, ip)
@@ -680,11 +723,21 @@ def mudar_estado(
             # Corrida de dois toques em confirmar a conclusão: quem perdeu devolve o sucesso do
             # outro (o pedido já está concluído por esta pessoa). Outros casos seguem como 409.
             atual = contexto.pedidos.obter(pedido.id)
-            if (
-                acao is Acao.CONFIRMAR_CONCLUSAO
-                and atual is not None
-                and atual.estado is Estado.CONCLUIDO
-                and atual.cliente_id == usuario.id
+            if atual is not None and (
+                (
+                    acao is Acao.CONFIRMAR_CONCLUSAO
+                    and atual.estado is Estado.CONCLUIDO
+                    and atual.cliente_id == usuario.id
+                )
+                or (
+                    atual.remoto
+                    and remoto_ligado()
+                    and atual.profissional_id == usuario.id
+                    and (
+                        (acao is Acao.FAZER_CHECK_IN and atual.estado is Estado.EM_ANDAMENTO)
+                        or (acao is Acao.FAZER_CHECK_OUT and atual.estado is Estado.EM_CONFIRMACAO)
+                    )
+                )
             ):
                 return pedido_out(atual, usuario)
             raise
@@ -1186,11 +1239,17 @@ def substituir_pedido(
                 if dados_orig is not None
                 else None
             )
+            if dados_copia is not None and dados_copia.modalidade == "remoto":
+                _exigir_modalidade_e_endereco(dados_copia, contexto, request)
+                dados_copia = replace(
+                    dados_copia, endereco=None, local_aprox_lat=None, local_aprox_lng=None
+                )
             novo = replace(
                 estados.abrir_pedido(
                     uuid.uuid4().hex, Ator(Papel.CLIENTE, usuario.id), contexto.agora()
                 ),
                 substitui_pedido_id=original.id,
+                remoto=bool(dados_copia is not None and dados_copia.modalidade == "remoto"),
             )
             gravado = contexto.pedidos.salvar(novo, None, dados_copia)
     if dados_copia is not None and dados_copia.urgente:

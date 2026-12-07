@@ -1628,6 +1628,19 @@ def _profissional_disponivel_agora(request: Request | None, profissional_id: str
     return bool(perfil and perfil.disponivel_agora)
 
 
+def _profissional_atende_remoto(request: Request | None, profissional_id: str) -> bool | None:
+    if request is None:
+        return None
+    modulo = getattr(request.app.state, "modulo_profissional", None)
+    if modulo is None:
+        return None
+    try:
+        perfil = modulo.repo.obter(profissional_id)
+    except Exception:  # noqa: BLE001
+        return None
+    return None if perfil is None else bool(perfil.atende_remoto)
+
+
 @router.get(
     "/profissional/pedidos-abertos",
     response_model=list[PedidoAbertoOut],
@@ -1661,6 +1674,8 @@ def pedidos_abertos(
     categorias = nomes_de_categorias(request)  # catálogo lido na hora: vê categoria nova
     recusados = {r.pedido_id for r in contexto.recusas.do_profissional(usuario.id)}
     itens = [p for p in contexto.pedidos.listar_abertos(usuario.id) if p.id not in recusados]
+    if _profissional_atende_remoto(request, usuario.id) is False:
+        itens = [p for p in itens if p.modalidade != "remoto"]
     if categoria_id:
         itens = [p for p in itens if p.categoria_id == categoria_id]
     if bairro:
@@ -1744,7 +1759,9 @@ def pedido_aberto(
         if pedido_id in recusados
         else pedido_visivel_ao_profissional(contexto, pedido_id, usuario.id)
     )
-    if achado is None:
+    if achado is None or (
+        achado.modalidade == "remoto" and _profissional_atende_remoto(request, usuario.id) is False
+    ):
         raise HTTPException(404, "Pedido não encontrado.")
     orcamentos = contexto.orcamentos.do_pedido(achado.id)
     return PedidoAbertoDetalheOut(

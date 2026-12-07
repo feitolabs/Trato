@@ -1,5 +1,6 @@
 """Configuração lida do .env (raiz do projeto). Nenhum segredo fica no código."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -56,6 +57,9 @@ class Config(BaseSettings):
     # Liga o Pix no app (`pix_disponivel`). Só vira true depois que o Pix estiver ativo no painel do
     # Stripe. Fly/env: TRATO_PIX_HABILITADO=true. Padrão: desligado.
     trato_pix_habilitado: bool = False
+    # Libera serviço remoto nas categorias marcadas e cidades ativas do piloto.
+    # Padrão: desligado (aguarda aprovação dos Termos v1.2). Env: TRATO_REMOTO_LIGADO=true.
+    trato_remoto_ligado: bool = False
 
     backend_host: str = "127.0.0.1"
     backend_port: int = 8000
@@ -68,3 +72,12 @@ class Config(BaseSettings):
 @lru_cache
 def obter_config() -> Config:
     return Config()
+
+
+def remoto_ligado() -> bool:
+    """Chave `TRATO_REMOTO_LIGADO` (padrão: desligado).
+    Lê `os.environ` primeiro para responder imediatamente a overrides/testes."""
+    bruto = os.environ.get("TRATO_REMOTO_LIGADO")
+    if bruto is not None:
+        return bruto.strip().lower() in ("1", "true", "sim", "on")
+    return bool(obter_config().trato_remoto_ligado)

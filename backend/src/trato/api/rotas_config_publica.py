@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from trato.api.contexto import Contexto, obter_contexto
-from trato.config import obter_config
+from trato.config import obter_config, remoto_ligado
 
 router = APIRouter(prefix="/v1/config", tags=["config"])
 router_catalogo = APIRouter(prefix="/v1/catalogo", tags=["catalogo"])
@@ -51,6 +51,8 @@ class ConfigPublicaOut(BaseModel):
     prazo_liberacao_dias: int | None = None
     # Para onde o app manda quem pede ajuda; nulo = sem canal configurado.
     suporte_email: str | None = None
+    # Chave TRATO_REMOTO_LIGADO: quando falsa, o app esconde a opção de serviço remoto.
+    remoto_ligado: bool = False
 
 
 def _horas(valor) -> int | None:  # type: ignore[no-untyped-def]
@@ -68,4 +70,5 @@ def config_publica(contexto: Contexto = Depends(obter_contexto)) -> ConfigPublic
         prazo_resposta_disputa_horas=cfg.disputas.prazo_resposta_horas,
         prazo_liberacao_dias=cfg.prazo_liberacao_dias,
         suporte_email=obter_config().trato_suporte_email.strip() or None,
+        remoto_ligado=remoto_ligado(),
     )

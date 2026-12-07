@@ -188,3 +188,49 @@ def test_cadastro_novo_segue_com_limite_10_e_so_ativas(e2):
     assert r.status_code == 422 and "não está ativa" in r.json()["detail"]
     r = e2.post("/v1/profissional/cadastro", "t-prof", {**corpo, "categorias": ids[:10]})
     assert r.status_code == 201
+
+
+# --- trava por verificação com categoria inativa -------------------------------------------------
+
+
+def _aprovado_com_inativa(e2):
+    from dataclasses import replace
+
+    ids, fora = _perfil_antigo(e2)  # ids[0] ficou inativa
+    mod = e2.modulo
+    perfil = next(iter(mod.repo._itens.values()))
+    mod.repo.salvar(replace(perfil, status="aprovado"))
+    return ids, fora, mod
+
+
+def test_aprovado_salva_bio_sem_mandar_categorias(e2):
+    _aprovado_com_inativa(e2)
+    assert _editar(e2, bio="Nova bio").status_code == 200
+
+
+def test_aprovado_reenvia_o_mesmo_conjunto_com_a_inativa(e2):
+    ids, _, _ = _aprovado_com_inativa(e2)
+    r = _editar(e2, categorias=ids, bio="Nova")
+    assert r.status_code == 200 and len(r.json()["categorias"]) == 23
+
+
+def test_aprovado_reenvia_so_as_ativas_e_a_inativa_continua_no_perfil(e2):
+    ids, _, mod = _aprovado_com_inativa(e2)
+    r = _editar(e2, categorias=ids[1:], bio="Nova")  # o app só vê as ativas
+    assert r.status_code == 200, r.text
+    salvas = next(iter(mod.repo._itens.values())).categorias
+    assert set(salvas) == set(ids)  # a inativa não sumiu por omissão
+
+
+def test_aprovado_remover_categoria_ativa_continua_409(e2):
+    ids, _, _ = _aprovado_com_inativa(e2)
+    r = _editar(e2, categorias=ids[2:])
+    assert r.status_code == 409 and "vinculadas à sua verificação" in r.json()["detail"]
+
+
+def test_aprovado_adicionar_categoria_continua_409(e2):
+    ids, fora, _ = _aprovado_com_inativa(e2)
+    r = _editar(e2, categorias=ids + [fora[0]])
+    assert r.status_code in (409, 422)  # 23 -> 24: o limite ou a trava barram, nunca grava
+    r = _editar(e2, categorias=ids[1:] + [fora[0]])  # mesmo tamanho: só a trava barra
+    assert r.status_code == 409

@@ -60,6 +60,7 @@ Medida _encerramento(bool? semFalta) => Medida(
 class _ApiRemoto extends ApiFake {
   bool? remotoEnviado = false;
   var editou = false;
+  ErroApi? recusa;
 
   @override
   Future<List<CategoriaAdmin>> listarCategorias() async => const [
@@ -78,6 +79,7 @@ class _ApiRemoto extends ApiFake {
       required String motivo}) async {
     editou = true;
     remotoEnviado = aceitaRemoto;
+    if (recusa != null) throw recusa!;
     return (await listarCategorias()).first;
   }
 }
@@ -132,7 +134,7 @@ void main() {
     });
   }
 
-  testWidgets('categoria com remoto gravado: opção desativada e salvar não envia o campo', (tester) async {
+  testWidgets('categoria com remoto gravado: sem mexer na opção, salvar não envia o campo', (tester) async {
     final api = _ApiRemoto();
     await abrirPainel(tester, papel: 'moderador', api: api, secao: 'busca');
     await tester.tap(find.text('Categorias'));
@@ -141,10 +143,26 @@ void main() {
     await tester.tap(find.byTooltip('Editar Design'));
     await tester.pumpAndSettle();
     final chave = tester.widget<SwitchListTile>(find.byKey(const ValueKey('aceita-remoto')));
-    expect((chave.value, chave.onChanged), (true, null));
+    expect(chave.value, isTrue);
+    expect(chave.onChanged, isNotNull);
     await _escrever(tester, 'Motivo', 'Ajuste de garantia');
     await _clicar(tester, _noDialogo(find.text('Salvar categoria')));
     expect((api.editou, api.remotoEnviado), (true, null));
+  });
+
+  testWidgets('categoria: desligar o remoto envia false; 409 do servidor aparece', (tester) async {
+    final api = _ApiRemoto();
+    await abrirPainel(tester, papel: 'moderador', api: api, secao: 'busca');
+    await tester.tap(find.text('Categorias'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Editar Design'));
+    await tester.pumpAndSettle();
+    await _clicar(tester, find.byKey(const ValueKey('aceita-remoto')));
+    await _escrever(tester, 'Motivo', 'Desligar o atendimento remoto');
+    api.recusa = const ErroApi('Há pedidos remotos em andamento nesta categoria.', status: 409);
+    await _clicar(tester, _noDialogo(find.text('Salvar categoria')));
+    expect((api.editou, api.remotoEnviado), (true, false));
+    expect(find.textContaining('pedidos remotos em andamento', findRichText: true), findsWidgets);
   });
 
   test('API: sem_falta só vai quando escolhido e é lido da resposta', () async {

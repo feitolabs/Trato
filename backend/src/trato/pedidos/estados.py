@@ -206,9 +206,10 @@ class ProvaRemarcacao:
 class ProvaCheckIn:
     foto: Foto | None = None  # obrigatória no presencial
     localizacao: Localizacao | None = None  # obrigatória no presencial
-    codigo_inicio: str = ""  # sempre exigido e conferido (Termos 5.5)
+    codigo_inicio: str = ""  # exigido no presencial (Termos 5.5)
     sem_codigo: bool = False  # só para recusar com clareza o app antigo
     justificativa: str | None = None
+    remoto_simplificado: bool = False  # TRATO_REMOTO_LIGADO: Iniciar sem código/GPS/foto
 
 
 @dataclass(frozen=True)
@@ -225,6 +226,9 @@ class ProvaCheckOut:
     localizacao: Localizacao | None = None  # obrigatória no presencial quando sem_codigo=True
     sem_codigo: bool = False
     justificativa: str | None = None
+    anexos: tuple[str, ...] = ()  # IDs de mídias da entrega remota
+    registro_entrega: str | None = None  # texto de registro da entrega remota
+    remoto_simplificado: bool = False  # TRATO_REMOTO_LIGADO: Entregar com anexo ou texto
 
 
 @dataclass(frozen=True)
@@ -703,6 +707,10 @@ def _exigir_dia_da_visita(janela: Janela | None, agora: datetime) -> None:
 
 
 def _fazer_check_in(pedido, ator, agora, prova: ProvaCheckIn, prazos, gerar):
+    if pedido.remoto and prova.remoto_simplificado:
+        return replace(
+            pedido, estado=Estado.EM_ANDAMENTO, check_in_em=agora, codigo_conclusao=gerar()
+        )
     if not pedido.remoto:
         if prova.foto is None or prova.localizacao is None:
             raise ProvaInvalida("O check-in precisa de foto e localização.")
@@ -752,6 +760,19 @@ def _cancelar_pelo_sistema(pedido, ator, agora, prova, prazos, gerar):
 
 
 def _fazer_check_out(pedido, ator, agora, prova: ProvaCheckOut, prazos, gerar):
+    if pedido.remoto and prova.remoto_simplificado:
+        tem_anexo = any(a.strip() for a in prova.anexos)
+        tem_texto = bool((prova.registro_entrega or "").strip())
+        if not (tem_anexo or tem_texto):
+            raise ProvaInvalida(
+                "Para entregar o serviço remoto, envie pelo menos um anexo ou um registro de texto."
+            )
+        return replace(
+            pedido,
+            estado=Estado.EM_CONFIRMACAO,
+            check_out_em=agora,
+            check_out_sem_codigo=False,
+        )
     if not pedido.remoto:
         if prova.foto_final is None:
             raise ProvaInvalida("O check-out precisa da foto final.")

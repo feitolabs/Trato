@@ -768,6 +768,7 @@ class _AbaCategorias extends StatelessWidget {
       () => context.api.criarCategoria(
         nome: dados.nome,
         garantiaDias: dados.garantiaDias,
+        aceitaRemoto: dados.aceitaRemoto ?? false,
         motivo: dados.motivo,
       ),
       sucesso: 'Categoria "${dados.nome}" criada.',
@@ -789,6 +790,7 @@ class _AbaCategorias extends StatelessWidget {
         c.id,
         nome: dados.nome,
         garantiaDias: dados.garantiaDias,
+        aceitaRemoto: dados.aceitaRemoto,
         motivo: dados.motivo,
       ),
       sucesso: 'Categoria atualizada.',
@@ -900,8 +902,14 @@ class _AbaCategorias extends StatelessWidget {
   }
 }
 
+const kAvisoRemotoServidor =
+    'O pedido remoto só funciona quando o serviço remoto também estiver ligado no servidor.';
+
 class _DadosCategoria {
-  const _DadosCategoria(this.nome, this.garantiaDias, this.motivo);
+  const _DadosCategoria(this.nome, this.garantiaDias, this.motivo, this.aceitaRemoto);
+
+  /// Null = a pessoa não mexeu na opção: o campo não vai e o valor gravado fica.
+  final bool? aceitaRemoto;
   final String nome;
   final int? garantiaDias;
   final String motivo;
@@ -914,6 +922,7 @@ Future<_DadosCategoria?> _formCategoria(
 }) {
   final nome = TextEditingController(text: existente?.nome ?? '');
   final garantia = TextEditingController(text: existente?.garantiaDias?.toString() ?? '');
+  var remoto = existente?.aceitaRemoto ?? false;
 
   /// RN-02: nome único, sem diferenciar maiúsculas e acentos.
   String? erroNome() {
@@ -957,11 +966,12 @@ Future<_DadosCategoria?> _formCategoria(
           key: const ValueKey('aceita-remoto'),
           contentPadding: EdgeInsets.zero,
           title: const Text('Aceita atendimento remoto'),
-          subtitle: const Text(
-            'Desativado: o Trato não tem serviço remoto (Termos 3.7). O valor já gravado não é alterado ao salvar.',
-          ),
-          value: existente?.aceitaRemoto ?? false,
-          onChanged: null,
+          subtitle: const Text(kAvisoRemotoServidor),
+          value: remoto,
+          onChanged: (v) {
+            remoto = v;
+            rebuild();
+          },
         ),
       ],
     ),
@@ -970,6 +980,7 @@ Future<_DadosCategoria?> _formCategoria(
       nome.text.trim(),
       int.tryParse(garantia.text.trim()),
       motivo,
+      remoto == (existente?.aceitaRemoto ?? false) ? null : remoto,
     ),
   );
 }

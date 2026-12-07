@@ -37,6 +37,7 @@ from trato.api.portfolio_removido import (
 )
 from trato.api.repositorios_app import NIVEIS_VERIFICACAO, PerfilDetalhe
 from trato.api.resposta_real import responde_em_faixa
+from trato.config import remoto_ligado
 from trato.garantias.config import garantia_minima_do_slug
 from trato.profissional.config import ConfigProfissional, obter_config_profissional
 from trato.profissional.mei import cnpj_valido, normalizar_cnpj
@@ -670,10 +671,12 @@ def cadastrar(
                     foto_propria=foto_propria,
                 ),
                 criado_em=contexto.agora(),
-                # Termos 3.7: `atende_remoto` é ignorado (app antigo que só marcava remoto continua
-                # cadastrando, como presencial).
-                atende_presencial=corpo.atende_presencial or corpo.atende_remoto,
-                atende_remoto=False,
+                atende_presencial=(
+                    corpo.atende_presencial
+                    if remoto_ligado()
+                    else (corpo.atende_presencial or corpo.atende_remoto)
+                ),
+                atende_remoto=corpo.atende_remoto if remoto_ligado() else False,
             )
             _exigir_alguma_modalidade(perfil)
             _exigir_texto_liberado(contexto, usuario.id, (), perfil.portfolio, foto_propria)
@@ -749,13 +752,22 @@ def editar_perfil(
                     v.status in ("enviada", "em_analise", "aprovada")
                     for v in contexto.verificacoes.da_pessoa(usuario.id)
                 )
-                if travado and set(novas) != set(atual.categorias):
+                # Categoria que o perfil já tinha e hoje está INATIVA não conta como mudança: o app
+                # só enxerga as ativas e não a reenvia. Só as ativas são comparadas e a inativa
+                # que o perfil tinha é mantida (não some por omissão).
+                ativas = modulo.catalogo.categorias_ativas()
+                inativas_que_tinha = tuple(c for c in atual.categorias if c not in ativas)
+                if travado and {c for c in novas if c in ativas} != {
+                    c for c in atual.categorias if c in ativas
+                }:
                     raise HTTPException(
                         409,
                         "Suas categorias estão vinculadas à sua verificação e não podem "
                         "ser alteradas.",
                     )
                 categorias = novas
+                if travado:
+                    categorias += tuple(c for c in inativas_que_tinha if c not in novas)
             novo = replace(
                 atual,
                 bio=_bio(modulo, corpo.bio) if "bio" in enviados else atual.bio,
@@ -777,13 +789,20 @@ def editar_perfil(
                 atende_presencial=atual.atende_presencial
                 if corpo.atende_presencial is None
                 else corpo.atende_presencial,
-                # Termos 3.7: ninguém passa a atender remoto; quem já atendia só pode desligar.
-                atende_remoto=atual.atende_remoto and corpo.atende_remoto is not False,
+                atende_remoto=(
+                    (atual.atende_remoto if corpo.atende_remoto is None else corpo.atende_remoto)
+                    if remoto_ligado()
+                    else (atual.atende_remoto and corpo.atende_remoto is not False)
+                ),
                 disponivel_agora=atual.disponivel_agora
                 if corpo.disponivel_agora is None
                 else corpo.disponivel_agora,
             )
-            if corpo.atende_remoto and not (novo.atende_presencial or novo.atende_remoto):
+            if (
+                not remoto_ligado()
+                and corpo.atende_remoto
+                and not (novo.atende_presencial or novo.atende_remoto)
+            ):
                 novo = replace(
                     novo, atende_presencial=atual.atende_presencial
                 )  # o pedido foi ignorado

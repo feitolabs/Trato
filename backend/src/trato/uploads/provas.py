@@ -36,6 +36,9 @@ def _foto_do_servidor(
     return replace(foto, tirada_em=midia.criada_em)  # hora SEMPRE do servidor
 
 
+_FINALIDADES_ENTREGA_REMOTA = frozenset({"depois", "checkout", "chat", "durante"})
+
+
 def validar_prova_midia(
     servico: ServicoUploads, pedido: Pedido, usuario_id: str, acao: Acao, prova: object
 ) -> object:
@@ -44,7 +47,17 @@ def validar_prova_midia(
         Acao.FAZER_CHECK_OUT,
         Acao.REGISTRAR_CLIENTE_AUSENTE,
     ):
-        return prova  # serviço remoto: sem foto nem distância
+        if acao is Acao.FAZER_CHECK_OUT and isinstance(prova, ProvaCheckOut) and prova.anexos:
+            for arquivo_id in prova.anexos:
+                midia = servico.repo.midia(arquivo_id)
+                if (
+                    midia is None
+                    or midia.pedido_id != pedido.id
+                    or midia.enviada_por != usuario_id
+                    or midia.finalidade not in _FINALIDADES_ENTREGA_REMOTA
+                ):
+                    raise ProvaInvalida("Envie os anexos da entrega pelo app antes de confirmar.")
+        return prova  # serviço remoto: sem foto de presença nem distância
     if (
         acao in (Acao.FAZER_CHECK_IN, Acao.REGISTRAR_CLIENTE_AUSENTE)
         and isinstance(prova, (ProvaCheckIn, ProvaClienteAusente))

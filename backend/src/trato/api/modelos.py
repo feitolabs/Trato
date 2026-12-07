@@ -215,6 +215,8 @@ class CheckOutIn(_Entrada):
     codigo_conclusao: str = ""
     sem_codigo: bool = False
     justificativa: str | None = Field(None, max_length=500)
+    anexos: list[str] = Field(default_factory=list, max_length=10)
+    registro_entrega: str | None = Field(None, max_length=2000)
 
     def para_regra(self) -> ProvaCheckOut:
         return ProvaCheckOut(
@@ -226,6 +228,10 @@ class CheckOutIn(_Entrada):
             sem_codigo=self.sem_codigo,
             justificativa=self.justificativa.strip()
             if self.justificativa and self.justificativa.strip()
+            else None,
+            anexos=tuple(a.strip() for a in self.anexos if a and a.strip()),
+            registro_entrega=self.registro_entrega.strip()
+            if self.registro_entrega and self.registro_entrega.strip()
             else None,
         )
 

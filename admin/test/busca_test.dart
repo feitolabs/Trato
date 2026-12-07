@@ -85,7 +85,7 @@ void main() {
     expect(find.text('Já existe uma categoria com esse nome.'), findsOneWidget);
   });
 
-  testWidgets('nova categoria: remoto desativado (Termos 3.7)', (tester) async {
+  testWidgets('nova categoria: remoto pode ser ligado e avisa do servidor', (tester) async {
     await abrirPainel(tester, papel: 'moderador', secao: 'busca');
     await tester.tap(find.text('Categorias'));
     await tester.pumpAndSettle();
@@ -93,8 +93,12 @@ void main() {
     await tester.tap(find.text('Nova categoria'));
     await tester.pumpAndSettle();
     final chave = tester.widget<SwitchListTile>(find.byKey(const ValueKey('aceita-remoto')));
-    expect((chave.value, chave.onChanged), (false, null));
-    expect(find.textContaining('Termos 3.7'), findsOneWidget);
+    expect(chave.value, isFalse);
+    expect(chave.onChanged, isNotNull);
+    expect(find.textContaining('ligado no servidor'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('aceita-remoto')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('aceita-remoto'))).value, isTrue);
   });
 
   testWidgets('cidades: ativar e desativar com motivo', (tester) async {
