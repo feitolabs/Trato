@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../componentes/componentes.dart';
 import '../../dados/carregador.dart';
 import '../../dados/erros.dart';
+import '../../dispositivo/abrir_link.dart';
 import '../../tema/tema.dart';
 import '../comuns/formato_aparelho.dart';
 import '../comuns/prazo_avaliacao.dart';
@@ -786,26 +787,80 @@ class _CartaoEntregaRemota extends StatelessWidget {
               runSpacing: EspacosTrato.x2,
               children: [
                 for (var i = 0; i < entrega.anexos.length; i++)
-                  SizedBox.square(
-                    dimension: 72,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(EspacosTrato.raio),
-                      child: ToquePreviewImagem(
-                        referencia: entrega.anexos[i].url,
-                        legenda: 'Anexo ${i + 1}',
-                        child: construirImagemReal(entrega.anexos[i].url) ??
-                            ColoredBox(
-                              color: c.azulSuave,
-                              child: Center(
-                                child: Icon(
-                                  Icons.attach_file,
-                                  color: c.petroleo,
+                  if (entrega.anexos[i].ehPdf)
+                    ActionChip(
+                      key: ValueKey('anexo-pdf-${entrega.anexos[i].id}'),
+                      avatar: Icon(Icons.picture_as_pdf_outlined, size: 18, color: c.petroleo),
+                      label: Text(
+                        (entrega.anexos[i].nomeArquivo ?? '').trim().isNotEmpty
+                            ? entrega.anexos[i].nomeArquivo!.trim()
+                            : 'Abrir PDF ${i + 1}',
+                      ),
+                      backgroundColor: c.superficie,
+                      side: BorderSide(color: c.borda),
+                      onPressed: () async {
+                        final anexo = entrega.anexos[i];
+                        final recarregar = AtualizadorTela.de(context);
+                        final uri = Uri.tryParse(anexo.url);
+                        if (uri == null || uri.scheme.toLowerCase() != 'https') {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Link inválido para abrir o PDF.'),
+                              ),
+                            );
+                          }
+                          return;
+                        }
+                        if (anexo.expiradoEm(DateTime.now())) {
+                          await recarregar?.call();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'O link do PDF venceu. Atualizamos o pedido; toque de novo para abrir.',
                                 ),
                               ),
-                            ),
+                            );
+                          }
+                          return;
+                        }
+                        final abriu = await abrirLink(uri);
+                        if (!abriu) {
+                          await recarregar?.call();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Não foi possível abrir o PDF agora. Atualizamos o pedido para renovar o link.',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    )
+                  else
+                    SizedBox.square(
+                      dimension: 72,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(EspacosTrato.raio),
+                        child: ToquePreviewImagem(
+                          referencia: entrega.anexos[i].url,
+                          legenda: 'Anexo ${i + 1}',
+                          child: construirImagemReal(entrega.anexos[i].url) ??
+                              ColoredBox(
+                                color: c.azulSuave,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.attach_file,
+                                    color: c.petroleo,
+                                  ),
+                                ),
+                              ),
+                        ),
                       ),
                     ),
-                  ),
               ],
             ),
           ],

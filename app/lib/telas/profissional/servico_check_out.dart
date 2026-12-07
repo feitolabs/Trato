@@ -23,8 +23,11 @@ abstract interface class ServicoCheckOut {
 
 /// Entrega de serviço remoto: texto (`registro_entrega`) e/ou anexos (até 10 mídias do pedido).
 abstract interface class ServicoEntregaRemota {
-  /// Envia um anexo da entrega (finalidade `checkout`/`depois`) e devolve o ID da mídia.
+  /// Tira foto pela câmera (finalidade `checkout`) e devolve o ID da mídia.
   Future<String?> anexarArquivoEntrega();
+
+  /// Escolhe arquivo do aparelho (PDF, JPG ou PNG, até 10 MB) e envia; devolve `(id, nome)`.
+  Future<({String id, String nome})?> anexarDocumentoEntrega();
 
   /// Envia `POST /v1/pedidos/{id}/acoes/fazer_check_out` com `registro_entrega` e/ou `anexos`.
   Future<ResultadoFim> entregarRemoto({

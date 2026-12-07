@@ -760,3 +760,177 @@ def test_registro_entrega_passa_por_limpar_texto_e_respeita_bloqueio_96(e2, monk
     assert d_cli["entrega_remota"]["registro_entrega"] == RELATO_RETIDO
     d_eq = amb.cliente.get("/v1/pedidos/ped-rem-96/disputa", headers=cab("t-mediador")).json()
     assert d_eq["entrega_remota"]["registro_entrega"] == texto_salvo
+
+
+# --- BE-REMOTO-ARQUIVO: PDF, JPG e PNG (<= 10 MB, <= 10 anexos, magic bytes, no-store) --------
+
+
+def test_entrega_remota_aceita_pdf_valida_conteudo_e_cache_no_store(e2, monkeypatch):
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    _pedido_remoto_agendado(e2, "ped-rem-pdf")
+    amb = e2.amb
+    uploads = amb.cliente.app.state.servico_uploads
+
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-pdf/acoes/fazer_check_in", json={}, headers=cab("t-prof")
+        ).status_code
+        == 200
+    )
+
+    # 1. Arquivo com extensão .pdf mas conteúdo falso (não começa com %PDF-) -> 422 no concluir
+    falso = b"MZ\x90\x00nao-eh-pdf"
+    r_ped_falso = amb.cliente.post(
+        "/v1/uploads",
+        json={
+            "destino": "depois",
+            "pedido_id": "ped-rem-pdf",
+            "content_type": "application/pdf",
+            "tamanho_bytes": len(falso),
+            "nome_arquivo": "falso.pdf",
+        },
+        headers=cab("t-prof"),
+    )
+    assert r_ped_falso.status_code == 201, r_ped_falso.text
+    sol_falso = uploads.repo.solicitacao(r_ped_falso.json()["upload_id"])
+    uploads.armazenamento.gravar(sol_falso.bucket, sol_falso.caminho, falso, "application/pdf")
+    r_conc_falso = amb.cliente.post(
+        f"/v1/uploads/{sol_falso.id}/concluir", json={}, headers=cab("t-prof")
+    )
+    assert r_conc_falso.status_code == 422, r_conc_falso.text
+
+    # 2. PDF válido via /v1/uploads + /concluir -> 200 na entrega + content_type/tamanho + no-store
+    pdf_valido = b"%PDF-1.4\n%conteudo de entrega\n%%EOF\n"
+    r_ped_ok = amb.cliente.post(
+        "/v1/uploads",
+        json={
+            "destino": "depois",
+            "pedido_id": "ped-rem-pdf",
+            "content_type": "application/pdf",
+            "tamanho_bytes": len(pdf_valido),
+            "nome_arquivo": "relatorio.pdf",
+        },
+        headers=cab("t-prof"),
+    )
+    assert r_ped_ok.status_code == 201, r_ped_ok.text
+    sol_ok = uploads.repo.solicitacao(r_ped_ok.json()["upload_id"])
+    uploads.armazenamento.gravar(sol_ok.bucket, sol_ok.caminho, pdf_valido, "application/pdf")
+    r_conc_ok = amb.cliente.post(
+        f"/v1/uploads/{sol_ok.id}/concluir", json={}, headers=cab("t-prof")
+    )
+    assert r_conc_ok.status_code == 200, r_conc_ok.text
+    midia_pdf_id = r_conc_ok.json()["midia_id"]
+
+    r_ent = amb.cliente.post(
+        "/v1/pedidos/ped-rem-pdf/acoes/fazer_check_out",
+        json={"prova": {"anexos": [midia_pdf_id]}},
+        headers=cab("t-prof"),
+    )
+    assert r_ent.status_code == 200, r_ent.text
+    assert r_ent.json()["estado"] == "em_confirmacao"
+
+    visto = amb.cliente.get("/v1/pedidos/ped-rem-pdf", headers=cab("t-cliente"))
+    assert visto.status_code == 200
+    assert visto.headers.get("cache-control") == "no-store"
+    anexo = visto.json()["entrega_remota"]["anexos"][0]
+    assert anexo["id"] == midia_pdf_id
+    assert anexo["content_type"] == "application/pdf"
+    assert anexo["tamanho_bytes"] == len(pdf_valido)
+    assert anexo["url"]
+
+    # Na disputa também retorna Cache-Control: no-store para o cliente
+    registrar_cobranca(amb.contexto.ledger.livro, "ped-rem-pdf", 10_000, "cob-rem-pdf", AGORA)
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-pdf/disputa",
+            json={"motivo": "diferente_do_combinado", "descricao": "Faltou página."},
+            headers=cab("t-cliente"),
+        ).status_code
+        == 201
+    )
+    r_disp = amb.cliente.get("/v1/pedidos/ped-rem-pdf/disputa", headers=cab("t-cliente"))
+    assert r_disp.status_code == 200
+    assert r_disp.headers.get("cache-control") == "no-store"
+
+
+def test_entrega_remota_recusa_formatos_invalidos_acima_10mb_mais_de_10_e_posse(e2, monkeypatch):
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    _pedido_remoto_agendado(e2, "ped-rem-arq")
+    amb = e2.amb
+    repo = amb.cliente.app.state.servico_uploads.repo
+
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-arq/acoes/fazer_check_in", json={}, headers=cab("t-prof")
+        ).status_code
+        == 200
+    )
+
+    def _add(mid: str, mime: str, tamanho: int, *, pid="ped-rem-arq", quem="pro-1"):
+        repo.salvar_midia(
+            Midia(
+                id=mid,
+                pedido_id=pid,
+                enviada_por=quem,
+                finalidade="depois",
+                bucket="pedido-midias",
+                storage_path=f"{pid}/{mid}",
+                mime=mime,
+                tamanho_bytes=tamanho,
+                sha256="b" * 64,
+                criada_em=AGORA,
+            )
+        )
+
+    # Formatos proibidos (WEBP e MP4) -> 422
+    _add("mid-webp", "image/webp", 500)
+    _add("mid-mp4", "video/mp4", 500)
+    for mid in ("mid-webp", "mid-mp4"):
+        r = amb.cliente.post(
+            "/v1/pedidos/ped-rem-arq/acoes/fazer_check_out",
+            json={"prova": {"anexos": [mid]}},
+            headers=cab("t-prof"),
+        )
+        assert r.status_code == 422 and "pdf, jpg ou png" in r.json()["detail"].lower(), r.text
+
+    # Acima de 10 MB -> 422
+    _add("mid-grande", "application/pdf", 10 * 1024 * 1024 + 1)
+    r_g = amb.cliente.post(
+        "/v1/pedidos/ped-rem-arq/acoes/fazer_check_out",
+        json={"prova": {"anexos": ["mid-grande"]}},
+        headers=cab("t-prof"),
+    )
+    assert r_g.status_code == 422 and "10 mb" in r_g.json()["detail"].lower(), r_g.text
+
+    # Posse: outro pedido ou outro usuário -> 422
+    _add("mid-outro-ped", "application/pdf", 1024, pid="outro-pedido")
+    _add("mid-outro-usr", "application/pdf", 1024, quem="pro-2")
+    for mid in ("mid-outro-ped", "mid-outro-usr"):
+        r_p = amb.cliente.post(
+            "/v1/pedidos/ped-rem-arq/acoes/fazer_check_out",
+            json={"prova": {"anexos": [mid]}},
+            headers=cab("t-prof"),
+        )
+        assert r_p.status_code == 422, r_p.text
+
+    # 11 anexos -> 422 (limite máximo de 10)
+    ids_11 = []
+    for i in range(11):
+        mid = f"mid-ok-{i}"
+        _add(mid, "image/png" if i % 2 == 0 else "image/jpeg", 2048)
+        ids_11.append(mid)
+    r_11 = amb.cliente.post(
+        "/v1/pedidos/ped-rem-arq/acoes/fazer_check_out",
+        json={"prova": {"anexos": ids_11}},
+        headers=cab("t-prof"),
+    )
+    assert r_11.status_code == 422, r_11.text
+
+    # 10 anexos válidos (JPG + PNG + PDF até 10 MB) -> 200
+    _add("mid-pdf-10mb", "application/pdf", 10 * 1024 * 1024)
+    r_10 = amb.cliente.post(
+        "/v1/pedidos/ped-rem-arq/acoes/fazer_check_out",
+        json={"prova": {"anexos": [*ids_11[:9], "mid-pdf-10mb"]}},
+        headers=cab("t-prof"),
+    )
+    assert r_10.status_code == 200 and r_10.json()["estado"] == "em_confirmacao", r_10.text

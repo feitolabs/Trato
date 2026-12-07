@@ -189,11 +189,29 @@ class AnexoEntregaRemota {
     required this.id,
     required this.finalidade,
     required this.url,
+    this.contentType,
+    this.nomeArquivo,
+    this.expiraEmSegundos,
+    this.obtidoEm,
   });
 
   final String id;
   final String finalidade;
   final String url;
+  final String? contentType;
+  final String? nomeArquivo;
+  final int? expiraEmSegundos;
+  final DateTime? obtidoEm;
+
+  bool get ehPdf =>
+      (contentType ?? '').toLowerCase().contains('pdf') ||
+      (nomeArquivo ?? '').toLowerCase().endsWith('.pdf') ||
+      (Uri.tryParse(url)?.path.toLowerCase().endsWith('.pdf') ?? false);
+
+  bool expiradoEm(DateTime agora) =>
+      expiraEmSegundos != null &&
+      obtidoEm != null &&
+      agora.difference(obtidoEm!).inSeconds >= expiraEmSegundos!;
 }
 
 class EntregaRemota {

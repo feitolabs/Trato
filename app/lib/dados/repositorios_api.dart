@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' as crypto;
 
 import '../auth/servico_auth.dart';
 import '../componentes/componentes.dart';
+import '../dispositivo/seletor_arquivo_entrega.dart';
 import '../dispositivo/servico_camera.dart';
 import '../telas/aditivo/aditivo.dart' show aditivoSemValor;
 import '../telas/pedidos/documentos_contratacao.dart';
@@ -3930,10 +3931,15 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
 /// Check-out: foto final + código de conclusão (ou entrega remota com texto/anexos).
 /// O app envia; o backend confere.
 class ServicoCheckOutApi implements ServicoCheckOut, ReenvioOffline, ServicoEntregaRemota {
-  ServicoCheckOutApi(this._checkIn, this._captura);
+  ServicoCheckOutApi(
+    this._checkIn,
+    this._captura, {
+    Future<({String nome, ArquivoCapturado arquivo})?> Function()? escolherArquivo,
+  }) : _escolherArquivo = escolherArquivo ?? escolherArquivoEntregaDoAparelho;
 
   final ServicoCheckInApi _checkIn;
   final CapturaCheckIn _captura;
+  final Future<({String nome, ArquivoCapturado arquivo})?> Function() _escolherArquivo;
   FotoCapturada? _foto;
 
   @override
@@ -3943,6 +3949,25 @@ class ServicoCheckOutApi implements ServicoCheckOut, ReenvioOffline, ServicoEntr
     if (foto.arquivoId != null && foto.arquivoId!.isNotEmpty) return foto.arquivoId;
     final enviada = await _checkIn._enviada(foto, FinalidadeArquivo.checkOut);
     return enviada.arquivoId;
+  }
+
+  @override
+  Future<({String id, String nome})?> anexarDocumentoEntrega() async {
+    final escolhido = await _escolherArquivo();
+    if (escolhido == null) return null;
+    final envio = _checkIn.upload;
+    if (envio == null) {
+      throw const ErroTrato(
+        TipoErro.recusado,
+        'Envio de arquivos indisponível neste modo.',
+      );
+    }
+    final enviado = await envio.enviar(
+      escolhido.arquivo,
+      FinalidadeArquivo.depois,
+      pedidoId: _checkIn.pedidoId,
+    );
+    return (id: enviado.arquivoId, nome: escolhido.nome);
   }
 
   @override

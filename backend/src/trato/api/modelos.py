@@ -300,6 +300,8 @@ class PedirRetrabalhoIn(_Entrada):
 class AnexoEntregaOut(BaseModel):
     id: str
     finalidade: str | None = None
+    content_type: str | None = None
+    tamanho_bytes: int | None = None
     url: str | None = Field(None, description="URL assinada e curta. Não guarde.")
     expira_em_segundos: int = 300
 

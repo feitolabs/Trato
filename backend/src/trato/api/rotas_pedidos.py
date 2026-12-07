@@ -13,7 +13,7 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 
@@ -409,6 +409,7 @@ def listar_pedidos(
 def ver_pedido(
     pedido_id: str,
     request: Request,
+    response: Response,
     usuario: Usuario = Depends(usuario_do_pedido_contratado),
     contexto: Contexto = Depends(obter_contexto),
 ) -> PedidoOut:
@@ -442,6 +443,8 @@ def ver_pedido(
         if pedido.remoto
         else None
     )
+    if entrega is not None and any(a.url for a in entrega.anexos):
+        response.headers["Cache-Control"] = "no-store"
     return saida.model_copy(update={"entrega_remota": entrega}) if entrega else saida
 
 
@@ -932,6 +935,7 @@ def abrir_disputa(
 def ver_disputa(
     pedido_id: str,
     request: Request,
+    response: Response,
     usuario: Usuario = Depends(usuario_do_pedido_contratado),
     contexto: Contexto = Depends(obter_contexto),
 ) -> DisputaOut:
@@ -966,6 +970,8 @@ def ver_disputa(
         else None
     )
     if entrega is not None:
+        if any(a.url for a in entrega.anexos):
+            response.headers["Cache-Control"] = "no-store"
         completa = completa.model_copy(update={"entrega_remota": entrega})
     # 9.6: o relato do cliente não segue à outra parte com o contato bloqueado; o Trato lê.
     if (

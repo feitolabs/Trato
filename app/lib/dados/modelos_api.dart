@@ -146,6 +146,10 @@ class PedidoApi {
               id: item['id'] as String,
               finalidade: (item['finalidade'] as String?) ?? 'depois',
               url: item['url'] as String,
+              contentType: item['content_type'] as String?,
+              nomeArquivo: item['nome_arquivo'] as String?,
+              expiraEmSegundos: (item['expira_em_segundos'] as num?)?.toInt(),
+              obtidoEm: DateTime.now(),
             ),
     ];
     final entrega = EntregaRemota(

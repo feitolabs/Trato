@@ -13,6 +13,7 @@ import 'erros.dart';
 enum FinalidadeArquivo {
   checkIn('checkin'),
   checkOut('checkout'),
+  depois('depois'),
   documento('verificacao'),
   selfie('verificacao'),
   notaMaterial('nota_material'),
@@ -79,19 +80,29 @@ class ServicoUploadApi implements ServicoUpload {
     FinalidadeArquivo finalidade, {
     String? pedidoId,
   }) async {
-    // Sempre sem EXIF/GPS antes de sair do aparelho (M8), mesmo que a foto venha de outro caminho.
+    // Sempre sem EXIF/GPS antes de sair do aparelho (M8) para imagens; PDFs vão sem recodificar.
     final ArquivoCapturado arquivo;
-    try {
-      arquivo = garantirSemMetadados(original);
-    } on FormatException {
-      throw const ErroTrato(TipoErro.recusado, 'Esta foto não pôde ser lida. Tire outra.');
+    if (original.mime == 'application/pdf') {
+      arquivo = original;
+    } else {
+      try {
+        arquivo = garantirSemMetadados(original);
+      } on FormatException {
+        throw const ErroTrato(TipoErro.recusado, 'Esta foto não pôde ser lida. Tire outra.');
+      }
     }
+    final extensao = switch (arquivo.mime) {
+      'application/pdf' => 'pdf',
+      'image/png' => 'png',
+      _ => 'jpg',
+    };
     final tipoDocumento = finalidade.tipoDocumento;
     final resposta = await _api.post(
       '/v1/uploads',
       corpo: {
         'destino': finalidade.codigo,
-        'nome_arquivo': '${finalidade.codigo}-${arquivo.sha256.substring(0, arquivo.sha256.length < 12 ? arquivo.sha256.length : 12)}.jpg',
+        'nome_arquivo':
+            '${finalidade.codigo}-${arquivo.sha256.substring(0, arquivo.sha256.length < 12 ? arquivo.sha256.length : 12)}.$extensao',
         'content_type': arquivo.mime,
         'tamanho_bytes': arquivo.tamanho,
         if (pedidoId != null) 'pedido_id': pedidoId,

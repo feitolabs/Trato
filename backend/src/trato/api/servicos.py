@@ -137,11 +137,15 @@ def entrega_remota_out(
     anexos: list[AnexoEntregaOut] = []
     for arquivo_id in entrega.anexos:
         finalidade = None
+        content_type = None
+        tamanho_bytes = None
         url = None
         if servico is not None:
             midia = servico.repo.midia(arquivo_id)
             if midia is not None and midia.pedido_id == pedido_id:
                 finalidade = midia.finalidade
+                content_type = midia.mime
+                tamanho_bytes = midia.tamanho_bytes
                 if incluir_urls:
                     try:
                         url = servico.armazenamento.url_leitura(
@@ -153,6 +157,8 @@ def entrega_remota_out(
             AnexoEntregaOut(
                 id=arquivo_id,
                 finalidade=finalidade,
+                content_type=content_type,
+                tamanho_bytes=tamanho_bytes,
                 url=url,
                 expira_em_segundos=URL_LEITURA_SEGUNDOS,
             )

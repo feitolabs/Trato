@@ -54,7 +54,7 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
   final _codigo = TextEditingController();
   final _justificativa = TextEditingController();
   final _registroEntrega = TextEditingController();
-  final _anexosEntrega = <String>[];
+  final _anexosEntrega = <({String id, String nome})>[];
   bool _anexando = false;
   FotoChegada? _foto;
 
@@ -156,13 +156,37 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
     try {
       final id = await entrega.anexarArquivoEntrega();
       if (mounted && id != null && id.isNotEmpty) {
-        setState(() => _anexosEntrega.add(id));
+        setState(() => _anexosEntrega.add((id: id, nome: 'Foto ${_anexosEntrega.length + 1}')));
       }
     } on ErroTrato catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);
     } on Object {
       if (mounted) {
-        setState(() => _erro = 'Não deu para enviar o anexo agora. Tente de novo.');
+        setState(() => _erro = 'Não deu para enviar a foto agora. Tente de novo.');
+      }
+    } finally {
+      if (mounted) setState(() => _anexando = false);
+    }
+  }
+
+  Future<void> _anexarDocumento() async {
+    final s = widget.servico;
+    if (s is! ServicoEntregaRemota || _anexando || _anexosEntrega.length >= 10) return;
+    final entrega = s as ServicoEntregaRemota;
+    setState(() {
+      _anexando = true;
+      _erro = null;
+    });
+    try {
+      final anexo = await entrega.anexarDocumentoEntrega();
+      if (mounted && anexo != null && anexo.id.isNotEmpty) {
+        setState(() => _anexosEntrega.add(anexo));
+      }
+    } on ErroTrato catch (e) {
+      if (mounted) setState(() => _erro = e.mensagem);
+    } on Object {
+      if (mounted) {
+        setState(() => _erro = 'Não deu para enviar o arquivo agora. Tente de novo.');
       }
     } finally {
       if (mounted) setState(() => _anexando = false);
@@ -237,7 +261,7 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
         r = s is ServicoEntregaRemota
             ? await (s as ServicoEntregaRemota).entregarRemoto(
                 registroEntrega: _registroEntrega.text.trim(),
-                anexos: List.of(_anexosEntrega),
+                anexos: [for (final a in _anexosEntrega) a.id],
               )
             : await widget.servico.finalizar(
                 '',
@@ -320,8 +344,17 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'Registro da entrega',
-              hintText: 'Descreva o que foi feito e como o cliente acessa o material.',
+              hintText: 'Descreva o que foi feito.',
             ),
+          ),
+          const SizedBox(height: EspacosTrato.x2),
+          const AvisoFaixa(
+            key: ValueKey('aviso-links-entrega'),
+            texto:
+                'Links no texto são escondidos por segurança. Para enviar documentos ou imagens, '
+                'anexe o arquivo abaixo.',
+            tipo: TipoStatus.info,
+            icone: Icons.info_outline,
           ),
           const SizedBox(height: EspacosTrato.x3),
           if (widget.servico is ServicoEntregaRemota)
@@ -329,40 +362,42 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Anexos da entrega', style: TipografiaTrato.tituloCartao),
-                            Text(
-                              _anexosEntrega.isEmpty
-                                  ? 'Opcional se houver texto (até 10 anexos)'
-                                  : '${_anexosEntrega.length} de 10 anexos enviados',
-                              style: TipografiaTrato.legenda,
-                            ),
-                          ],
+                  Text('Anexos da entrega', style: TipografiaTrato.tituloCartao),
+                  const SizedBox(height: EspacosTrato.x1),
+                  Text(
+                    _anexosEntrega.isEmpty
+                        ? 'PDF, JPG ou PNG (até 10 MB cada · até 10 anexos)'
+                        : '${_anexosEntrega.length} de 10 anexos enviados',
+                    style: TipografiaTrato.legenda,
+                  ),
+                  if (_anexosEntrega.length < 10) ...[
+                    const SizedBox(height: EspacosTrato.x3),
+                    Wrap(
+                      spacing: EspacosTrato.x4,
+                      runSpacing: EspacosTrato.x2,
+                      children: [
+                        BotaoLink(
+                          key: const ValueKey('botao-anexar-arquivo'),
+                          texto: _anexando ? 'Enviando…' : 'Anexar arquivo (PDF/JPG/PNG)',
+                          aoTocar: _anexando ? null : _anexarDocumento,
                         ),
-                      ),
-                      const SizedBox(width: EspacosTrato.x2),
-                      if (_anexosEntrega.length < 10)
                         BotaoLink(
                           key: const ValueKey('botao-anexar-entrega'),
-                          texto: _anexando ? 'Enviando…' : 'Adicionar anexo',
+                          texto: _anexando ? 'Enviando…' : 'Tirar foto',
                           aoTocar: _anexando ? null : _anexarEntrega,
                         ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                   if (_anexosEntrega.isNotEmpty) ...[
-                    const SizedBox(height: EspacosTrato.x2),
+                    const SizedBox(height: EspacosTrato.x3),
                     Wrap(
                       spacing: EspacosTrato.x2,
                       runSpacing: EspacosTrato.x2,
                       children: [
                         for (var i = 0; i < _anexosEntrega.length; i++)
                           InputChip(
-                            label: Text('Anexo ${i + 1}'),
+                            label: Text(_anexosEntrega[i].nome),
                             onDeleted: () => setState(() => _anexosEntrega.removeAt(i)),
                           ),
                       ],

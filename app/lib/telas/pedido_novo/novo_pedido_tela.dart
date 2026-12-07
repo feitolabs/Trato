@@ -263,8 +263,8 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
     if (data != null && mounted) setState(() => _dataPrazo = data);
   }
 
-  // Remoto: sem cartão de cidade/endereço; a cidade padrão vai no envio (`_cidade ?? primeira`).
-  bool get _exigeCidade => !_remoto && widget.formulario.cidades.isNotEmpty;
+  // Cidades do piloto sempre exigidas (inclusive no remoto, para o cliente escolher a cidade).
+  bool get _exigeCidade => widget.formulario.cidades.isNotEmpty;
 
   String? get _erroCidade =>
       _tentou && _exigeCidade && _cidade == null ? 'Escolha a cidade onde será o serviço.' : null;
@@ -839,7 +839,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
           ),
         ],
         const SizedBox(height: EspacosTrato.x5),
-        if (_remoto)
+        if (_remoto) ...[
           CartaoTrato(
             key: const ValueKey('cartao-atendimento-remoto'),
             child: Row(
@@ -858,11 +858,14 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
                 ),
               ],
             ),
-          )
-        else if (_exigeCidade)
+          ),
+          if (_exigeCidade) const SizedBox(height: EspacosTrato.x3),
+        ],
+        if (_exigeCidade)
           KeyedSubtree(
             key: _keyCidade,
             child: InkWell(
+              key: const ValueKey('seletor-cidade'),
               borderRadius: BorderRadius.circular(EspacosTrato.raioGrande),
               onTap: _escolherCidade,
               child: CartaoTrato(
@@ -879,7 +882,10 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
                             _cidade?.rotulo ?? 'Selecionar cidade',
                             style: TipografiaTrato.corpoForte,
                           ),
-                          Text(f.avisoEndereco, style: secundario),
+                          Text(
+                            _remoto ? 'Escolha uma cidade ativa do piloto.' : f.avisoEndereco,
+                            style: secundario,
+                          ),
                           if (_erroCidade != null) _MensagemErro(_erroCidade!),
                         ],
                       ),
@@ -890,7 +896,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
               ),
             ),
           )
-        else
+        else if (!_remoto)
           CartaoTrato(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

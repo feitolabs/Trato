@@ -37,6 +37,9 @@ def _foto_do_servidor(
 
 
 _FINALIDADES_ENTREGA_REMOTA = frozenset({"depois", "checkout", "chat", "durante"})
+_TIPOS_ENTREGA_REMOTA = frozenset({"application/pdf", "image/jpeg", "image/png"})
+_TAMANHO_MAX_ENTREGA_REMOTA = 10 * 1024 * 1024  # 10 MB
+_MAX_ANEXOS_ENTREGA_REMOTA = 10
 
 
 def validar_prova_midia(
@@ -48,6 +51,8 @@ def validar_prova_midia(
         Acao.REGISTRAR_CLIENTE_AUSENTE,
     ):
         if acao is Acao.FAZER_CHECK_OUT and isinstance(prova, ProvaCheckOut) and prova.anexos:
+            if len(prova.anexos) > _MAX_ANEXOS_ENTREGA_REMOTA:
+                raise ProvaInvalida("Envie no máximo 10 anexos na entrega remota.")
             for arquivo_id in prova.anexos:
                 midia = servico.repo.midia(arquivo_id)
                 if (
@@ -57,6 +62,11 @@ def validar_prova_midia(
                     or midia.finalidade not in _FINALIDADES_ENTREGA_REMOTA
                 ):
                     raise ProvaInvalida("Envie os anexos da entrega pelo app antes de confirmar.")
+                tipo = (midia.mime or "").split(";")[0].strip().lower()
+                if tipo not in _TIPOS_ENTREGA_REMOTA:
+                    raise ProvaInvalida("A entrega remota aceita apenas arquivos PDF, JPG ou PNG.")
+                if midia.tamanho_bytes <= 0 or midia.tamanho_bytes > _TAMANHO_MAX_ENTREGA_REMOTA:
+                    raise ProvaInvalida("Cada anexo da entrega remota pode ter no máximo 10 MB.")
         return prova  # serviço remoto: sem foto de presença nem distância
     if (
         acao in (Acao.FAZER_CHECK_IN, Acao.REGISTRAR_CLIENTE_AUSENTE)
