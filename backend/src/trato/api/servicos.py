@@ -116,13 +116,20 @@ def _ja_avaliou(contexto: Contexto, pedido: Pedido, usuario: Usuario) -> bool:
 
 
 def entrega_remota_out(
-    contexto: Contexto, request: Request | None, pedido_id: str
+    contexto: Contexto,
+    request: Request | None,
+    pedido_id: str,
+    *,
+    incluir_urls: bool = True,
+    reter_texto: bool = False,
 ) -> EntregaRemotaOut | None:
-    """Monta a entrega remota (texto + anexos com URL assinada curta) para partes/equipe."""
+    """Monta a entrega remota (texto + anexos). Para equipe, `incluir_urls=False` nos GETs
+    (URLs só saem via endpoint auditado com motivo). Em bloqueio 9.6, `reter_texto=True`."""
     ler = getattr(contexto.pedidos, "entrega_remota", None)
     entrega = ler(pedido_id) if ler else None
     if entrega is None:
         return None
+    from trato.api.cautela import RELATO_RETIDO
     from trato.api.rotas_upload import URL_LEITURA_SEGUNDOS
 
     servico = getattr(request.app.state, "servico_uploads", None) if request else None
@@ -134,12 +141,13 @@ def entrega_remota_out(
             midia = servico.repo.midia(arquivo_id)
             if midia is not None and midia.pedido_id == pedido_id:
                 finalidade = midia.finalidade
-                try:
-                    url = servico.armazenamento.url_leitura(
-                        midia.bucket, midia.storage_path, URL_LEITURA_SEGUNDOS
-                    )
-                except Exception:  # noqa: BLE001 - storage fora do ar não derruba leitura
-                    url = None
+                if incluir_urls:
+                    try:
+                        url = servico.armazenamento.url_leitura(
+                            midia.bucket, midia.storage_path, URL_LEITURA_SEGUNDOS
+                        )
+                    except Exception:  # noqa: BLE001 - storage fora do ar não derruba leitura
+                        url = None
         anexos.append(
             AnexoEntregaOut(
                 id=arquivo_id,
@@ -148,9 +156,10 @@ def entrega_remota_out(
                 expira_em_segundos=URL_LEITURA_SEGUNDOS,
             )
         )
+    texto = RELATO_RETIDO if reter_texto and entrega.registro_entrega else entrega.registro_entrega
     return EntregaRemotaOut(
         entregue_em=entrega.entregue_em,
-        registro_entrega=entrega.registro_entrega,
+        registro_entrega=texto,
         anexos=anexos,
     )
 

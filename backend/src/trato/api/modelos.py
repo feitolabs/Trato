@@ -21,6 +21,8 @@ from trato.pedidos.estados import (
     ProvaCheckOut,
     ProvaClienteAusente,
 )
+from trato.seguranca.config import obter_config_seguranca
+from trato.seguranca.texto_livre import limpar_texto
 
 
 class _Entrada(BaseModel):
@@ -230,7 +232,12 @@ class CheckOutIn(_Entrada):
             if self.justificativa and self.justificativa.strip()
             else None,
             anexos=tuple(a.strip() for a in self.anexos if a and a.strip()),
-            registro_entrega=self.registro_entrega.strip()
+            registro_entrega=(
+                limpar_texto(
+                    self.registro_entrega, "registro_entrega", 2000, obter_config_seguranca()
+                )
+                or None
+            )
             if self.registro_entrega and self.registro_entrega.strip()
             else None,
         )

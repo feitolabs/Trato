@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from trato import disputas
 from trato.api import decisao_disputa
@@ -19,6 +19,7 @@ from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admi
 from trato.api.admin.modelos import (
     AprovarDisputaIn,
     AssumirIn,
+    ComMotivo,
     DecidirDisputaIn,
     DisputaDetalheOut,
     DisputaResumoOut,
@@ -33,6 +34,7 @@ from trato.api.admin.repositorios import ResponsavelDisputa
 from trato.api.admin.rotas_pagamentos import lancamento_admin_out
 from trato.api.contexto import Contexto, obter_contexto
 from trato.api.indisponibilidade import disputa_vigente
+from trato.api.modelos import AnexoEntregaOut
 from trato.disputas import Ator, Decisao, Disputa, Estado, Resultado
 from trato.financeiro.ledger import (
     Lancamento,
@@ -182,7 +184,7 @@ def _detalhe(
     from trato.api.servicos import entrega_remota_out
 
     entrega_remota = (
-        entrega_remota_out(contexto, request, pedido_id)
+        entrega_remota_out(contexto, request, pedido_id, incluir_urls=False)
         if pedido is not None and pedido.remoto
         else None
     )
@@ -318,6 +320,44 @@ def detalhe(
     contexto: Contexto = Depends(obter_contexto),
 ) -> DisputaDetalheOut:
     return _detalhe(contexto, admin, pedido_id, _obter(contexto, pedido_id), request=request)
+
+
+@router.post(
+    "/{pedido_id}/entrega-remota/anexos",
+    response_model=list[AnexoEntregaOut],
+    summary="URLs assinadas curtas dos anexos da entrega remota (acesso auditado)",
+)
+def revelar_anexos_entrega_remota(
+    pedido_id: str,
+    corpo: ComMotivo,
+    request: Request,
+    response: Response,
+    operador: Operador = Depends(exigir(Permissao.DISPUTAS_VER)),
+    admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
+) -> list[AnexoEntregaOut]:
+    from trato.api.servicos import entrega_remota_out
+
+    pedido = contexto.pedidos.obter(pedido_id)
+    if pedido is None or not pedido.remoto:
+        raise HTTPException(404, "Pedido remoto não encontrado.")
+    entrega = entrega_remota_out(contexto, request, pedido_id, incluir_urls=True)
+    if entrega is None:
+        raise HTTPException(404, "Este pedido não tem entrega remota registrada.")
+    admin.auditoria.registrar(
+        ator_id=operador.id,
+        acao="entrega_remota.anexos_revelados",
+        entidade="pedidos",
+        entidade_id=pedido_id,
+        antes={},
+        depois={
+            "anexos": [a.id for a in entrega.anexos],
+            "expira_em_segundos": (entrega.anexos[0].expira_em_segundos if entrega.anexos else 0),
+        },
+        motivo=corpo.motivo,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return entrega.anexos
 
 
 def _efetivar(

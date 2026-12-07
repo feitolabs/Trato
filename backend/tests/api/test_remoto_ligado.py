@@ -15,6 +15,7 @@ from test_profissional_upload import e2  # noqa: F401
 from test_recorrencias import _propor, rec  # noqa: F401
 
 from trato.api.admin.memoria import PedidosAdminEmMemoria, UsuariosAdminEmMemoria
+from trato.api.admin.repositorios import FiltroAuditoria
 from trato.api.repositorios import DadosPedido
 from trato.financeiro.ledger import registrar_cobranca
 from trato.pedidos import estados
@@ -346,8 +347,9 @@ def test_execucao_remota_entrega_visivel_aviso_confirmacao_explicita_e_terceiros
             PrazosPedido(confirmacao_cliente=timedelta(hours=48)),
         )
 
-    # 8. Cliente dono e equipe veem a entrega (texto + URL curta); terceiros recebem 403
-    for token in ("t-cliente", "t-prof", "t-n1"):
+    # 8. Cliente dono e profissional veem entrega com URL; equipe vê metadados com url=None;
+    # terceiros levam 404.
+    for token in ("t-cliente", "t-prof"):
         visto = amb.cliente.get("/v1/pedidos/ped-rem-1", headers=cab(token))
         assert visto.status_code == 200, (token, visto.text)
         ent = visto.json()["entrega_remota"]
@@ -358,11 +360,17 @@ def test_execucao_remota_entrega_visivel_aviso_confirmacao_explicita_e_terceiros
         assert ent["anexos"][0]["finalidade"] == "depois"
         assert ent["anexos"][0]["url"]
 
+    visto_eq = amb.cliente.get("/v1/pedidos/ped-rem-1", headers=cab("t-n1"))
+    assert visto_eq.status_code == 200
+    assert visto_eq.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
+    assert visto_eq.json()["entrega_remota"]["anexos"][0]["id"] == "mid-entrega-1"
+    assert visto_eq.json()["entrega_remota"]["anexos"][0]["url"] is None
+
     for terceiro in ("t-outro-cliente", "t-outro-prof"):
         r_terc = amb.cliente.get("/v1/pedidos/ped-rem-1", headers=cab(terceiro))
         assert r_terc.status_code in (403, 404), (terceiro, r_terc.status_code)
 
-    # 9. Na disputa, cliente e equipe (inclusive painel admin) veem a entrega; terceiro leva 403/404
+    # 9. Na disputa: cliente vê URL; equipe vê url=None nos GETs e revela via POST auditado com motivo
     registrar_cobranca(amb.contexto.ledger.livro, "ped-rem-1", 10_000, "cob-rem-1", AGORA)
     r_disp = amb.cliente.post(
         "/v1/pedidos/ped-rem-1/disputa",
@@ -371,11 +379,15 @@ def test_execucao_remota_entrega_visivel_aviso_confirmacao_explicita_e_terceiros
     )
     assert r_disp.status_code == 201, r_disp.text
 
-    for token in ("t-cliente", "t-mediador"):
-        d_app = amb.cliente.get("/v1/pedidos/ped-rem-1/disputa", headers=cab(token))
-        assert d_app.status_code == 200, (token, d_app.text)
-        assert d_app.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
-        assert d_app.json()["entrega_remota"]["anexos"][0]["url"]
+    d_cli = amb.cliente.get("/v1/pedidos/ped-rem-1/disputa", headers=cab("t-cliente"))
+    assert d_cli.status_code == 200
+    assert d_cli.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
+    assert d_cli.json()["entrega_remota"]["anexos"][0]["url"]
+
+    d_eq = amb.cliente.get("/v1/pedidos/ped-rem-1/disputa", headers=cab("t-mediador"))
+    assert d_eq.status_code == 200
+    assert d_eq.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
+    assert d_eq.json()["entrega_remota"]["anexos"][0]["url"] is None
 
     assert amb.cliente.get(
         "/v1/pedidos/ped-rem-1/disputa", headers=cab("t-outro-cliente")
@@ -386,7 +398,40 @@ def test_execucao_remota_entrega_visivel_aviso_confirmacao_explicita_e_terceiros
     d_admin = amb.cliente.get("/v1/admin/disputas/ped-rem-1", headers=cab("t-mediador"))
     assert d_admin.status_code == 200, d_admin.text
     assert d_admin.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
-    assert d_admin.json()["entrega_remota"]["anexos"][0]["url"]
+    assert d_admin.json()["entrega_remota"]["anexos"][0]["url"] is None
+
+    # Acesso auditado aos anexos da entrega remota pela equipe
+    assert (
+        amb.cliente.post(
+            "/v1/admin/disputas/ped-rem-1/entrega-remota/anexos",
+            json={"motivo": "curto"},
+            headers=cab("t-mediador"),
+        ).status_code
+        == 422
+    )
+    assert (
+        amb.cliente.post(
+            "/v1/admin/disputas/ped-rem-1/entrega-remota/anexos",
+            json={"motivo": "Análise da disputa aberta pelo cliente."},
+            headers=cab("t-financeiro"),
+        ).status_code
+        == 403
+    )
+    r_anexos = amb.cliente.post(
+        "/v1/admin/disputas/ped-rem-1/entrega-remota/anexos",
+        json={"motivo": "Análise da disputa aberta pelo cliente."},
+        headers=cab("t-mediador"),
+    )
+    assert r_anexos.status_code == 200, r_anexos.text
+    assert r_anexos.headers.get("cache-control") == "no-store"
+    assert r_anexos.json()[0]["id"] == "mid-entrega-1"
+    assert r_anexos.json()[0]["url"]
+    assert any(
+        reg.acao == "entrega_remota.anexos_revelados"
+        and reg.entidade_id == "ped-rem-1"
+        and reg.motivo == "Análise da disputa aberta pelo cliente."
+        for reg in amb.admin.auditoria.listar(FiltroAuditoria(), 50, 0)[0]
+    )
 
 
 def test_execucao_remota_entregar_com_texto_e_cliente_confirma(e2, monkeypatch):
@@ -531,3 +576,133 @@ def test_recorrencia_remota_continua_recusada_com_chave_ligada(rec, monkeypatch)
     rec.contexto.pedidos.salvar(replace(rec.contexto.pedidos.obter("ped-1"), remoto=True))
     r = _propor(rec)
     assert r.status_code == 422 and "3.7" in r.json()["detail"], r.text
+
+
+# --- BE-REMOTO-3: _registrar_evento, limpar_texto e bloqueio 9.6 no registro_entrega ----------
+
+
+def test_registrar_evento_nao_marca_codigo_validado_no_remoto_ou_sem_codigo():
+    repo = PedidosPostgres.__new__(PedidosPostgres)
+    pid = "11111111-1111-1111-1111-111111111111"
+    ator = Ator(Papel.PROFISSIONAL, "22222222-2222-2222-2222-222222222222")
+
+    def capturar_envelope(ev: Evento) -> dict:
+        con = MagicMock()
+        repo._registrar_evento(con, pid, ev)
+        # Primeiro execute é o insert em pedido_historico; params[5] é Jsonb(envelope)
+        return con.execute.call_args_list[0].args[1][5].obj
+
+    env_rem_in = capturar_envelope(
+        Evento(
+            pid,
+            Acao.FAZER_CHECK_IN,
+            Estado.AGENDADO,
+            Estado.EM_ANDAMENTO,
+            ator,
+            AGORA,
+            ProvaCheckIn(remoto_simplificado=True),
+        )
+    )
+    assert "codigo_validado" not in env_rem_in["dados"]
+    assert "codigo_inicio" not in env_rem_in["dados"]
+
+    env_rem_out = capturar_envelope(
+        Evento(
+            pid,
+            Acao.FAZER_CHECK_OUT,
+            Estado.EM_ANDAMENTO,
+            Estado.EM_CONFIRMACAO,
+            ator,
+            AGORA,
+            ProvaCheckOut(registro_entrega="Entregue.", sem_codigo=True, remoto_simplificado=True),
+        )
+    )
+    assert "codigo_validado" not in env_rem_out["dados"]
+    assert "codigo_conclusao" not in env_rem_out["dados"]
+
+    env_sem_cod = capturar_envelope(
+        Evento(
+            pid,
+            Acao.FAZER_CHECK_OUT,
+            Estado.EM_ANDAMENTO,
+            Estado.EM_CONFIRMACAO,
+            ator,
+            AGORA,
+            ProvaCheckOut(sem_codigo=True, justificativa="Cliente sem celular."),
+        )
+    )
+    assert "codigo_validado" not in env_sem_cod["dados"]
+
+    env_presencial = capturar_envelope(
+        Evento(
+            pid,
+            Acao.FAZER_CHECK_IN,
+            Estado.AGENDADO,
+            Estado.EM_ANDAMENTO,
+            ator,
+            AGORA,
+            ProvaCheckIn(codigo_inicio="1234"),
+        )
+    )
+    assert env_presencial["dados"]["codigo_validado"] is True
+    assert "codigo_inicio" not in env_presencial["dados"]
+
+
+def test_registro_entrega_passa_por_limpar_texto_e_respeita_bloqueio_96(e2, monkeypatch):
+    from trato.api.cautela import RELATO_RETIDO
+
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    _pedido_remoto_agendado(e2, "ped-rem-96")
+    amb = e2.amb
+
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-96/acoes/fazer_check_in", json={}, headers=cab("t-prof")
+        ).status_code
+        == 200
+    )
+    r_ent = amb.cliente.post(
+        "/v1/pedidos/ped-rem-96/acoes/fazer_check_out",
+        json={
+            "prova": {
+                "registro_entrega": "Concluído! Me chame em 31 99999-8888 ou teste@exemplo.com."
+            }
+        },
+        headers=cab("t-prof"),
+    )
+    assert r_ent.status_code == 200, r_ent.text
+
+    # 1. Contato mascarado na gravação pelo limpar_texto
+    visto = amb.cliente.get("/v1/pedidos/ped-rem-96", headers=cab("t-cliente")).json()
+    texto_salvo = visto["entrega_remota"]["registro_entrega"]
+    assert "99999-8888" not in texto_salvo and "teste@exemplo.com" not in texto_salvo
+
+    # 2. Bloqueio de contato 9.6: cliente vê RELATO_RETIDO; profissional e equipe veem o texto
+    monkeypatch.setattr(
+        amb.contexto.incidentes,
+        "pedidos_sob_medida",
+        lambda medida: ["ped-rem-96"] if medida == "bloquear_contato" else [],
+    )
+    visto_cli = amb.cliente.get("/v1/pedidos/ped-rem-96", headers=cab("t-cliente")).json()
+    assert visto_cli["entrega_remota"]["registro_entrega"] == RELATO_RETIDO
+
+    visto_pro = amb.cliente.get("/v1/pedidos/ped-rem-96", headers=cab("t-prof")).json()
+    assert visto_pro["entrega_remota"]["registro_entrega"] == texto_salvo
+
+    visto_eq = amb.cliente.get("/v1/pedidos/ped-rem-96", headers=cab("t-n1")).json()
+    assert visto_eq["entrega_remota"]["registro_entrega"] == texto_salvo
+
+    # Também retido na leitura da disputa pelo cliente, mas visível à equipe
+    registrar_cobranca(amb.contexto.ledger.livro, "ped-rem-96", 10_000, "cob-rem-96", AGORA)
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-96/disputa",
+            json={"motivo": "diferente_do_combinado", "descricao": "Problema."},
+            headers=cab("t-cliente"),
+        ).status_code
+        == 201
+    )
+    d_cli = amb.cliente.get("/v1/pedidos/ped-rem-96/disputa", headers=cab("t-cliente")).json()
+    assert d_cli["entrega_remota"]["registro_entrega"] == RELATO_RETIDO
+    d_eq = amb.cliente.get("/v1/pedidos/ped-rem-96/disputa", headers=cab("t-mediador")).json()
+    assert d_eq["entrega_remota"]["registro_entrega"] == texto_salvo

@@ -426,7 +426,22 @@ def ver_pedido(
     saida = pedido_out_completo(
         contexto, pedido, usuario, ja_avaliou, categorias=nomes_de_categorias(request)
     )
-    entrega = entrega_remota_out(contexto, request, pedido.id) if pedido.remoto else None
+    reter_texto = bool(
+        pedido.profissional_id
+        and usuario.id == pedido.cliente_id
+        and contato_bloqueado(contexto, pedido.cliente_id, pedido.profissional_id)
+    )
+    entrega = (
+        entrega_remota_out(
+            contexto,
+            request,
+            pedido.id,
+            incluir_urls=usuario.papel is not PapelUsuario.EQUIPE,
+            reter_texto=reter_texto,
+        )
+        if pedido.remoto
+        else None
+    )
     return saida.model_copy(update={"entrega_remota": entrega}) if entrega else saida
 
 
@@ -933,8 +948,20 @@ def ver_disputa(
         raise HTTPException(404, "Este pedido não tem disputa.")
     completa = _disputa_completa(contexto, pedido_id, disputa)
     pedido = contexto.pedidos.obter(pedido_id)
+    reter_entrega = bool(
+        pedido is not None
+        and pedido.profissional_id
+        and usuario.id == pedido.cliente_id
+        and contato_bloqueado(contexto, pedido.cliente_id, pedido.profissional_id)
+    )
     entrega = (
-        entrega_remota_out(contexto, request, pedido.id)
+        entrega_remota_out(
+            contexto,
+            request,
+            pedido.id,
+            incluir_urls=usuario.papel is not PapelUsuario.EQUIPE,
+            reter_texto=reter_entrega,
+        )
         if pedido is not None and pedido.remoto
         else None
     )

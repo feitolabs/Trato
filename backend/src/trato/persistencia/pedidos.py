@@ -661,7 +661,11 @@ class PedidosPostgres:
         ator_id = None if sistema else exigir_uuid(ev.ator.id, "ator")
         dados = para_json(ev.prova)
         if isinstance(dados, dict):
-            if any(k in dados for k in _SEGREDOS_DA_PROVA):
+            if (
+                any(k in dados for k in _SEGREDOS_DA_PROVA)
+                and not dados.get("remoto_simplificado")
+                and not dados.get("sem_codigo")
+            ):
                 dados["codigo_validado"] = True
             for chave in _SEGREDOS_DA_PROVA:  # o código nunca é gravado em claro
                 dados.pop(chave, None)
