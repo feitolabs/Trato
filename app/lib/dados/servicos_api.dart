@@ -616,7 +616,7 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
         urlsDasFotos[portfolio[i]] = urlsResolvidas[i];
       }
     }
-    return DadosCadastroProfissional(
+    final resultado = DadosCadastroProfissional(
       urlsDasFotos: urlsDasFotos,
       nome: '',
       sobre: (p['bio'] as String?) ?? '',
@@ -635,7 +635,14 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
           (p['nivel_verificacao'] as String?) == 'verificado' ||
           const {'enviada', 'em_analise', 'aprovada'}.contains(p['status_verificacao']),
     );
+    _perfilCarregado = resultado;
+    return resultado;
   }
+
+  DadosCadastroProfissional? _perfilCarregado;
+
+  static bool _mesmoConjunto(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
 
   /// Foto escolhida no celular (caminho de arquivo) sobe como foto de portfólio e vira
   /// `[Foto:<id>]`, que qualquer aparelho consegue abrir. O que já é `[Foto:...]` fica como está.
@@ -741,15 +748,21 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
 
   @override
   Future<void> salvar(DadosCadastroProfissional dados) async {
-    final categoriasIds = [
-      for (final c in dados.categorias) _resolverCategoriaId(c),
-    ];
-    final cidadeId = _resolverCidadeId(dados.cidade);
-    // A tela pede só a cidade: sem `bairro`, o profissional atende a cidade inteira. O nome da
-    // cidade não pode ir como bairro, porque o filtro de pedidos abertos compara bairro exato.
-    final regioes = [
-      {'cidade_id': cidadeId},
-    ];
+    // Edição (sem CNPJ): só omite um campo quando o perfil carregado já era vazio (ou categorias
+    // não mudaram). Se tinha dados e a pessoa esvaziou, manda a lista vazia para atualizar no servidor.
+    final edicao = dados.cnpj.replaceAll(RegExp(r'\D'), '').isEmpty;
+    final carregado = _perfilCarregado;
+    final enviarCategorias = !edicao
+        ? true
+        : (dados.enviarCategorias ??
+            (carregado != null
+                ? !_mesmoConjunto(carregado.categorias, dados.categorias)
+                : dados.categorias.isNotEmpty));
+    final enviarRegioes = !edicao
+        ? true
+        : (dados.enviarRegioes ??
+            (dados.cidade.trim().isNotEmpty ||
+                (carregado != null && carregado.cidade.trim().isNotEmpty)));
     final disponibilidade = <Map<String, Object>>[
       for (final d in dados.dias)
         if (_diaParaIndice.containsKey(d))
@@ -761,6 +774,22 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
                 'fim': _periodoParaJanela[p]!.$2,
               },
     ];
+    final enviarDisponibilidade = !edicao
+        ? true
+        : (dados.enviarDisponibilidade ??
+            (disponibilidade.isNotEmpty ||
+                (carregado != null && carregado.dias.isNotEmpty && carregado.periodos.isNotEmpty)));
+    final categoriasIds = enviarCategorias
+        ? [for (final c in dados.categorias) _resolverCategoriaId(c)]
+        : const <String>[];
+    final cidadeId = !enviarRegioes || (edicao && dados.cidade.trim().isEmpty)
+        ? null
+        : _resolverCidadeId(dados.cidade);
+    // A tela pede só a cidade: sem `bairro`, o profissional atende a cidade inteira. O nome da
+    // cidade não pode ir como bairro, porque o filtro de pedidos abertos compara bairro exato.
+    final regioes = [
+      if (cidadeId != null) {'cidade_id': cidadeId},
+    ];
     final referencias = await _enviarFotosDoPortfolio(dados.portfolio);
     final portfolio = [
       for (var i = 0; i < referencias.length; i++)
@@ -770,9 +799,9 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
         },
     ];
     final corpo = <String, Object?>{
-      'categorias': categoriasIds,
-      'regioes': regioes,
-      'disponibilidade': disponibilidade,
+      if (enviarCategorias) 'categorias': categoriasIds,
+      if (enviarRegioes) 'regioes': regioes,
+      if (enviarDisponibilidade) 'disponibilidade': disponibilidade,
       'bio': dados.sobre.trim(),
       'portfolio': portfolio,
       'atende_presencial': dados.atendePresencial,

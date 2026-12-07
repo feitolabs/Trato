@@ -107,46 +107,9 @@ class _InicioProfissionalTelaState extends State<InicioProfissionalTela> {
               ),
               if (widget.aoAbrirNotificacoes != null) ...[
                 const SizedBox(width: EspacosTrato.x2),
-                Builder(
-                  builder: (context) {
-                    final c = context.cores;
-                    final naoLidas = dados.notificacoesNaoLidas;
-                    final icone = Icon(Icons.notifications_none, color: c.texto);
-                    final botao = Material(
-                      color: c.superficie,
-                      shape: CircleBorder(side: BorderSide(color: c.borda)),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: widget.aoAbrirNotificacoes,
-                        child: SizedBox.square(
-                          dimension: 48,
-                          child: Center(child: icone),
-                        ),
-                      ),
-                    );
-                    return Semantics(
-                      button: true,
-                      label: 'Notificações',
-                      value: naoLidas > 0 ? '$naoLidas não lidas' : null,
-                      excludeSemantics: true,
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          top: EspacosTrato.x1,
-                          right: EspacosTrato.x1,
-                        ),
-                        child: naoLidas > 0
-                            ? Badge.count(
-                                count: naoLidas,
-                                maxCount: 99,
-                                offset: const Offset(-2, -2),
-                                backgroundColor: c.laranja,
-                                textColor: CoresTrato.petroleo,
-                                child: botao,
-                              )
-                            : botao,
-                      ),
-                    );
-                  },
+                SinoNotificacoes(
+                  aoTocar: widget.aoAbrirNotificacoes,
+                  naoLidas: dados.notificacoesNaoLidas,
                 ),
               ],
             ],

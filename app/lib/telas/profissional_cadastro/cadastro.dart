@@ -39,6 +39,9 @@ class DadosCadastroProfissional {
     this.urlsDasFotos = const {},
     this.categoriasTravadas = false,
     this.cnpj = '',
+    this.enviarCategorias,
+    this.enviarRegioes,
+    this.enviarDisponibilidade,
   });
 
   /// Categorias já vinculadas à verificação (não podem ser alteradas sem nova verificação).
@@ -58,6 +61,9 @@ class DadosCadastroProfissional {
         urlsDasFotos: urlsDasFotos,
         categoriasTravadas: valor,
         cnpj: cnpj,
+        enviarCategorias: enviarCategorias,
+        enviarRegioes: enviarRegioes,
+        enviarDisponibilidade: enviarDisponibilidade,
       );
 
   /// Para mostrar na edição as fotos já enviadas: `[Foto:id]` → URL assinada da imagem.
@@ -69,6 +75,12 @@ class DadosCadastroProfissional {
 
   /// CNPJ do MEI, só dígitos. Obrigatório no cadastro novo; vazio na edição (o servidor decide).
   final String cnpj;
+
+  /// No PATCH de edição, indica se cada lista deve ir no corpo (`false` = omitir, `true` = enviar,
+  /// inclusive vazia se a pessoa limpou; `null` = serviço decide pelo perfil carregado).
+  final bool? enviarCategorias;
+  final bool? enviarRegioes;
+  final bool? enviarDisponibilidade;
 
   final String nome;
   final String sobre;

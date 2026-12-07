@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:trato/componentes/componentes.dart';
 import 'package:trato/dados/cliente_api.dart';
 import 'package:trato/dados/repositorios_api.dart';
 import 'package:trato/dados/sessao.dart';
@@ -214,9 +215,10 @@ void main() {
       final rectTexto = tester.getRect(badgeTexto);
       expect(rectTexto.right, lessThanOrEqualTo(360));
       expect(rectTexto.top, greaterThanOrEqualTo(0));
-      // O Badge deve envolver o botão circular (fora do CircleBorder, para não recortar).
-      final badge = find.byType(Badge);
-      expect(find.descendant(of: badge, matching: find.byType(InkWell)), findsOneWidget);
+      // O selo fica fora do CircleBorder do botão, para não recortar.
+      final sino = find.byType(SinoNotificacoes);
+      expect(sino, findsOneWidget);
+      expect(find.descendant(of: sino, matching: find.byType(InkWell)), findsOneWidget);
     });
   });
 

@@ -630,6 +630,7 @@ class RepositorioPedidosApi
       }
     }
     Aditivo? aditivoPendente;
+    Aditivo? aditivoAprovado;
     final aditivos = <ItemResumoAditivo>[];
     var aditivosPagos = 0;
     if (aditivosBruto is List) {
@@ -644,6 +645,13 @@ class RepositorioPedidosApi
             titulo: 'Aditivo proposto',
             valorCentavos: valor,
             descricao: desc,
+          );
+        } else if (estado == 'aprovado' && !semValor && aditivoAprovado == null) {
+          aditivoAprovado = Aditivo(
+            titulo: 'Aditivo',
+            valorCentavos: valor,
+            descricao: desc,
+            estado: EstadoAditivo.aprovado,
           );
         }
         if (estado == 'pago') aditivosPagos += valor;
@@ -741,7 +749,7 @@ class RepositorioPedidosApi
       visita: pedido.janelaRotulo,
       prazoConfirmacao: prazoConfirmacao,
       etapas: etapas,
-      aditivo: aditivoPendente,
+      aditivo: aditivoPendente ?? aditivoAprovado,
       aditivos: aditivos,
       notas: notas,
       orcamentoCentavos: orcamentoCentavos,

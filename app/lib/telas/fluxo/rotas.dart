@@ -4404,6 +4404,7 @@ abstract final class RotasTrato {
                 ResponderAditivoTela(
                   servico: servicoAditivo,
                   aditivoId: pedidoId,
+                  aoResponder: (_) => pedidosMudaram.value++,
                   // Aprovou: o cliente paga a cobrança do aditivo (a do pedido já foi paga).
                   aoCobrancaCriada: (cobranca) => _pagarAditivo(context, pedidoId, cobranca),
                 ),

@@ -65,8 +65,9 @@ class InicioTela extends StatelessWidget {
                   children: [
                     Text(
                       nome.isEmpty ? 'Olá' : 'Olá, $nome',
-                      style: TipografiaTrato.corpoPequeno
-                          .copyWith(color: context.cores.textoSecundario),
+                      style: TipografiaTrato.corpoPequeno.copyWith(
+                        color: context.cores.textoSecundario,
+                      ),
                     ),
                     const SizedBox(height: EspacosTrato.x1),
                     Text('O que você precisa hoje?', style: TipografiaTrato.tituloGrande),
@@ -74,10 +75,7 @@ class InicioTela extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: EspacosTrato.x3),
-              _BotaoSino(
-                aoTocar: aoAbrirNotificacoes,
-                naoLidas: dados?.notificacoesNaoLidas ?? 0,
-              ),
+              _BotaoSino(aoTocar: aoAbrirNotificacoes, naoLidas: dados?.notificacoesNaoLidas ?? 0),
             ],
           ),
           const SizedBox(height: EspacosTrato.x6),
@@ -98,10 +96,7 @@ class InicioTela extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const ChipStatus(
-                  texto: 'Orçamento grátis · 0% de taxa',
-                  tipo: TipoStatus.destaque,
-                ),
+                const ChipStatus(texto: 'Orçamento grátis · 0% de taxa', tipo: TipoStatus.destaque),
                 const SizedBox(height: EspacosTrato.x3),
                 Text(
                   'Descreva o problema',
@@ -115,10 +110,7 @@ class InicioTela extends StatelessWidget {
                   style: TipografiaTrato.corpo.copyWith(color: CoresTrato.creme),
                 ),
                 const SizedBox(height: EspacosTrato.x5),
-                BotaoSecundario(
-                  texto: 'Pedir orçamento',
-                  aoTocar: aoNovoPedido,
-                ),
+                BotaoSecundario(texto: 'Pedir orçamento', aoTocar: aoNovoPedido),
               ],
             ),
           ),
@@ -183,39 +175,7 @@ class _BotaoSino extends StatelessWidget {
   final int naoLidas;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.cores;
-    final icone = Icon(Icons.notifications_none, color: c.texto);
-    final botao = Material(
-      color: c.superficie,
-      shape: CircleBorder(side: BorderSide(color: c.borda)),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: aoTocar,
-        child: SizedBox.square(dimension: 48, child: Center(child: icone)),
-      ),
-    );
-    return Semantics(
-      button: true,
-      label: 'Notificações',
-      value: naoLidas > 0 ? '$naoLidas não lidas' : null,
-      excludeSemantics: true,
-      // Folga em cima e à direita: com fonte grande o selo passa da borda do botão e não pode cortar.
-      child: Padding(
-        padding: const EdgeInsets.only(top: EspacosTrato.x1, right: EspacosTrato.x1),
-        child: naoLidas > 0
-            ? Badge.count(
-                count: naoLidas,
-                maxCount: 99,
-                offset: const Offset(-2, -2),
-                backgroundColor: c.laranja,
-                textColor: CoresTrato.petroleo,
-                child: botao,
-              )
-            : botao,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SinoNotificacoes(aoTocar: aoTocar, naoLidas: naoLidas);
 }
 
 /// 4 categorias por linha. O rótulo encolhe em vez de quebrar.

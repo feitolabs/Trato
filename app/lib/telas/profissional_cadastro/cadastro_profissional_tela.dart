@@ -192,14 +192,22 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
     return null;
   }
 
+  bool get _categoriasIguaisAoSalvo =>
+      _atual != null &&
+      _atual.categorias.length == _categorias.length &&
+      _atual.categorias.containsAll(_categorias);
+
   String? get _erroCategorias {
+    if (_modoEdicao) {
+      // Perfil que já tinha categorias não pode salvar vazio calado; se já veio vazio, omite.
+      if (_categorias.isEmpty && (_atual == null || _atual.categorias.isNotEmpty)) {
+        return 'Escolha pelo menos uma categoria.';
+      }
+      // Demais regras (ex.: limite de 10) ficam com o servidor, que devolve 422 junto do campo.
+      return null;
+    }
     if (_categorias.isEmpty) return 'Escolha pelo menos uma categoria.';
-    final travadas = _modoEdicao && (_atual?.categoriasTravadas ?? false);
-    // Perfil antigo com mais de 10 pode reenviar o mesmo conjunto: o servidor aceita.
-    final igualAoSalvo = _atual != null &&
-        _atual.categorias.length == _categorias.length &&
-        _atual.categorias.containsAll(_categorias);
-    if (!travadas && !igualAoSalvo && _categorias.length > _maxCategorias) {
+    if (_categorias.length > _maxCategorias) {
       final sobra = _categorias.length - _maxCategorias;
       return 'Você marcou ${_categorias.length} categorias e o máximo é $_maxCategorias. '
           'Desmarque $sobra ${sobra == 1 ? 'categoria' : 'categorias'} para salvar.';
@@ -220,11 +228,23 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
     });
   }
 
-  String? get _erroCidade => _cidade == null ? 'Escolha a cidade onde você atende.' : null;
+  String? get _erroCidade =>
+      _modoEdicao || _cidade != null ? null : 'Escolha a cidade onde você atende.';
 
-  String? get _erroDias => _dias.isEmpty ? 'Escolha pelo menos um dia.' : null;
+  // Na edição, pode deixar sem horários (ambos vazios), mas não dia sem período nem período sem dia.
+  String? get _erroDias {
+    if (_modoEdicao) {
+      return _dias.isEmpty && _periodos.isNotEmpty ? 'Escolha pelo menos um dia.' : null;
+    }
+    return _dias.isEmpty ? 'Escolha pelo menos um dia.' : null;
+  }
 
-  String? get _erroPeriodos => _periodos.isEmpty ? 'Escolha pelo menos um período.' : null;
+  String? get _erroPeriodos {
+    if (_modoEdicao) {
+      return _periodos.isEmpty && _dias.isNotEmpty ? 'Escolha pelo menos um período.' : null;
+    }
+    return _periodos.isEmpty ? 'Escolha pelo menos um período.' : null;
+  }
 
   bool get _passo1Valido => _erroNome == null && _erroCnpj == null;
 
@@ -334,13 +354,18 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
     }
 
     setState(() => _enviando = true);
+    final tinhaCidade = _atual != null && _atual.cidade.trim().isNotEmpty;
+    final temCidade = (_cidade ?? '').trim().isNotEmpty;
+    final tinhaDisponibilidade =
+        _atual != null && _atual.dias.isNotEmpty && _atual.periodos.isNotEmpty;
+    final temDisponibilidade = _dias.isNotEmpty && _periodos.isNotEmpty;
     try {
       await widget.servico.salvar(DadosCadastroProfissional(
         nome: _nome.text.trim(),
         cnpj: soDigitosCnpj(_cnpj.text),
         sobre: _sobre.text.trim(),
         categorias: {..._categorias},
-        cidade: _cidade!,
+        cidade: _cidade ?? '',
         raioKm: _raio,
         dias: {..._dias},
         periodos: {..._periodos},
@@ -348,6 +373,9 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         // Termos 3.7: só serviço no imóvel informado no pedido; não há atendimento remoto.
         atendePresencial: true,
         atendeRemoto: false,
+        enviarCategorias: !_modoEdicao || !_categoriasIguaisAoSalvo,
+        enviarRegioes: !_modoEdicao || temCidade || tinhaCidade,
+        enviarDisponibilidade: !_modoEdicao || temDisponibilidade || tinhaDisponibilidade,
       ));
       if (!mounted) return;
       setState(() => _enviando = false);

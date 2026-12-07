@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:trato/dados/cliente_api.dart';
 import 'package:trato/dados/erros.dart';
 import 'package:trato/dados/repositorios_api.dart';
+import 'package:trato/dados/servicos_api.dart';
 import 'package:trato/dados/sessao.dart';
 import 'package:trato/telas/aditivo/aditivo.dart';
 import 'package:trato/telas/aditivo/responder_aditivo_tela.dart';
@@ -125,6 +126,75 @@ void main() {
       await _tocar(t, find.text('Dados básicos'));
       await _tocar(t, find.text('Salvar alterações'));
       expect(servico.salvou, 1);
+    });
+
+    testWidgets(
+        'APP-SINO-E-SALVAR: edição com 23 categorias e sem dias/períodos/cidade salva sem bloquear',
+        (t) async {
+      final atual = DadosCadastroProfissional(
+        nome: 'Carlos Almeida',
+        sobre: 'Bio antiga',
+        categorias: {for (var i = 0; i < 23; i++) 'Categoria ${i.toString().padLeft(3, '0')}'},
+        cidade: '',
+        raioKm: 0,
+        dias: const {},
+        periodos: const {},
+        portfolio: const [],
+      );
+      final servico = _Cadastro(atual: atual);
+      await _abrir(t, CadastroProfissionalTela(servico: servico, edicao: true, aoConcluir: () {}));
+      await _tocar(t, find.text('Dados básicos'));
+      await _tocar(t, find.text('Salvar alterações'));
+      expect(servico.salvou, 1);
+      expect(find.textContaining('Escolha pelo menos um dia'), findsNothing);
+      expect(find.textContaining('Escolha pelo menos um período'), findsNothing);
+    });
+
+    testWidgets('APP-SINO-E-SALVAR: na edição, nome inválido mostra erro claro do campo',
+        (t) async {
+      final servico = _Cadastro(atual: _perfilAntigo(23));
+      await _abrir(t, CadastroProfissionalTela(servico: servico, edicao: true, aoConcluir: () {}));
+      await _tocar(t, find.text('Dados básicos'));
+      await t.enterText(find.byType(TextField).first, 'Ab');
+      await _tocar(t, find.text('Salvar alterações'));
+      expect(servico.salvou, 0);
+      expect(find.text('Informe seu nome completo (mínimo 3 letras).'), findsOneWidget);
+    });
+
+    test('APP-SINO-E-SALVAR: PATCH na edição omite regioes/disponibilidade vazios e envia bio',
+        () async {
+      Map<String, Object?>? corpoEnviado;
+      final api = ClienteApi(
+        urlBase: 'https://api.teste',
+        sessao: SessaoTrato()..entrar('t'),
+        cliente: MockClient((r) async {
+          if (r.method == 'PATCH' && r.url.path == '/v1/profissional/perfil') {
+            corpoEnviado = jsonDecode(r.body) as Map<String, Object?>;
+            return http.Response.bytes(utf8.encode('{}'), 200,
+                headers: const {'content-type': 'application/json'});
+          }
+          if (r.method == 'PATCH' && r.url.path == '/v1/me') {
+            return http.Response.bytes(utf8.encode('{}'), 200,
+                headers: const {'content-type': 'application/json'});
+          }
+          return http.Response('unexpected ${r.method} ${r.url.path}', 500);
+        }),
+      );
+      await ServicoCadastroProfissionalApi(api).salvar(const DadosCadastroProfissional(
+        nome: 'Carlos Almeida',
+        sobre: 'Nova bio',
+        categorias: {},
+        cidade: '',
+        raioKm: 0,
+        dias: {},
+        periodos: {},
+        portfolio: [],
+      ));
+      expect(corpoEnviado, isNotNull);
+      expect(corpoEnviado!['bio'], 'Nova bio');
+      expect(corpoEnviado!.containsKey('regioes'), isFalse);
+      expect(corpoEnviado!.containsKey('disponibilidade'), isFalse);
+      expect(corpoEnviado!.containsKey('categorias'), isFalse);
     });
   });
 
