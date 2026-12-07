@@ -79,6 +79,7 @@ from trato.api.rotas_upload import urls_fotos_do_pedido
 from trato.api.servicos import (
     ator_de,
     carregar_pedido,
+    entrega_remota_out,
     nomes_de_categorias,
     pedido_out,
     pedido_out_completo,
@@ -179,7 +180,14 @@ def _montar_prova(
             raise estados.ProvaInvalida(f"Para {estados.REGRAS[acao].rotulo} não se envia prova.")
         return None
     prova = _validar(modelo, bruto).para_regra()
-    if pedido.remoto and remoto_ligado() and acao in (Acao.FAZER_CHECK_IN, Acao.FAZER_CHECK_OUT):
+    if (
+        pedido.remoto
+        and pedido.remoto_fluxo_novo
+        and remoto_ligado()
+        and acao in (Acao.FAZER_CHECK_IN, Acao.FAZER_CHECK_OUT)
+    ):
+        if acao is Acao.FAZER_CHECK_OUT:
+            return replace(prova, remoto_simplificado=True, sem_codigo=True)
         return replace(prova, remoto_simplificado=True)
     return prova
 
@@ -262,17 +270,21 @@ def _exigir_modalidade_e_endereco(
         if not contexto.pedidos.categoria_aceita_remoto(dados.categoria_id):
             raise HTTPException(422, "Esta categoria não aceita atendimento remoto.")
         modulo = getattr(request.app.state, "modulo_profissional", None) if request else None
-        if modulo is not None:
-            cidades = modulo.catalogo.cidades_ativas()
-            if dados.cidade_id not in cidades:
-                raise HTTPException(
-                    422,
-                    "O atendimento remoto está disponível apenas nas cidades ativas do piloto.",
-                )
-            if dados.profissional_convidado_id:
-                perfil = modulo.repo.obter(dados.profissional_convidado_id)
-                if perfil is None or not perfil.atende_remoto:
-                    raise HTTPException(422, "Este profissional não atende serviços remotos.")
+        if modulo is None:
+            raise HTTPException(
+                503,
+                "Validação de atendimento remoto indisponível no momento. Tente novamente.",
+            )
+        cidades = modulo.catalogo.cidades_ativas()
+        if dados.cidade_id not in cidades:
+            raise HTTPException(
+                422,
+                "O atendimento remoto está disponível apenas nas cidades ativas do piloto.",
+            )
+        if dados.profissional_convidado_id:
+            perfil = modulo.repo.obter(dados.profissional_convidado_id)
+            if perfil is None or not perfil.atende_remoto:
+                raise HTTPException(422, "Este profissional não atende serviços remotos.")
         return
     e = dados.endereco
     faltam = [
@@ -318,7 +330,7 @@ def abrir_pedido(
         _exigir_modalidade_e_endereco(dados, contexto, request)
         if dados.modalidade == "remoto":
             dados = replace(dados, endereco=None, local_aprox_lat=None, local_aprox_lng=None)
-            pedido = replace(pedido, remoto=True)
+            pedido = replace(pedido, remoto=True, remoto_fluxo_novo=True)
         _exigir_respostas(dados, contexto)
         _exigir_dentro_do_teto(dados, contexto)
     if dados is not None:  # M9: limite e mascaramento de contato no texto livre
@@ -411,9 +423,11 @@ def ver_pedido(
             else "profissional_para_cliente"
         )
         ja_avaliou = contexto.avaliacoes.obter(pedido.id, direcao) is not None
-    return pedido_out_completo(
+    saida = pedido_out_completo(
         contexto, pedido, usuario, ja_avaliou, categorias=nomes_de_categorias(request)
     )
+    entrega = entrega_remota_out(contexto, request, pedido.id) if pedido.remoto else None
+    return saida.model_copy(update={"entrega_remota": entrega}) if entrega else saida
 
 
 def _dados_out(
@@ -597,7 +611,12 @@ def mudar_estado(
         and not getattr(prova, "remoto_simplificado", False)
     )
     # Execução remota (TRATO_REMOTO_LIGADO): repetição idempotente de Iniciar e Entregar.
-    if pedido.remoto and remoto_ligado() and usuario.id == pedido.profissional_id:
+    if (
+        pedido.remoto
+        and pedido.remoto_fluxo_novo
+        and remoto_ligado()
+        and usuario.id == pedido.profissional_id
+    ):
         if acao is Acao.FAZER_CHECK_IN and pedido.estado is Estado.EM_ANDAMENTO:
             return pedido_out(pedido, usuario)
         if acao is Acao.FAZER_CHECK_OUT and pedido.estado is Estado.EM_CONFIRMACAO:
@@ -731,6 +750,7 @@ def mudar_estado(
                 )
                 or (
                     atual.remoto
+                    and atual.remoto_fluxo_novo
                     and remoto_ligado()
                     and atual.profissional_id == usuario.id
                     and (
@@ -913,6 +933,13 @@ def ver_disputa(
         raise HTTPException(404, "Este pedido não tem disputa.")
     completa = _disputa_completa(contexto, pedido_id, disputa)
     pedido = contexto.pedidos.obter(pedido_id)
+    entrega = (
+        entrega_remota_out(contexto, request, pedido.id)
+        if pedido is not None and pedido.remoto
+        else None
+    )
+    if entrega is not None:
+        completa = completa.model_copy(update={"entrega_remota": entrega})
     # 9.6: o relato do cliente não segue à outra parte com o contato bloqueado; o Trato lê.
     if (
         completa.descricao
@@ -1239,7 +1266,8 @@ def substituir_pedido(
                 if dados_orig is not None
                 else None
             )
-            if dados_copia is not None and dados_copia.modalidade == "remoto":
+            remoto_copia = bool(dados_copia is not None and dados_copia.modalidade == "remoto")
+            if remoto_copia and remoto_ligado():
                 _exigir_modalidade_e_endereco(dados_copia, contexto, request)
                 dados_copia = replace(
                     dados_copia, endereco=None, local_aprox_lat=None, local_aprox_lng=None
@@ -1249,7 +1277,8 @@ def substituir_pedido(
                     uuid.uuid4().hex, Ator(Papel.CLIENTE, usuario.id), contexto.agora()
                 ),
                 substitui_pedido_id=original.id,
-                remoto=bool(dados_copia is not None and dados_copia.modalidade == "remoto"),
+                remoto=remoto_copia,
+                remoto_fluxo_novo=remoto_copia and remoto_ligado(),
             )
             gravado = contexto.pedidos.salvar(novo, None, dados_copia)
     if dados_copia is not None and dados_copia.urgente:

@@ -12,7 +12,7 @@ from trato.api.acesso import auditar_consulta, operador_com
 from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, papel_das_regras
-from trato.api.modelos import JanelaOut, PedidoOut
+from trato.api.modelos import AnexoEntregaOut, EntregaRemotaOut, JanelaOut, PedidoOut
 from trato.pedidos.estados import Acao, Ator, Estado, Papel, Pedido, acoes_permitidas
 
 
@@ -113,6 +113,46 @@ def _ja_avaliou(contexto: Contexto, pedido: Pedido, usuario: Usuario) -> bool:
         return contexto.avaliacoes.obter(pedido.id, direcao) is not None
     except Exception:  # noqa: BLE001 - campo opcional
         return False
+
+
+def entrega_remota_out(
+    contexto: Contexto, request: Request | None, pedido_id: str
+) -> EntregaRemotaOut | None:
+    """Monta a entrega remota (texto + anexos com URL assinada curta) para partes/equipe."""
+    ler = getattr(contexto.pedidos, "entrega_remota", None)
+    entrega = ler(pedido_id) if ler else None
+    if entrega is None:
+        return None
+    from trato.api.rotas_upload import URL_LEITURA_SEGUNDOS
+
+    servico = getattr(request.app.state, "servico_uploads", None) if request else None
+    anexos: list[AnexoEntregaOut] = []
+    for arquivo_id in entrega.anexos:
+        finalidade = None
+        url = None
+        if servico is not None:
+            midia = servico.repo.midia(arquivo_id)
+            if midia is not None and midia.pedido_id == pedido_id:
+                finalidade = midia.finalidade
+                try:
+                    url = servico.armazenamento.url_leitura(
+                        midia.bucket, midia.storage_path, URL_LEITURA_SEGUNDOS
+                    )
+                except Exception:  # noqa: BLE001 - storage fora do ar não derruba leitura
+                    url = None
+        anexos.append(
+            AnexoEntregaOut(
+                id=arquivo_id,
+                finalidade=finalidade,
+                url=url,
+                expira_em_segundos=URL_LEITURA_SEGUNDOS,
+            )
+        )
+    return EntregaRemotaOut(
+        entregue_em=entrega.entregue_em,
+        registro_entrega=entrega.registro_entrega,
+        anexos=anexos,
+    )
 
 
 def pedido_out_completo(

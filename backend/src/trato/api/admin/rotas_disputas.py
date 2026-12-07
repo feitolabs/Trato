@@ -107,6 +107,7 @@ def _detalhe(
     pedido_id: str,
     d: Disputa,
     novos: Sequence[Lancamento] = (),
+    request: Request | None = None,
 ) -> DisputaDetalheOut:
     pedido = contexto.pedidos.obter(pedido_id)
     eventos = contexto.pedidos.eventos(pedido_id)
@@ -178,8 +179,16 @@ def _detalhe(
         partes,
         _responsaveis(admin, [pedido_id]).get(pedido_id),
     )
+    from trato.api.servicos import entrega_remota_out
+
+    entrega_remota = (
+        entrega_remota_out(contexto, request, pedido_id)
+        if pedido is not None and pedido.remoto
+        else None
+    )
     return DisputaDetalheOut(
         **resumo.model_dump(),
+        entrega_remota=entrega_remota,
         estado_pedido=pedido.estado.value if pedido else None,
         cliente=PessoaOut(
             id=pedido.cliente_id if pedido else None,
@@ -303,11 +312,12 @@ def assumir(
 @router.get("/{pedido_id}", response_model=DisputaDetalheOut, summary="Detalhe da disputa")
 def detalhe(
     pedido_id: str,
+    request: Request,
     _: Operador = Depends(exigir(Permissao.DISPUTAS_VER)),
     admin: AdminContexto = Depends(obter_admin),
     contexto: Contexto = Depends(obter_contexto),
 ) -> DisputaDetalheOut:
-    return _detalhe(contexto, admin, pedido_id, _obter(contexto, pedido_id))
+    return _detalhe(contexto, admin, pedido_id, _obter(contexto, pedido_id), request=request)
 
 
 def _efetivar(

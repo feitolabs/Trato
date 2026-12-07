@@ -34,6 +34,7 @@ def test_config_publica_nao_exige_login_e_nao_tem_dado_pessoal(amb):
         "prazo_resposta_disputa_horas",
         "prazo_liberacao_dias",
         "suporte_email",
+        "remoto_ligado",
     }
 
 

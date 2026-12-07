@@ -16,6 +16,7 @@ Sai com código 1 se qualquer verificação falhar.
 """
 import sys
 import uuid
+import psycopg2
 import random
 import pathlib
 
@@ -419,6 +420,30 @@ def suite(b, rodada):
              and b.falha("insert into presencas(agendamento_id, tipo, registrada_por) values (%s,'check_out',%s)", (ag, S["P1"])) is None)
     verifica("presença é imutável", tem_erro(b.falha("update presencas set codigo_validado=true"), "imutável"))
     verifica("partes leem presença; B não", len(b.ve(S["A"], "select id from presencas")) == 2 and len(b.ve(S["B"], "select id from presencas")) == 0)
+
+    remota = [m for m in b.migrations if "presencas_remoto_sem_codigo" in m.name]
+    if remota:
+        b.aplicar(remota[0])  # reaplicar não pode falhar
+        def checkin_pb(modalidade, tipo="check_in"):
+            """Tudo numa transação desfeita: agendamento do contrato C2 (pedido PB) e presença sem código."""
+            cur, novo = b.tx.cursor(), str(uuid.uuid4())
+            try:
+                cur.execute("set local session_replication_role = replica")  # modalidade é imutável em pedidos
+                cur.execute("update pedidos set modalidade=%s where id=%s", (modalidade, PB))
+                cur.execute("set local session_replication_role = origin")
+                cur.execute("""insert into agendamentos(id, contrato_id, data, janela_inicio, janela_fim, codigo_inicio_hash)
+                               values (%s,%s,current_date,now(),now() + interval '2 hours','h')""", (novo, C2))
+                cur.execute("insert into presencas(agendamento_id, tipo, registrada_por, codigo_validado) values (%s,%s,%s,false) returning codigo_validado",
+                            (novo, tipo, S["P4"]))
+                return cur.fetchone()[0]
+            except psycopg2.Error as e:
+                return str(e)
+            finally:
+                b.tx.rollback()
+        verifica("presencial: check-in sem código continua recusado", tem_erro(str(checkin_pb("presencial")), "checkin_sem_codigo"))
+        r = checkin_pb("remoto")
+        verifica("remoto: check-in sem código é aceito e grava false", r is False, str(r))
+        verifica("remoto: check-out sem check-in continua recusado", tem_erro(str(checkin_pb("remoto", "check_out")), "check-in"))
 
     # --- pagamentos e ledger (d) ----------------------------------------------------------------
     pg1, pg2 = str(uuid.uuid4()), str(uuid.uuid4())

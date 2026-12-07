@@ -304,6 +304,9 @@ class Pedido:
     remoto: bool = False
     check_out_sem_codigo: bool = False
     substitui_pedido_id: str | None = None
+    # True apenas para pedidos remotos criados com TRATO_REMOTO_LIGADO (regra nova).
+    # Pedidos remotos antigos seguem exigindo código mesmo se a chave for ligada.
+    remoto_fluxo_novo: bool = False
 
 
 @dataclass(frozen=True)
@@ -771,7 +774,9 @@ def _fazer_check_out(pedido, ator, agora, prova: ProvaCheckOut, prazos, gerar):
             pedido,
             estado=Estado.EM_CONFIRMACAO,
             check_out_em=agora,
-            check_out_sem_codigo=False,
+            # Termos 5.7: entrega remota exige confirmação explícita do cliente
+            # (não conclui sozinha por silêncio).
+            check_out_sem_codigo=True,
         )
     if not pedido.remoto:
         if prova.foto_final is None:

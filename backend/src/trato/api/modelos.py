@@ -290,6 +290,19 @@ class PedirRetrabalhoIn(_Entrada):
 # --- Saídas ---------------------------------------------------------------------------
 
 
+class AnexoEntregaOut(BaseModel):
+    id: str
+    finalidade: str | None = None
+    url: str | None = Field(None, description="URL assinada e curta. Não guarde.")
+    expira_em_segundos: int = 300
+
+
+class EntregaRemotaOut(BaseModel):
+    entregue_em: datetime
+    registro_entrega: str | None = None
+    anexos: list[AnexoEntregaOut] = Field(default_factory=list)
+
+
 class JanelaOut(BaseModel):
     inicio: datetime
     fim: datetime
@@ -353,6 +366,13 @@ class PedidoOut(BaseModel):
         description=(
             "ID do pedido original substituído após falta ou cancelamento do profissional "
             "(Termos 7.7)."
+        ),
+    )
+    entrega_remota: EntregaRemotaOut | None = Field(
+        None,
+        description=(
+            "Registro da entrega remota (texto e anexos com URL assinada curta). "
+            "Visível apenas às partes do pedido e à equipe."
         ),
     )
 
@@ -466,6 +486,7 @@ class DisputaOut(BaseModel):
     )
     proposta: PropostaDisputaOut | None = None
     acordo: AcordoDisputaOut | None = None
+    entrega_remota: EntregaRemotaOut | None = None
 
 
 class RetrabalhoOut(BaseModel):

@@ -1,4 +1,5 @@
-"""BE-REMOTO-1: chave `TRATO_REMOTO_LIGADO`, criação/perfil/busca e execução remota."""
+"""BE-REMOTO-1 e BE-REMOTO-2: chave `TRATO_REMOTO_LIGADO`, entrega visível, aviso,
+confirmação explícita, `codigo_validado=False`, legado e falha fechada."""
 
 # ruff: noqa: F811 - fixtures importadas pelo pytest
 
@@ -6,24 +7,31 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
+from unittest.mock import MagicMock
 
 import pytest
 from conftest import AGORA, cab
 from test_profissional_upload import e2  # noqa: F401
 from test_recorrencias import _propor, rec  # noqa: F401
 
+from trato.api.admin.memoria import PedidosAdminEmMemoria, UsuariosAdminEmMemoria
+from trato.api.repositorios import DadosPedido
+from trato.financeiro.ledger import registrar_cobranca
 from trato.pedidos import estados
 from trato.pedidos.estados import (
     Acao,
     Ator,
     Estado,
     EstadoInvalido,
-    ForaDoPrazo,
+    Evento,
     Janela,
     Papel,
     Pedido,
     PrazosPedido,
+    ProvaCheckIn,
+    ProvaCheckOut,
 )
+from trato.persistencia.pedidos import PedidosPostgres
 from trato.profissional.repositorio import PerfilProfissional, Regiao
 from trato.uploads.servico import Midia
 
@@ -67,7 +75,9 @@ def _salvar_perfil(modulo, usuario_id: str, *, atende_remoto: bool, atende_prese
     )
 
 
-def _pedido_remoto_agendado(e2, pid: str = "ped-rem-1") -> Pedido:
+def _pedido_remoto_agendado(
+    e2, pid: str = "ped-rem-1", *, remoto_fluxo_novo: bool = True
+) -> Pedido:
     # Janela propositalmente em outro dia para provar que Iniciar remoto não exige dia da visita.
     inicio = AGORA + timedelta(days=3)
     p = Pedido(
@@ -79,6 +89,7 @@ def _pedido_remoto_agendado(e2, pid: str = "ped-rem-1") -> Pedido:
         janela=Janela(inicio, inicio + timedelta(hours=2)),
         codigo_inicio="1234",
         remoto=True,
+        remoto_fluxo_novo=remoto_fluxo_novo,
     )
     e2.amb.contexto.pedidos.salvar(p)
     return p
@@ -119,7 +130,7 @@ def test_abrir_pedido_remoto_aceito_sem_endereco_nas_cidades_piloto(e2, monkeypa
     corpo = r.json()
     assert corpo["modalidade"] == "remoto"
     salvo = e2.amb.contexto.pedidos.obter(corpo["id"])
-    assert salvo is not None and salvo.remoto is True
+    assert salvo is not None and salvo.remoto is True and salvo.remoto_fluxo_novo is True
     dados = e2.amb.contexto.pedidos.dados_do_pedido(corpo["id"])
     assert dados is not None and dados.endereco is None
 
@@ -154,7 +165,6 @@ def test_convite_e_busca_so_para_quem_atende_remoto(e2, monkeypatch):
     _salvar_perfil(modulo, "pro-1", atende_remoto=False)
     _salvar_perfil(modulo, "pro-2", atende_remoto=True)
 
-    # Convite a quem NÃO atende remoto -> 422
     recusado = e2.amb.cliente.post(
         "/v1/pedidos",
         json=_corpo_remoto(profissional_convidado_id="pro-1"),
@@ -162,7 +172,6 @@ def test_convite_e_busca_so_para_quem_atende_remoto(e2, monkeypatch):
     )
     assert recusado.status_code == 422 and "remoto" in recusado.json()["detail"].lower()
 
-    # Convite a quem ATENDE remoto -> 201
     ok = e2.amb.cliente.post(
         "/v1/pedidos",
         json=_corpo_remoto(profissional_convidado_id="pro-2"),
@@ -171,7 +180,6 @@ def test_convite_e_busca_so_para_quem_atende_remoto(e2, monkeypatch):
     assert ok.status_code == 201, ok.text
     pid = ok.json()["id"]
 
-    # Busca de pedidos abertos: pro-1 (não remoto) não vê; pro-2 (remoto) vê
     lista_p1 = e2.amb.cliente.get("/v1/profissional/pedidos-abertos", headers=cab("t-prof"))
     assert lista_p1.status_code == 200 and all(p["id"] != pid for p in lista_p1.json())
     det_p1 = e2.amb.cliente.get(f"/v1/profissional/pedidos-abertos/{pid}", headers=cab("t-prof"))
@@ -183,6 +191,17 @@ def test_convite_e_busca_so_para_quem_atende_remoto(e2, monkeypatch):
         f"/v1/profissional/pedidos-abertos/{pid}", headers=cab("t-outro-prof")
     )
     assert det_p2.status_code == 200 and det_p2.json()["modalidade"] == "remoto"
+
+
+# --- Item (4) BAIXA: falha fechada quando modulo_profissional não existe ----------------------
+
+
+def test_abrir_pedido_remoto_falha_fechada_sem_modulo_profissional(amb, monkeypatch):
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    amb.contexto.pedidos.categorias_remotas = {"cat-aulas"}
+
+    r = amb.cliente.post("/v1/pedidos", json=_corpo_remoto(), headers=cab("t-cliente"))
+    assert r.status_code == 503, r.text
 
 
 # --- Profissional: cadastro e edição de atende_remoto -----------------------------------------
@@ -221,20 +240,19 @@ def test_profissional_pode_marcar_e_editar_atende_remoto_com_chave_ligada(e2, mo
     assert r3.json()["atende_remoto"] is True
 
 
-# --- Execução remota: Iniciar, Entregar, idempotência e janela de 48h -------------------------
+# --- Item (1) ALTA: entrega visível (cliente/equipe/disputa), aviso, sem conclusão por silêncio
 
 
-def test_execucao_remota_iniciar_entregar_com_anexo_idempotencia_e_48h(e2, monkeypatch):
+def test_execucao_remota_entrega_visivel_aviso_confirmacao_explicita_e_terceiros(e2, monkeypatch):
     monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
     _pedido_remoto_agendado(e2, "ped-rem-1")
     amb = e2.amb
 
-    # 1. Iniciar sem código, sem GPS, sem foto e fora do dia da janela -> 200
+    # 1. Iniciar sem código/GPS/foto e fora do dia da janela -> 200
     r_ini = amb.cliente.post(
         "/v1/pedidos/ped-rem-1/acoes/fazer_check_in", json={}, headers=cab("t-prof")
     )
-    assert r_ini.status_code == 200, r_ini.text
-    assert r_ini.json()["estado"] == "em_andamento"
+    assert r_ini.status_code == 200 and r_ini.json()["estado"] == "em_andamento"
     eventos_apos_ini = len(amb.contexto.pedidos.eventos("ped-rem-1"))
 
     # 2. Repetição idempotente de Iniciar -> 200 sem duplicar evento
@@ -244,33 +262,25 @@ def test_execucao_remota_iniciar_entregar_com_anexo_idempotencia_e_48h(e2, monke
     assert r_ini2.status_code == 200 and r_ini2.json()["estado"] == "em_andamento"
     assert len(amb.contexto.pedidos.eventos("ped-rem-1")) == eventos_apos_ini
 
-    # 3. Sem entrega não há confirmação automática nem liberação
-    em_andamento = amb.contexto.pedidos.obter("ped-rem-1")
-    with pytest.raises(EstadoInvalido):
-        estados.transicionar(
-            em_andamento,
-            Acao.CONCLUIR_POR_PRAZO,
-            Ator(Papel.SISTEMA, "sis"),
-            AGORA + timedelta(hours=72),
-            None,
-            PrazosPedido(confirmacao_cliente=timedelta(hours=48)),
-        )
-
-    # 4. Entregar sem anexo e sem texto -> 422
-    r_vazio = amb.cliente.post(
-        "/v1/pedidos/ped-rem-1/acoes/fazer_check_out", json={"prova": {}}, headers=cab("t-prof")
+    # 3. Entregar sem anexo e sem texto -> 422; anexo inexistente -> 422
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-1/acoes/fazer_check_out",
+            json={"prova": {}},
+            headers=cab("t-prof"),
+        ).status_code
+        == 422
     )
-    assert r_vazio.status_code == 422, r_vazio.text
-
-    # 5. Entregar com anexo inexistente no serviço de uploads -> 422
-    r_invalido = amb.cliente.post(
-        "/v1/pedidos/ped-rem-1/acoes/fazer_check_out",
-        json={"prova": {"anexos": ["midia-nao-existe"]}},
-        headers=cab("t-prof"),
+    assert (
+        amb.cliente.post(
+            "/v1/pedidos/ped-rem-1/acoes/fazer_check_out",
+            json={"prova": {"anexos": ["midia-nao-existe"]}},
+            headers=cab("t-prof"),
+        ).status_code
+        == 422
     )
-    assert r_invalido.status_code == 422, r_invalido.text
 
-    # 6. Registrar mídia válida de entrega (finalidade "depois") e Entregar -> 200
+    # 4. Registrar mídia válida e entregar com anexo + texto -> 200
     amb.cliente.app.state.servico_uploads.repo.salvar_midia(
         Midia(
             id="mid-entrega-1",
@@ -288,46 +298,95 @@ def test_execucao_remota_iniciar_entregar_com_anexo_idempotencia_e_48h(e2, monke
     amb.relogio.avancar(hours=2)
     r_ent = amb.cliente.post(
         "/v1/pedidos/ped-rem-1/acoes/fazer_check_out",
-        json={"prova": {"anexos": ["mid-entrega-1"]}},
+        json={
+            "prova": {
+                "anexos": ["mid-entrega-1"],
+                "registro_entrega": "PDF final enviado.",
+            }
+        },
         headers=cab("t-prof"),
     )
     assert r_ent.status_code == 200, r_ent.text
     assert r_ent.json()["estado"] == "em_confirmacao"
-    assert r_ent.json()["check_out_sem_codigo"] is False
+    # Termos 5.7: entrega remota exige confirmação explícita (não conclui por silêncio)
+    assert r_ent.json()["check_out_sem_codigo"] is True
     entrega_em = amb.contexto.pedidos.obter("ped-rem-1").check_out_em
     eventos_apos_ent = len(amb.contexto.pedidos.eventos("ped-rem-1"))
 
-    # 7. Repetição idempotente de Entregar -> 200 sem alterar check_out_em nem duplicar evento
+    # 5. Repetição idempotente de Entregar -> 200 sem alterar check_out_em nem duplicar evento
     amb.relogio.avancar(hours=1)
     r_ent2 = amb.cliente.post(
         "/v1/pedidos/ped-rem-1/acoes/fazer_check_out",
-        json={"prova": {"anexos": ["mid-entrega-1"]}},
+        json={
+            "prova": {
+                "anexos": ["mid-entrega-1"],
+                "registro_entrega": "PDF final enviado.",
+            }
+        },
         headers=cab("t-prof"),
     )
     assert r_ent2.status_code == 200 and r_ent2.json()["estado"] == "em_confirmacao"
     assert amb.contexto.pedidos.obter("ped-rem-1").check_out_em == entrega_em
     assert len(amb.contexto.pedidos.eventos("ped-rem-1")) == eventos_apos_ent
 
-    # 8. Janela de 48h conta exatamente da entrega (entrega_em)
+    # 6. Cliente foi avisado da entrega remota
+    r_notifs = amb.cliente.get("/v1/notificacoes", headers=cab("t-cliente"))
+    assert r_notifs.status_code == 200
+    assert any("entrega do serviço remoto" in n["corpo"] for n in r_notifs.json())
+
+    # 7. NÃO conclui sozinha por silêncio mesmo após 72h
     entregue = amb.contexto.pedidos.obter("ped-rem-1")
-    with pytest.raises(ForaDoPrazo):
+    with pytest.raises(EstadoInvalido, match="confirmação explícita"):
         estados.transicionar(
             entregue,
             Acao.CONCLUIR_POR_PRAZO,
             Ator(Papel.SISTEMA, "sis"),
-            entrega_em + timedelta(hours=47, minutes=59),
+            entrega_em + timedelta(hours=72),
             None,
             PrazosPedido(confirmacao_cliente=timedelta(hours=48)),
         )
-    concluido = estados.transicionar(
-        entregue,
-        Acao.CONCLUIR_POR_PRAZO,
-        Ator(Papel.SISTEMA, "sis"),
-        entrega_em + timedelta(hours=48),
-        None,
-        PrazosPedido(confirmacao_cliente=timedelta(hours=48)),
+
+    # 8. Cliente dono e equipe veem a entrega (texto + URL curta); terceiros recebem 403
+    for token in ("t-cliente", "t-prof", "t-n1"):
+        visto = amb.cliente.get("/v1/pedidos/ped-rem-1", headers=cab(token))
+        assert visto.status_code == 200, (token, visto.text)
+        ent = visto.json()["entrega_remota"]
+        assert ent is not None
+        assert ent["registro_entrega"] == "PDF final enviado."
+        assert len(ent["anexos"]) == 1
+        assert ent["anexos"][0]["id"] == "mid-entrega-1"
+        assert ent["anexos"][0]["finalidade"] == "depois"
+        assert ent["anexos"][0]["url"]
+
+    for terceiro in ("t-outro-cliente", "t-outro-prof"):
+        r_terc = amb.cliente.get("/v1/pedidos/ped-rem-1", headers=cab(terceiro))
+        assert r_terc.status_code in (403, 404), (terceiro, r_terc.status_code)
+
+    # 9. Na disputa, cliente e equipe (inclusive painel admin) veem a entrega; terceiro leva 403/404
+    registrar_cobranca(amb.contexto.ledger.livro, "ped-rem-1", 10_000, "cob-rem-1", AGORA)
+    r_disp = amb.cliente.post(
+        "/v1/pedidos/ped-rem-1/disputa",
+        json={"motivo": "diferente_do_combinado", "descricao": "Arquivo incompleto."},
+        headers=cab("t-cliente"),
     )
-    assert concluido.pedido.estado is Estado.CONCLUIDO
+    assert r_disp.status_code == 201, r_disp.text
+
+    for token in ("t-cliente", "t-mediador"):
+        d_app = amb.cliente.get("/v1/pedidos/ped-rem-1/disputa", headers=cab(token))
+        assert d_app.status_code == 200, (token, d_app.text)
+        assert d_app.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
+        assert d_app.json()["entrega_remota"]["anexos"][0]["url"]
+
+    assert amb.cliente.get(
+        "/v1/pedidos/ped-rem-1/disputa", headers=cab("t-outro-cliente")
+    ).status_code in (403, 404)
+
+    amb.admin.usuarios = UsuariosAdminEmMemoria(amb.admin.auditoria)
+    amb.admin.pedidos = PedidosAdminEmMemoria(amb.contexto, amb.admin.usuarios)
+    d_admin = amb.cliente.get("/v1/admin/disputas/ped-rem-1", headers=cab("t-mediador"))
+    assert d_admin.status_code == 200, d_admin.text
+    assert d_admin.json()["entrega_remota"]["registro_entrega"] == "PDF final enviado."
+    assert d_admin.json()["entrega_remota"]["anexos"][0]["url"]
 
 
 def test_execucao_remota_entregar_com_texto_e_cliente_confirma(e2, monkeypatch):
@@ -346,13 +405,122 @@ def test_execucao_remota_entregar_com_texto_e_cliente_confirma(e2, monkeypatch):
         json={"prova": {"registro_entrega": "Aula concluída e material enviado no chat."}},
         headers=cab("t-prof"),
     )
-    assert r_ent.status_code == 200, r_ent.text
-    assert r_ent.json()["estado"] == "em_confirmacao"
+    assert r_ent.status_code == 200 and r_ent.json()["check_out_sem_codigo"] is True
 
     r_conf = amb.cliente.post(
         "/v1/pedidos/ped-rem-2/acoes/confirmar_conclusao", json={}, headers=cab("t-cliente")
     )
     assert r_conf.status_code == 200 and r_conf.json()["estado"] == "concluido"
+
+
+# --- Item (2) MÉDIA: presencas.codigo_validado=FALSE no início/entrega remotos ----------------
+
+
+def test_postgres_presenca_grava_codigo_validado_false_no_remoto_simplificado():
+    repo = PedidosPostgres.__new__(PedidosPostgres)
+    repo._segredo = lambda: "segredo-teste"
+    chamadas: list[tuple[str, bool]] = []
+
+    def fake_presenca(con, pid, ag, tipo, ev, foto, local, *, codigo_validado=True):
+        chamadas.append((tipo, codigo_validado))
+
+    repo._presenca = fake_presenca
+
+    con = MagicMock()
+    j = Janela(AGORA, AGORA + timedelta(hours=2))
+    con.execute.return_value.fetchone.side_effect = [
+        {"id": "ctr-1"},
+        {"id": "ag-1", "janela_inicio": j.inicio, "janela_fim": j.fim, "status": "confirmado"},
+        {"id": "ctr-1"},
+        {"id": "ag-1", "janela_inicio": j.inicio, "janela_fim": j.fim, "status": "confirmado"},
+    ]
+
+    p_in = Pedido(
+        id="p1",
+        cliente_id="cli-1",
+        aberto_em=AGORA,
+        estado=Estado.EM_ANDAMENTO,
+        profissional_id="pro-1",
+        janela=j,
+        check_in_em=AGORA,
+        remoto=True,
+        remoto_fluxo_novo=True,
+    )
+    ev_in = Evento(
+        "p1",
+        Acao.FAZER_CHECK_IN,
+        Estado.AGENDADO,
+        Estado.EM_ANDAMENTO,
+        Ator(Papel.PROFISSIONAL, "pro-1"),
+        AGORA,
+        ProvaCheckIn(remoto_simplificado=True),
+    )
+    repo._sincronizar_execucao(con, "p1", p_in, ev_in)
+
+    p_out = replace(p_in, estado=Estado.EM_CONFIRMACAO, check_out_em=AGORA)
+    ev_out = Evento(
+        "p1",
+        Acao.FAZER_CHECK_OUT,
+        Estado.EM_ANDAMENTO,
+        Estado.EM_CONFIRMACAO,
+        Ator(Papel.PROFISSIONAL, "pro-1"),
+        AGORA,
+        ProvaCheckOut(registro_entrega="Entregue.", sem_codigo=True, remoto_simplificado=True),
+    )
+    repo._sincronizar_execucao(con, "p1", p_out, ev_out)
+
+    assert chamadas == [("check_in", False), ("check_out", False)]
+
+
+# --- Item (3) BAIXA: legado (substituir_pedido desligado e pedido remoto antigo com código) ---
+
+
+def test_substituir_pedido_remoto_antigo_funciona_com_chave_desligada(e2, monkeypatch):
+    monkeypatch.delenv("TRATO_REMOTO_LIGADO", raising=False)
+    amb = e2.amb
+    orig = Pedido(
+        id="ped-antigo",
+        cliente_id="cli-1",
+        aberto_em=AGORA - timedelta(days=2),
+        estado=Estado.CANCELADO,
+        profissional_id="pro-1",
+        remoto=True,
+        remoto_fluxo_novo=False,
+    )
+    ev_cancel = Evento(
+        "ped-antigo",
+        Acao.CANCELAR,
+        Estado.AGENDADO,
+        Estado.CANCELADO,
+        Ator(Papel.PROFISSIONAL, "pro-1"),
+        AGORA - timedelta(days=1),
+        None,
+    )
+    dados = DadosPedido(
+        categoria_id="cat-aulas",
+        cidade_id="cid-bh",
+        titulo="Aula antiga",
+        descricao="Pedido antigo.",
+        modalidade="remoto",
+    )
+    amb.contexto.pedidos.salvar(orig, ev_cancel, dados)
+
+    r = amb.cliente.post("/v1/pedidos/ped-antigo/substituir", headers=cab("t-cliente"))
+    assert r.status_code == 201, r.text
+    assert r.json()["modalidade"] == "remoto"
+    novo = amb.contexto.pedidos.obter(r.json()["id"])
+    assert novo is not None and novo.remoto is True and novo.remoto_fluxo_novo is False
+
+
+def test_pedido_remoto_antigo_nao_dispensa_codigo_mesmo_com_chave_ligada(e2, monkeypatch):
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    _pedido_remoto_agendado(e2, "ped-rem-legado", remoto_fluxo_novo=False)
+
+    # Sem código -> 422 (continua exigindo código porque é pedido antigo)
+    r = e2.amb.cliente.post(
+        "/v1/pedidos/ped-rem-legado/acoes/fazer_check_in", json={}, headers=cab("t-prof")
+    )
+    assert r.status_code == 422 and "código" in r.json()["detail"].lower(), r.text
 
 
 # --- Recorrência remota continua recusada mesmo com a chave ligada ----------------------------

@@ -83,6 +83,15 @@ class Contrato:
 
 
 @dataclass(frozen=True)
+class EntregaRemota:
+    """Registro da entrega de serviço remoto (texto e/ou IDs de anexos)."""
+
+    entregue_em: datetime
+    registro_entrega: str | None = None
+    anexos: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class RespostaPedido:
     pergunta_id: str
     resposta: Any

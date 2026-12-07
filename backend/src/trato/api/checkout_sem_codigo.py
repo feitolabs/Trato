@@ -251,16 +251,26 @@ def abrir_e_avisar(contexto: Any, pedido_id: str) -> None:
         if caso.contatado_em or notificador is None or pedido is None:
             return
         ate = prazo_original(contexto, contexto.agora())
+        corpo_aviso = (
+            (
+                "O profissional registrou a entrega do serviço remoto. Confira o resultado no "
+                f"pedido e confirme a conclusão ou relate um problema até {ate:%d/%m/%Y}. Sem a "
+                "sua confirmação o serviço não é considerado confirmado e o valor continua "
+                "retido (Termos 5.7)."
+            )
+            if pedido.remoto
+            else (
+                "O profissional encerrou o serviço sem o seu Código Final. Confirme a conclusão "
+                f"ou relate um problema no pedido até {ate:%d/%m/%Y}. Sem a sua confirmação o "
+                "serviço não é considerado confirmado e o valor continua retido (Termos 5.7)."
+            )
+        )
         novas = notificador.notificar(
             Evento.CHECKOUT_SEM_CODIGO,
             pedido.cliente_id,
             chave=f"checkout-sem-codigo:{caso.id}",
             pedido_id=pedido_id,
-            corpo=(
-                "O profissional encerrou o serviço sem o seu Código Final. Confirme a conclusão "
-                f"ou relate um problema no pedido até {ate:%d/%m/%Y}. Sem a sua confirmação o "
-                "serviço não é considerado confirmado e o valor continua retido (Termos 5.7)."
-            ),
+            corpo=corpo_aviso,
         )
         if novas:
             registrar_contato(contexto, caso, "+".join(sorted({r.canal for r in novas})))

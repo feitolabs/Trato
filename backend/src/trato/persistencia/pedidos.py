@@ -19,7 +19,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from trato.api.repositorios import DadosPedido, EnderecoPedido, PerguntaCategoria
+from trato.api.repositorios import DadosPedido, EnderecoPedido, EntregaRemota, PerguntaCategoria
 from trato.api.repositorios_app import PedidoAberto
 from trato.pedidos.estados import (
     Acao,
@@ -67,11 +67,16 @@ select p.id, p.cliente_id, p.status, p.criado_em, p.modalidade,
          order by h.id desc limit 1) as referencia_pagamento,
        coalesce((select (h.prova ->> 'acao') = 'resolver_retrabalho'
                         or (h.prova -> 'dados' ->> 'sem_codigo') = 'true'
+                        or (h.prova -> 'dados' ->> 'remoto_simplificado') = 'true'
          from public.pedido_historico h
          where h.pedido_id = p.id
            and h.prova ->> 'acao' in ('fazer_check_out', 'resolver_retrabalho')
          order by h.id desc limit 1), false) as check_out_sem_codigo,
-       to_jsonb(p) ->> 'substitui_pedido_id' as substitui_pedido_id
+       to_jsonb(p) ->> 'substitui_pedido_id' as substitui_pedido_id,
+       exists (select 1 from public.auditoria a
+                where a.entidade = 'pedido' and a.entidade_id = p.id
+                  and a.acao = 'pedido.aberto'
+                  and (a.depois ->> 'remoto_fluxo_novo') = 'true') as remoto_fluxo_novo
   from public.pedidos p
   left join public.contratos c on c.pedido_id = p.id and c.status <> 'cancelado'
   left join lateral (
@@ -161,6 +166,28 @@ class PedidosPostgres:
                 )
             )
         return tuple(eventos)
+
+    def entrega_remota(self, pedido_id: str) -> EntregaRemota | None:
+        achado = como_uuid(pedido_id)
+        if achado is None:
+            return None
+        with self._banco.transacao() as con:
+            linha = con.execute(
+                "select ocorrida_em, prova from public.pedido_historico "
+                "where pedido_id = %s and prova ->> 'acao' = 'fazer_check_out' "
+                "order by id desc limit 1",
+                (achado,),
+            ).fetchone()
+        if linha is None:
+            return None
+        dados = (linha["prova"] or {}).get("dados") or {}
+        if not dados.get("remoto_simplificado"):
+            return None
+        return EntregaRemota(
+            entregue_em=linha["ocorrida_em"],
+            registro_entrega=dados.get("registro_entrega"),
+            anexos=tuple(dados.get("anexos") or ()),
+        )
 
     def listar_do_usuario(
         self, usuario_id: str, como_cliente: bool, limite: int = 100, offset: int = 0
@@ -499,6 +526,7 @@ class PedidosPostgres:
             substitui_pedido_id=(
                 str(linha["substitui_pedido_id"]) if linha.get("substitui_pedido_id") else None
             ),
+            remoto_fluxo_novo=bool(linha.get("remoto_fluxo_novo")),
         )
 
     def _inserir(
@@ -621,7 +649,11 @@ class PedidosPostgres:
             acao="pedido.aberto",
             entidade="pedido",
             entidade_id=pid,
-            depois={"status": _banco(pedido.estado), "categoria_id": categoria},
+            depois={
+                "status": _banco(pedido.estado),
+                "categoria_id": categoria,
+                **({"remoto_fluxo_novo": True} if pedido.remoto_fluxo_novo else {}),
+            },
         )
 
     def _registrar_evento(self, con: psycopg.Connection[Any], pid: str, ev: Evento) -> None:
@@ -704,7 +736,16 @@ class PedidosPostgres:
         ag = str(atual["id"])
 
         if ev is not None and pedido.check_in_em and isinstance(ev.prova, ProvaCheckIn):
-            self._presenca(con, pid, ag, "check_in", ev, ev.prova.foto, ev.prova.localizacao)
+            self._presenca(
+                con,
+                pid,
+                ag,
+                "check_in",
+                ev,
+                ev.prova.foto,
+                ev.prova.localizacao,
+                codigo_validado=not ev.prova.remoto_simplificado,
+            )
             conclusao = codigo_do_agendamento(segredo, ag, "conclusao")
             con.execute(
                 "update public.agendamentos set codigo_conclusao_hash = %s where id = %s",
@@ -727,7 +768,16 @@ class PedidosPostgres:
                 codigo_validado=False,
             )
         if ev is not None and pedido.check_out_em and isinstance(ev.prova, ProvaCheckOut):
-            self._presenca(con, pid, ag, "check_out", ev, ev.prova.foto_final, None)
+            self._presenca(
+                con,
+                pid,
+                ag,
+                "check_out",
+                ev,
+                ev.prova.foto_final,
+                None,
+                codigo_validado=not ev.prova.remoto_simplificado,
+            )
 
         if ev is not None and ev.acao is Acao.REGISTRAR_AUSENCIA:
             alvo = "nao_compareceu"

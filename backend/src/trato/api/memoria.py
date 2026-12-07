@@ -14,6 +14,7 @@ from trato.api.repositorios import (
     ConfigApi,
     Contrato,
     DadosPedido,
+    EntregaRemota,
     EtapaProposta,
     EventoWebhook,
     ItemOrcamento,
@@ -33,7 +34,7 @@ from trato.disputas import Disputa
 from trato.financeiro.ledger import Conta, Lancamento, Livro, SaldoPedido
 from trato.garantias import Garantia, Retrabalho
 from trato.pagamentos.idempotencia import RegistroEventosEmMemoria
-from trato.pedidos.estados import Estado, Evento, Pedido
+from trato.pedidos.estados import Acao, Estado, Evento, Pedido
 from trato.persistencia.erros import (
     ConflitoDeEstado,
     DadosInvalidos,
@@ -88,6 +89,16 @@ class PedidosEmMemoria:
 
     def eventos(self, pedido_id: str) -> Sequence[Evento]:
         return tuple(self._eventos.get(pedido_id, ()))
+
+    def entrega_remota(self, pedido_id: str) -> EntregaRemota | None:
+        for ev in reversed(self._eventos.get(pedido_id, ())):
+            if ev.acao is Acao.FAZER_CHECK_OUT and getattr(ev.prova, "remoto_simplificado", False):
+                return EntregaRemota(
+                    entregue_em=ev.em,
+                    registro_entrega=getattr(ev.prova, "registro_entrega", None),
+                    anexos=tuple(getattr(ev.prova, "anexos", ()) or ()),
+                )
+        return None
 
     def dados_do_pedido(self, pedido_id: str) -> DadosPedido | None:
         return self._dados.get(pedido_id)

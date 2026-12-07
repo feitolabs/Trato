@@ -8,6 +8,8 @@ from typing import Annotated, Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from trato.api.modelos import EntregaRemotaOut
+
 # Toda ação sensível pede um motivo escrito (vai para a auditoria).
 Motivo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=1000)]
 
@@ -191,6 +193,7 @@ class DisputaDetalheOut(DisputaResumoOut):
     aguardando_segunda_pessoa: bool = False
     divisao: DivisaoOut | None = None
     evidencias: list[EvidenciaOut] = []
+    entrega_remota: EntregaRemotaOut | None = None
     linha_do_tempo: list[EventoLinhaDoTempoOut] = []
     lancamentos_da_decisao: list[LancamentoAdminOut] = []
 
