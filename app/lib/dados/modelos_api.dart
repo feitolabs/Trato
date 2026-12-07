@@ -4,6 +4,7 @@ library;
 
 import '../telas/comuns/contagem_avaliacoes.dart';
 import '../telas/comuns/formato_aparelho.dart';
+import '../telas/pedidos/modelos.dart' show AnexoEntregaRemota, EntregaRemota;
 
 DateTime _data(Object? valor) => DateTime.parse(valor! as String).toLocal();
 DateTime? _dataOuNulo(Object? valor) =>
@@ -36,7 +37,15 @@ class PedidoApi {
     this.checkOutSemCodigo = false,
     this.urgente = false,
     this.substituiPedidoId,
+    this.entregaRemota,
+    this.remotoSemCodigo = false,
   });
+
+  /// Pedido remoto criado sob a regra nova (dispensa código/foto/GPS). Ausente ou false = fluxo com código.
+  final bool remotoSemCodigo;
+
+  /// Entrega do serviço remoto (`entrega_remota`, nulo no presencial ou antes da entrega).
+  final EntregaRemota? entregaRemota;
 
   /// Termos 7.7: id do pedido original que este substitui (nulo se não for substituto ou servidor antigo).
   final String? substituiPedidoId;
@@ -95,7 +104,8 @@ class PedidoApi {
   factory PedidoApi.deJson(Map<String, dynamic> j) => PedidoApi(
         modalidade: (j['modalidade'] as String?) ?? 'presencial',
         jaAvaliou: j['ja_avaliou'] == true,
-        orcamentosRecebidos: j['orcamentos_recebidos'] is int ? j['orcamentos_recebidos'] as int : null,
+        orcamentosRecebidos:
+            j['orcamentos_recebidos'] is int ? j['orcamentos_recebidos'] as int : null,
         titulo: j['titulo'] as String?,
         categoriaNome: j['categoria_nome'] as String?,
         descricao: j['descricao'] as String?,
@@ -118,7 +128,33 @@ class PedidoApi {
         checkOutSemCodigo: j['check_out_sem_codigo'] == true,
         urgente: j['urgente'] == true,
         substituiPedidoId: j['substitui_pedido_id'] as String?,
+        entregaRemota: _entregaRemotaOuNula(j['entrega_remota']),
+        remotoSemCodigo: j['remoto_sem_codigo'] == true,
       );
+
+  static EntregaRemota? _entregaRemotaOuNula(Object? bruto) {
+    if (bruto is! Map<String, dynamic>) return null;
+    final anexosBrutos = bruto['anexos'];
+    final anexos = <AnexoEntregaRemota>[
+      if (anexosBrutos is List)
+        for (final item in anexosBrutos)
+          if (item is Map<String, dynamic> &&
+              item['id'] is String &&
+              item['url'] is String &&
+              (item['url'] as String).isNotEmpty)
+            AnexoEntregaRemota(
+              id: item['id'] as String,
+              finalidade: (item['finalidade'] as String?) ?? 'depois',
+              url: item['url'] as String,
+            ),
+    ];
+    final entrega = EntregaRemota(
+      entregueEm: _dataOuNulo(bruto['entregue_em']),
+      registroEntrega: bruto['registro_entrega'] as String?,
+      anexos: anexos,
+    );
+    return entrega.temConteudo || entrega.entregueEm != null ? entrega : null;
+  }
 
   final String id;
   final String estado;

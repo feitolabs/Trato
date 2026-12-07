@@ -1446,6 +1446,7 @@ abstract final class RotasTrato {
             pedidoId: c.pedidoId,
             titulo: c.titulo,
             remoto: c.remoto,
+            remotoSemCodigo: c.remotoSemCodigo,
             jaAvaliou: c.jaAvaliou,
             consultaMapa: c.consultaMapa,
             estadoApi: c.estadoApi,
@@ -1463,9 +1464,14 @@ abstract final class RotasTrato {
                   context,
                   _telaAjuda(context, comoCliente: false, pedidoId: c.pedidoId),
                 ),
-                servico: _servicoCheckIn(c.pedidoId, remoto: c.remoto),
+                servico: _servicoCheckIn(
+                  c.pedidoId,
+                  remoto: c.remoto,
+                  remotoSemCodigo: c.remotoSemCodigo,
+                ),
                 permissao: permissao,
                 remoto: c.remoto,
+                remotoSemCodigo: c.remotoSemCodigo,
                 tituloBarra: c.titulo,
               ),
             ),
@@ -1491,6 +1497,7 @@ abstract final class RotasTrato {
             titulo: proximo?.titulo ?? 'Pedido de hoje',
             quando: proximo?.quando,
             remoto: proximo?.remoto ?? false,
+            remotoSemCodigo: proximo?.remotoSemCodigo ?? false,
             estadoApi: proximo?.estadoApi,
             estado: (proximo?.emAndamento == true)
                 ? EstadoAgendamento.emAndamento
@@ -1505,9 +1512,11 @@ abstract final class RotasTrato {
                 ),
                 permissao: permissao,
                 remoto: proximo?.remoto ?? false,
+                remotoSemCodigo: proximo?.remotoSemCodigo ?? false,
                 servico: _servicoCheckIn(
                   proximo?.pedidoId ?? _semId,
                   remoto: proximo?.remoto ?? false,
+                  remotoSemCodigo: proximo?.remotoSemCodigo ?? false,
                 ),
                 tituloBarra: proximo == null ? 'Check-in' : '${proximo.titulo} · ${proximo.quando}',
               ),
@@ -1521,6 +1530,7 @@ abstract final class RotasTrato {
             titulo: inicio.proximo?.titulo ?? 'Pedido de hoje',
             quando: inicio.proximo?.quando,
             remoto: inicio.proximo?.remoto ?? false,
+            remotoSemCodigo: inicio.proximo?.remotoSemCodigo ?? false,
             estadoApi: inicio.proximo?.estadoApi,
             estado: (inicio.proximo?.emAndamento == true)
                 ? EstadoAgendamento.emAndamento
@@ -1535,9 +1545,11 @@ abstract final class RotasTrato {
                 ),
                 permissao: permissao,
                 remoto: inicio.proximo?.remoto ?? false,
+                remotoSemCodigo: inicio.proximo?.remotoSemCodigo ?? false,
                 servico: _servicoCheckIn(
                   inicio.proximo?.pedidoId ?? _semId,
                   remoto: inicio.proximo?.remoto ?? false,
+                  remotoSemCodigo: inicio.proximo?.remotoSemCodigo ?? false,
                 ),
                 tituloBarra: inicio.proximo == null
                     ? 'Check-in'
@@ -1575,8 +1587,16 @@ abstract final class RotasTrato {
   /// Check-in do pedido. No modo API o serviço já recebe a captura real (câmera, upload e GPS) e
   /// é ele quem guarda foto e posição para enviar; embrulhá-lo no serviço do aparelho fazia a
   /// tela marcar "Feito" sem o envio ter foto nem posição. O embrulho só vale na demonstração.
-  static ServicoCheckIn _servicoCheckIn(String pedidoId, {bool remoto = false}) {
-    final base = repos.profissional.servicoCheckIn(pedidoId, remoto: remoto);
+  static ServicoCheckIn _servicoCheckIn(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  }) {
+    final base = repos.profissional.servicoCheckIn(
+      pedidoId,
+      remoto: remoto,
+      remotoSemCodigo: remotoSemCodigo,
+    );
     return repos.modoApi ? base : ServicoCheckInDispositivo(base: base, dispositivo: dispositivo);
   }
 
@@ -1788,6 +1808,7 @@ abstract final class RotasTrato {
             estado: a.estado,
             estadoApi: a.estadoApi,
             remoto: a.remoto,
+            remotoSemCodigo: a.remotoSemCodigo,
             consultaMapa: a.consultaMapa,
             aoCheckIn: () => _abrir<void>(
               context,
@@ -1799,7 +1820,12 @@ abstract final class RotasTrato {
                 ),
                 permissao: permissao,
                 remoto: a.remoto,
-                servico: _servicoCheckIn(a.pedidoId, remoto: a.remoto),
+                remotoSemCodigo: a.remotoSemCodigo,
+                servico: _servicoCheckIn(
+                  a.pedidoId,
+                  remoto: a.remoto,
+                  remotoSemCodigo: a.remotoSemCodigo,
+                ),
                 tituloBarra: '${a.titulo} · ${a.horario}',
               ),
             ),
@@ -1953,15 +1979,25 @@ abstract final class RotasTrato {
 
   /// Check-out: foto final e o código de conclusão que o cliente informa. Quem confere o código
   /// é o backend; ao ser aceito o serviço vai para "em confirmação" e o cliente é avisado.
-  static void _abrirCheckOut(BuildContext context, String pedidoId, String titulo,
-      {bool remoto = false}) {
+  static void _abrirCheckOut(
+    BuildContext context,
+    String pedidoId,
+    String titulo, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  }) {
     _abrir<void>(
       context,
       Builder(
         builder: (tela) => CheckOutTela(
-          servico: repos.profissional.servicoCheckOut(pedidoId, remoto: remoto),
+          servico: repos.profissional.servicoCheckOut(
+            pedidoId,
+            remoto: remoto,
+            remotoSemCodigo: remotoSemCodigo,
+          ),
           permissao: permissao,
           remoto: remoto,
+          remotoSemCodigo: remotoSemCodigo,
           tituloBarra: titulo,
           aoConcluir: () => _checkOutFeito(
             tela,
@@ -2037,6 +2073,7 @@ abstract final class RotasTrato {
     EstadoAgendamento estado = EstadoAgendamento.agendado,
     String? estadoApi,
     bool remoto = false,
+    bool remotoSemCodigo = false,
     bool jaAvaliou = false,
     String? consultaMapa,
     String? quando,
@@ -2104,10 +2141,18 @@ abstract final class RotasTrato {
             if (emAndamento)
               ListTile(
                 leading: const Icon(Icons.task_alt_outlined),
-                title: const Text('Concluir serviço (check-out)'),
+                title: Text(
+                  remotoSemCodigo ? 'Entregar serviço' : 'Concluir serviço (check-out)',
+                ),
                 onTap: () {
                   Navigator.of(folha).pop();
-                  _abrirCheckOut(context, pedidoId, titulo, remoto: remoto);
+                  _abrirCheckOut(
+                    context,
+                    pedidoId,
+                    titulo,
+                    remoto: remoto,
+                    remotoSemCodigo: remotoSemCodigo,
+                  );
                 },
               ),
             if (emDisputa)

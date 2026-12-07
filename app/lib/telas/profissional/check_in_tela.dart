@@ -33,10 +33,14 @@ class CheckInTela extends StatefulWidget {
     this.permissao,
     this.avisoDistanciaMetros = 300,
     this.remoto = false,
+    this.remotoSemCodigo = false,
   });
 
-  /// Serviço remoto: sem foto de chegada nem localização; só o código que o cliente informa.
+  /// Serviço remoto: sem foto de chegada nem localização.
   final bool remoto;
+
+  /// Definido pelo servidor (`remoto_sem_codigo`): dispensa código de início.
+  final bool remotoSemCodigo;
 
   final ServicoCheckIn servico;
 
@@ -281,7 +285,10 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  bool get _remotoSemCodigo => widget.remotoSemCodigo;
+
   bool get _podeIniciar {
+    if (_remotoSemCodigo) return true;
     final provaOk = widget.remoto || (_foto != null && _distancia != null);
     if (!provaOk) return false;
     return _codigo.text.length == 4;
@@ -430,7 +437,7 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     });
     final ResultadoInicio resultado;
     try {
-      resultado = await widget.servico.iniciarServico(_codigo.text);
+      resultado = await widget.servico.iniciarServico(_remotoSemCodigo ? '' : _codigo.text);
     } on ErroTrato catch (erro) {
       if (mounted) {
         setState(() {
@@ -474,7 +481,9 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
     return EstruturaAuth(
       tituloBarra: widget.tituloBarra,
       rodape: BotaoPrimario(
-        texto: widget.remoto ? 'Iniciar atendimento' : 'Iniciar serviço',
+        texto: _remotoSemCodigo
+            ? 'Iniciar'
+            : (widget.remoto ? 'Iniciar atendimento' : 'Iniciar serviço'),
         carregando: _iniciando,
         aoTocar: _podeIniciar ? _iniciar : null,
       ),
@@ -483,10 +492,13 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
             style: TipografiaTrato.tituloGrande),
         const SizedBox(height: EspacosTrato.x2),
         Text(
-          widget.remoto
-              ? 'Atendimento remoto: peça ao cliente o código de início e digite abaixo. '
-                  'Não precisa de foto nem de localização.'
-              : 'Três passos para começar o serviço.',
+          _remotoSemCodigo
+              ? 'Atendimento remoto: toque em Iniciar quando começar o serviço. '
+                  'Não precisa de código, foto nem localização.'
+              : widget.remoto
+                  ? 'Atendimento remoto: peça ao cliente o código de início e digite abaixo. '
+                      'Não precisa de foto nem de localização.'
+                  : 'Três passos para começar o serviço.',
           style: TipografiaTrato.corpo,
         ),
         const SizedBox(height: EspacosTrato.x5),
@@ -545,13 +557,15 @@ class _CheckInTelaState extends State<CheckInTela> with WidgetsBindingObserver {
           const SizedBox(height: EspacosTrato.x3),
           AvisoFaixa(texto: _erroPasso!, tipo: TipoStatus.perigo, icone: Icons.error_outline),
         ],
-        const SizedBox(height: EspacosTrato.x3),
-        _CartaoCodigo(
-          controlador: _codigo,
-          erro: _erroCodigo,
-          aoMudar: () => setState(() => _erroCodigo = null),
-          aoAjuda: widget.aoAjuda,
-        ),
+        if (!_remotoSemCodigo) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          _CartaoCodigo(
+            controlador: _codigo,
+            erro: _erroCodigo,
+            aoMudar: () => setState(() => _erroCodigo = null),
+            aoAjuda: widget.aoAjuda,
+          ),
+        ],
         if (!widget.remoto) ...[
           const SizedBox(height: EspacosTrato.x4),
           Text('Mensagem rápida', style: TipografiaTrato.corpoForte),

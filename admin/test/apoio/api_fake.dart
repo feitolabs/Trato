@@ -1856,6 +1856,38 @@ class ApiFake implements ApiAdmin {
     return _ler(() => _disputas.firstWhere((d) => d.id == id), _disputas.firstWhere((d) => d.id == id));
   }
 
+  final chamadasEntregaRemota = <(String, String)>[];
+  Object? falhaEntregaRemota;
+
+  @override
+  Future<List<AnexoEntrega>> abrirAnexosEntregaRemota(String pedidoId, {required String motivo}) async {
+    chamadasEntregaRemota.add((pedidoId, motivo));
+    if (falhaEntregaRemota != null) throw falhaEntregaRemota!;
+    return const [AnexoEntrega(id: 'mid-1', url: 'https://exemplo.supabase.co/ver/mid-1', expiraEmSegundos: 300)];
+  }
+
+  /// Grava a entrega remota na primeira disputa (para os testes).
+  void comEntregaRemota(EntregaRemota entrega) {
+    final d = _disputas.first;
+    _disputas = [
+      Disputa(
+        id: d.id,
+        pedido: d.pedido,
+        cliente: d.cliente,
+        profissional: d.profissional,
+        motivo: d.motivo,
+        descricao: d.descricao,
+        valorEmAnaliseCentavos: d.valorEmAnaliseCentavos,
+        decisaoAte: d.decisaoAte,
+        evidencias: d.evidencias,
+        linhaDoTempo: d.linhaDoTempo,
+        status: d.status,
+        titulo: d.titulo,
+        entregaRemota: entrega,
+      ),
+    ];
+  }
+
   @override
   Future<({int abertas, int decididas})> contarDisputas() => _ler(() {
         final decididas = _disputas.where((d) => d.status.encerrada).length;

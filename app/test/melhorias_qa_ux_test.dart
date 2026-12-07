@@ -17,8 +17,7 @@ import 'apoio/exemplos/telas/pedido_novo/dados_exemplo.dart';
 import 'apoio/exemplos/telas/profissional/servico_check_out_fake.dart';
 import 'apoio/exemplos/telas/profissional/servico_orcamento_fake.dart';
 
-Widget _app(Widget home, {ThemeData? tema, Size tamanho = const Size(390, 844)}) =>
-    MediaQuery(
+Widget _app(Widget home, {ThemeData? tema, Size tamanho = const Size(390, 844)}) => MediaQuery(
       data: MediaQueryData(size: tamanho),
       child: MaterialApp(
         theme: tema ?? TemaTrato.claro,
@@ -57,8 +56,7 @@ void main() {
     expect(find.text('Cancelar pedido'), findsOneWidget);
   });
 
-  testWidgets(
-      'ChatPedidoTela faz rollback em falha, destrava polling e cabe em 320dp sem overflow',
+  testWidgets('ChatPedidoTela faz rollback em falha, destrava polling e cabe em 320dp sem overflow',
       (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1.0;
@@ -138,7 +136,8 @@ void main() {
     expect(find.text('Resposta do servidor'), findsOneWidget);
   });
 
-  testWidgets('Carregador pausa polling com TickerMode desligado e atualiza ao voltar a ficar visível',
+  testWidgets(
+      'Carregador pausa polling com TickerMode desligado e atualiza ao voltar a ficar visível',
       (tester) async {
     var chamadas = 0;
     late void Function(VoidCallback) atualizarPai;
@@ -192,7 +191,7 @@ void main() {
     expect(sino, findsOneWidget);
     expect(tester.getSemantics(sino).value, '3 não lidas');
     expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('3')),
+      find.descendant(of: find.byType(SinoNotificacoes), matching: find.text('3')),
       findsOneWidget,
     );
 
@@ -321,8 +320,7 @@ void main() {
     expect(find.text('Cabo PP'), findsNothing);
   });
 
-  testWidgets('CheckOutTela exibe miniatura da foto e opção Refazer após captura',
-      (tester) async {
+  testWidgets('CheckOutTela exibe miniatura da foto e opção Refazer após captura', (tester) async {
     await tester.pumpWidget(
       _app(
         CheckOutTela(

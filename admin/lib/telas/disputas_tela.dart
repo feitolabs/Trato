@@ -10,6 +10,7 @@ import '../tema/tema.dart';
 import 'conversa_modal.dart';
 import 'disputa_pedidos_info.dart';
 import 'falha_trato_modal.dart';
+import 'provas_modal.dart' show abrirAnexosDaEntrega;
 
 /// Termos 8.4: o resultado que o cliente pediu ao abrir. Código novo aparece como veio.
 String rotuloResultadoEsperado(String codigo) => switch (codigo) {
@@ -464,6 +465,24 @@ class _DetalheDisputaState extends State<DetalheDisputa> {
             alignment: Alignment.centerLeft,
             child: BotaoTrato.secundario('Ver conversa', aoPressionar: () => abrirConversa(context, d.id, d.pedido)),
           ),
+        ],
+        if (d.entregaRemota case final entrega?) ...[
+          const SizedBox(height: EspacosTrato.x5),
+          Text('Entrega remota', style: TipografiaTrato.secao),
+          const SizedBox(height: EspacosTrato.x2),
+          Linha('Entregue em', formatarData(entrega.entregueEm)),
+          Linha('Registro da entrega', entrega.registro?.isNotEmpty == true ? entrega.registro! : 'Sem texto'),
+          if (entrega.anexos.isEmpty)
+            Text('Nenhum anexo na entrega.', style: TipografiaTrato.corpo.copyWith(color: CoresTrato.textoMudo))
+          else ...[
+            for (final (i, _) in entrega.anexos.indexed) Text('Anexo ${i + 1}', style: TipografiaTrato.corpo),
+            const SizedBox(height: EspacosTrato.x2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: BotaoTrato.secundario('Ver anexos',
+                  aoPressionar: () => abrirAnexosDaEntrega(context, d.id, d.pedido)),
+            ),
+          ],
         ],
         const SizedBox(height: EspacosTrato.x5),
         Text('Evidências', style: TipografiaTrato.secao),

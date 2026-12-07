@@ -13,6 +13,7 @@ from trato.api.admin.papeis import Permissao
 from trato.api.auth import PapelUsuario, Usuario
 from trato.api.contexto import Contexto, papel_das_regras
 from trato.api.modelos import AnexoEntregaOut, EntregaRemotaOut, JanelaOut, PedidoOut
+from trato.config import remoto_ligado
 from trato.pedidos.estados import Acao, Ator, Estado, Papel, Pedido, acoes_permitidas
 
 
@@ -251,6 +252,7 @@ def pedido_out(pedido: Pedido, usuario: Usuario, ja_avaliou: bool = False) -> Pe
         codigo_inicio=pedido.codigo_inicio if eh_cliente else None,
         codigo_conclusao=pedido.codigo_conclusao if eh_cliente else None,
         modalidade="remoto" if pedido.remoto else "presencial",
+        remoto_sem_codigo=bool(pedido.remoto and pedido.remoto_fluxo_novo and remoto_ligado()),
         ja_avaliou=ja_avaliou,
         check_out_sem_codigo=pedido.check_out_sem_codigo,
         substitui_pedido_id=pedido.substitui_pedido_id,

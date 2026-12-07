@@ -758,14 +758,19 @@ class RepositorioPedidosApi
       totalNotasCentavos: notas.isEmpty ? null : totalNotas,
       fotos: const [],
       // O código de conclusão é o que o cliente passa ao profissional para encerrar o serviço.
-      codigoConclusao: pedido.estado == 'em_andamento' && (pedido.codigoConclusao ?? '').isNotEmpty
+      // Só dispensa código quando o servidor marca `remoto_sem_codigo: true` no pedido.
+      codigoConclusao: pedido.estado == 'em_andamento' &&
+              !pedido.remotoSemCodigo &&
+              (pedido.codigoConclusao ?? '').isNotEmpty
           ? pedido.codigoConclusao
           : null,
-      // O código de início só serve até o profissional chegar (e não aparece em disputa).
+      // O código de início só serve até o profissional chegar (e não aparece em disputa ou remoto sem código).
       codigoInicio: const {'em_andamento', 'em_confirmacao', 'concluido', 'em_disputa'}
-              .contains(pedido.estado)
+                  .contains(pedido.estado) ||
+              pedido.remotoSemCodigo
           ? null
           : pedido.codigoInicio,
+      entregaRemota: pedido.entregaRemota,
     );
   }
 
@@ -2776,6 +2781,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
           janelaInicio: p.janelaInicio?.toLocal(),
           emAndamento: p.estado == 'em_andamento',
           remoto: p.remoto,
+          remotoSemCodigo: p.remotoSemCodigo,
           estadoApi: p.estado,
         );
         break;
@@ -2923,6 +2929,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       quando: p.janelaRotulo,
       janelaInicio: p.janelaInicio?.toLocal(),
       remoto: p.remoto,
+      remotoSemCodigo: p.remotoSemCodigo,
       jaAvaliou: p.jaAvaliou,
       prazoAvaliacao: prazo,
       endereco: dados?.enderecoCompleto,
@@ -3324,17 +3331,27 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       ServicoOrcamentoApi(_api, pedidoId: pedidoId);
 
   @override
-  ServicoCheckIn servicoCheckIn(String pedidoId, {bool remoto = false}) => ServicoCheckInApi(
+  ServicoCheckIn servicoCheckIn(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  }) =>
+      ServicoCheckInApi(
         _api,
         pedidoId: pedidoId,
         captura: capturaDoPedido?.call(pedidoId) ?? captura,
         upload: upload,
         fila: fila,
         remoto: remoto,
+        remotoSemCodigo: remotoSemCodigo,
       );
 
   @override
-  ServicoCheckOut servicoCheckOut(String pedidoId, {bool remoto = false}) {
+  ServicoCheckOut servicoCheckOut(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  }) {
     final captura = capturaFinalDoPedido?.call(pedidoId) ?? this.captura;
     final checkIn = ServicoCheckInApi(
       _api,
@@ -3343,6 +3360,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       upload: upload,
       fila: fila,
       remoto: remoto,
+      remotoSemCodigo: remotoSemCodigo,
     );
     return ServicoCheckOutApi(checkIn, captura);
   }
@@ -3600,11 +3618,14 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
     this.upload,
     this.fila,
     this.remoto = false,
+    this.remotoSemCodigo = false,
   });
 
-  /// Serviço remoto: início e fim só com o código do cliente (sem foto, localização nem fila
-  /// offline).
+  /// Serviço remoto: sem foto, localização nem fila offline.
   final bool remoto;
+
+  /// Definido pelo servidor (`remoto_sem_codigo`): dispensa código no check-in/check-out.
+  final bool remotoSemCodigo;
 
   final ClienteApi _api;
   final String pedidoId;
@@ -3774,7 +3795,14 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
   Future<ResultadoInicio> iniciarServico(String codigo) async {
     if (remoto) {
       try {
-        await _postarSoComCodigo('fazer_check_in', 'codigo_inicio', codigo);
+        if (remotoSemCodigo && codigo.trim().isEmpty) {
+          await _api.post(
+            '/v1/pedidos/$pedidoId/acoes/fazer_check_in',
+            corpo: const {'prova': <String, Object?>{}},
+          );
+        } else {
+          await _postarSoComCodigo('fazer_check_in', 'codigo_inicio', codigo);
+        }
         return ResultadoInicio.iniciado;
       } on ErroTrato catch (erro) {
         if (_ehCodigoErrado(erro)) return ResultadoInicio.codigoIncorreto;
@@ -3899,13 +3927,41 @@ class ServicoCheckInApi implements ServicoCheckIn, ReenvioOffline, ServicoChegad
   }
 }
 
-/// Check-out: foto final + código de conclusão. O app envia; o backend confere.
-class ServicoCheckOutApi implements ServicoCheckOut, ReenvioOffline {
+/// Check-out: foto final + código de conclusão (ou entrega remota com texto/anexos).
+/// O app envia; o backend confere.
+class ServicoCheckOutApi implements ServicoCheckOut, ReenvioOffline, ServicoEntregaRemota {
   ServicoCheckOutApi(this._checkIn, this._captura);
 
   final ServicoCheckInApi _checkIn;
   final CapturaCheckIn _captura;
   FotoCapturada? _foto;
+
+  @override
+  Future<String?> anexarArquivoEntrega() async {
+    final foto = await _captura.foto();
+    if (foto == null) return null;
+    if (foto.arquivoId != null && foto.arquivoId!.isNotEmpty) return foto.arquivoId;
+    final enviada = await _checkIn._enviada(foto, FinalidadeArquivo.checkOut);
+    return enviada.arquivoId;
+  }
+
+  @override
+  Future<ResultadoFim> entregarRemoto({
+    String? registroEntrega,
+    List<String> anexos = const [],
+  }) async {
+    final texto = registroEntrega?.trim() ?? '';
+    await _checkIn._api.post(
+      '/v1/pedidos/${_checkIn.pedidoId}/acoes/fazer_check_out',
+      corpo: {
+        'prova': {
+          if (anexos.isNotEmpty) 'anexos': anexos,
+          if (texto.isNotEmpty) 'registro_entrega': texto,
+        },
+      },
+    );
+    return ResultadoFim.concluido;
+  }
 
   @override
   Future<FotoChegada?> tirarFotoFinal() async {

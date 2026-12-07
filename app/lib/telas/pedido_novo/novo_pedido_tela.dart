@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../componentes/componentes.dart';
+import '../../dados/config_publica.dart';
 import '../../dados/servico_cep.dart';
 import '../../tema/tema.dart';
 import '../comuns/foco_rolagem.dart';
@@ -95,9 +96,10 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
       widget.formulario.perguntas.every((q) => !q.obrigatoria || _respondida(q));
 
   Map<String, Object> get _respostasParaEnviar => {
-    for (final q in widget.formulario.perguntas)
-      if (_respondida(q)) q.id: q.tipo == 'texto' ? _textos[q.id]!.text.trim() : _respostas[q.id]!,
-  };
+        for (final q in widget.formulario.perguntas)
+          if (_respondida(q))
+            q.id: q.tipo == 'texto' ? _textos[q.id]!.text.trim() : _respostas[q.id]!,
+      };
   late int _quantidade = widget.formulario.quantidadeInicial;
   late String _voltagem = widget.formulario.voltagemInicial;
 
@@ -114,19 +116,23 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   final Set<String> _checklistMarcados = {};
 
   String get _descricaoParaEnviar => montarDescricaoComChecklist(
-    textoLivre: _descricao.text,
-    itensMarcados: [
-      for (final item in _itensChecklist)
-        if (_checklistMarcados.contains(item)) item,
-    ],
-  );
+        textoLivre: _descricao.text,
+        itensMarcados: [
+          for (final item in _itensChecklist)
+            if (_checklistMarcados.contains(item)) item,
+        ],
+      );
   final _controladorValorProprio = TextEditingController();
   late bool _informarValorProprio = widget.formulario.faixas.isEmpty;
   String? _erroValor;
   var _tentou = false;
   var _enviando = false;
+  Modalidade _modalidade = Modalidade.presencial;
   final _fotosNovas = <String>[];
   CidadeOpcao? _cidade;
+
+  bool get _aceitaRemoto => ConfigPublica.atual.remotoLigado && widget.formulario.aceitaRemoto;
+  bool get _remoto => _aceitaRemoto && _modalidade == Modalidade.remoto;
 
   final _scroll = ScrollController();
   late final Map<String, GlobalKey> _keyPerguntas = {
@@ -181,8 +187,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
       _cidade = widget.formulario.cidades.first;
     }
     if (widget.enderecosSalvos.isNotEmpty) {
-      final principal =
-          widget.enderecosSalvos.where((e) => e.principal).firstOrNull ??
+      final principal = widget.enderecosSalvos.where((e) => e.principal).firstOrNull ??
           widget.enderecosSalvos.first;
       _aplicarEnderecoSalvo(principal, atualizarEstado: false);
     }
@@ -191,9 +196,8 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   void _aplicarEnderecoSalvo(EnderecoSalvo end, {bool atualizarEstado = true}) {
     void preencher() {
       final digitos = end.cep.replaceAll(RegExp(r'\D'), '');
-      _cep.text = digitos.length == 8
-          ? '${digitos.substring(0, 5)}-${digitos.substring(5)}'
-          : end.cep;
+      _cep.text =
+          digitos.length == 8 ? '${digitos.substring(0, 5)}-${digitos.substring(5)}' : end.cep;
       _rua.text = end.logradouro;
       _numero.text = end.numero;
       _complemento.text = end.complemento ?? '';
@@ -260,7 +264,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   }
 
   // Remoto: sem cartão de cidade/endereço; a cidade padrão vai no envio (`_cidade ?? primeira`).
-  bool get _exigeCidade => widget.formulario.cidades.isNotEmpty;
+  bool get _exigeCidade => !_remoto && widget.formulario.cidades.isNotEmpty;
 
   String? get _erroCidade =>
       _tentou && _exigeCidade && _cidade == null ? 'Escolha a cidade onde será o serviço.' : null;
@@ -373,7 +377,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
     final faltaDesc = _descricaoParaEnviar.isEmpty;
     final faltaValor = _informarValorProprio && errValor != null;
     final faltaCidade = _exigeCidade && _cidade == null;
-    final faltaEndereco = !_enderecoCompleto;
+    final faltaEndereco = !_remoto && !_enderecoCompleto;
 
     if (faltamPerguntas ||
         faltamServicos ||
@@ -400,7 +404,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
             temErro: () => _erroValor != null,
           ),
         if (_exigeCidade) EntradaCampoErro(key: _keyCidade, temErro: () => _cidade == null),
-        ...[
+        if (!_remoto) ...[
           EntradaCampoErro(
             key: _keyCep,
             focusNode: _focoCep,
@@ -452,14 +456,17 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
       cidadeId: _cidade?.id ?? widget.formulario.cidades.firstOrNull?.id,
       profissionalConvidadoId: widget.profissionalConvidadoId,
       profissionalConvidadoNome: widget.profissionalConvidadoNome,
-      endereco: EnderecoRascunho(
-        logradouro: _rua.text,
-        numero: _numero.text,
-        bairro: _bairro.text,
-        cep: _cep.text,
-        complemento: _complemento.text,
-        referencia: _referencia.text,
-      ),
+      modalidade: _remoto ? Modalidade.remoto : Modalidade.presencial,
+      endereco: _remoto
+          ? null
+          : EnderecoRascunho(
+              logradouro: _rua.text,
+              numero: _numero.text,
+              bairro: _bairro.text,
+              cep: _cep.text,
+              complemento: _complemento.text,
+              referencia: _referencia.text,
+            ),
     );
     setState(() => _enviando = true);
     try {
@@ -472,7 +479,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   static String _rotuloFaixa(FaixaPreco f) => f.minimoCentavos == f.maximoCentavos
       ? formatarReais(f.minimoCentavos)
       : '${formatarReais(f.minimoCentavos).replaceAll(',00', '')} a '
-            '${formatarReais(f.maximoCentavos).replaceAll(',00', '')}';
+          '${formatarReais(f.maximoCentavos).replaceAll(',00', '')}';
 
   @override
   Widget build(BuildContext context) {
@@ -526,6 +533,32 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
           ],
         ),
         const SizedBox(height: EspacosTrato.x4),
+        if (_aceitaRemoto) ...[
+          const RotuloSecao('Como será o atendimento?'),
+          const SizedBox(height: EspacosTrato.x2),
+          Row(
+            children: [
+              Expanded(
+                child: _OpcaoRadio(
+                  key: const ValueKey('modalidade-presencial'),
+                  texto: 'Presencial',
+                  marcada: _modalidade == Modalidade.presencial,
+                  aoTocar: () => setState(() => _modalidade = Modalidade.presencial),
+                ),
+              ),
+              const SizedBox(width: EspacosTrato.x2),
+              Expanded(
+                child: _OpcaoRadio(
+                  key: const ValueKey('modalidade-remoto'),
+                  texto: 'Remoto',
+                  marcada: _modalidade == Modalidade.remoto,
+                  aoTocar: () => setState(() => _modalidade = Modalidade.remoto),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: EspacosTrato.x4),
+        ],
         if (_temPerguntas)
           for (final q in f.perguntas) ...[
             KeyedSubtree(
@@ -806,7 +839,27 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
           ),
         ],
         const SizedBox(height: EspacosTrato.x5),
-        if (_exigeCidade)
+        if (_remoto)
+          CartaoTrato(
+            key: const ValueKey('cartao-atendimento-remoto'),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.laptop_outlined, color: context.cores.petroleo),
+                const SizedBox(width: EspacosTrato.x3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Atendimento remoto', style: TipografiaTrato.corpoForte),
+                      Text('Não precisa informar endereço nem CEP.', style: secundario),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (_exigeCidade)
           KeyedSubtree(
             key: _keyCidade,
             child: InkWell(
@@ -862,7 +915,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
               ],
             ),
           ),
-        ...[
+        if (!_remoto) ...[
           const SizedBox(height: EspacosTrato.x5),
           const RotuloSecao('Endereço do serviço'),
           const SizedBox(height: EspacosTrato.x1),
@@ -960,8 +1013,10 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
         ],
         const SizedBox(height: EspacosTrato.x4),
         AvisoInfo(texto: TextSpan(text: f.avisoPrazo)),
-        const SizedBox(height: EspacosTrato.x3),
-        const CartaoServicosNaoCobertos(),
+        if (!_remoto) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          const CartaoServicosNaoCobertos(),
+        ],
       ],
     );
   }
@@ -974,9 +1029,10 @@ class _MensagemErro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: EspacosTrato.x2),
-    child: Text(texto, style: TipografiaTrato.legenda.copyWith(color: context.cores.vermelhoTexto)),
-  );
+        padding: const EdgeInsets.only(top: EspacosTrato.x2),
+        child: Text(texto,
+            style: TipografiaTrato.legenda.copyWith(color: context.cores.vermelhoTexto)),
+      );
 }
 
 /// "− 2 +", mínimo 1.
@@ -1018,7 +1074,7 @@ class _Contador extends StatelessWidget {
 }
 
 class _OpcaoRadio extends StatelessWidget {
-  const _OpcaoRadio({required this.texto, required this.marcada, required this.aoTocar});
+  const _OpcaoRadio({super.key, required this.texto, required this.marcada, required this.aoTocar});
 
   final String texto;
   final bool marcada;
@@ -1098,8 +1154,7 @@ class _FotoReservada extends StatelessWidget {
             color: context.cores.azulSuave,
             borderRadius: BorderRadius.circular(EspacosTrato.raio),
           ),
-          child:
-              imagemReal ??
+          child: imagemReal ??
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -1273,65 +1328,65 @@ class _PerguntaCategoria extends StatelessWidget {
     final titulo = q.obrigatoria ? q.texto : '${q.texto} (opcional)';
     final Widget campo = switch (q.tipo) {
       'escolha_unica' => Wrap(
-        spacing: EspacosTrato.x2,
-        runSpacing: EspacosTrato.x2,
-        children: [
-          for (final o in q.opcoes)
-            ChipOpcao(
-              texto: o,
-              marcado: resposta == o,
-              aoTocar: () => aoMudar(resposta == o ? null : o),
-            ),
-        ],
-      ),
+          spacing: EspacosTrato.x2,
+          runSpacing: EspacosTrato.x2,
+          children: [
+            for (final o in q.opcoes)
+              ChipOpcao(
+                texto: o,
+                marcado: resposta == o,
+                aoTocar: () => aoMudar(resposta == o ? null : o),
+              ),
+          ],
+        ),
       'multipla' => Wrap(
-        spacing: EspacosTrato.x2,
-        runSpacing: EspacosTrato.x2,
-        children: [
-          for (final o in q.opcoes)
-            ChipOpcao(
-              texto: o,
-              marcado: resposta is List && (resposta! as List).contains(o),
-              aoTocar: () {
-                final atual = [...(resposta is List ? resposta! as List : const [])];
-                atual.contains(o) ? atual.remove(o) : atual.add(o);
-                aoMudar(
-                  atual.isEmpty
-                      ? null
-                      : [
-                          for (final x in q.opcoes)
-                            if (atual.contains(x)) x,
-                        ],
-                );
-              },
-            ),
-        ],
-      ),
+          spacing: EspacosTrato.x2,
+          runSpacing: EspacosTrato.x2,
+          children: [
+            for (final o in q.opcoes)
+              ChipOpcao(
+                texto: o,
+                marcado: resposta is List && (resposta! as List).contains(o),
+                aoTocar: () {
+                  final atual = [...(resposta is List ? resposta! as List : const [])];
+                  atual.contains(o) ? atual.remove(o) : atual.add(o);
+                  aoMudar(
+                    atual.isEmpty
+                        ? null
+                        : [
+                            for (final x in q.opcoes)
+                              if (atual.contains(x)) x,
+                          ],
+                  );
+                },
+              ),
+          ],
+        ),
       'sim_nao' => Wrap(
-        spacing: EspacosTrato.x2,
-        children: [
-          ChipOpcao(
-            texto: 'Sim',
-            marcado: resposta == true,
-            aoTocar: () => aoMudar(resposta == true ? null : true),
-          ),
-          ChipOpcao(
-            texto: 'Não',
-            marcado: resposta == false,
-            aoTocar: () => aoMudar(resposta == false ? null : false),
-          ),
-        ],
-      ),
+          spacing: EspacosTrato.x2,
+          children: [
+            ChipOpcao(
+              texto: 'Sim',
+              marcado: resposta == true,
+              aoTocar: () => aoMudar(resposta == true ? null : true),
+            ),
+            ChipOpcao(
+              texto: 'Não',
+              marcado: resposta == false,
+              aoTocar: () => aoMudar(resposta == false ? null : false),
+            ),
+          ],
+        ),
       'numero' => Align(
-        alignment: Alignment.centerLeft,
-        child: _Contador(valor: resposta is int ? resposta! as int : 1, aoMudar: aoMudar),
-      ),
+          alignment: Alignment.centerLeft,
+          child: _Contador(valor: resposta is int ? resposta! as int : 1, aoMudar: aoMudar),
+        ),
       _ => TextField(
-        controller: controlador,
-        onChanged: (_) => aoDigitar(),
-        maxLength: 200,
-        decoration: const InputDecoration(counterText: ''),
-      ),
+          controller: controlador,
+          onChanged: (_) => aoDigitar(),
+          maxLength: 200,
+          decoration: const InputDecoration(counterText: ''),
+        ),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

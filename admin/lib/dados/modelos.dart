@@ -189,6 +189,23 @@ class EvidenciaDisputa {
 }
 
 /// Divisão do dinheiro na disputa (decisão da equipe ou acordo entre as partes).
+/// Entrega de pedido remoto vista na disputa. Para a equipe os anexos vêm sem link: o link só
+/// sai com motivo e auditoria.
+class EntregaRemota {
+  const EntregaRemota({required this.entregueEm, this.registro, this.anexos = const []});
+  final DateTime entregueEm;
+  final String? registro;
+  final List<AnexoEntrega> anexos;
+}
+
+class AnexoEntrega {
+  const AnexoEntrega({required this.id, this.finalidade, this.url, this.expiraEmSegundos});
+  final String id;
+  final String? finalidade;
+  final String? url;
+  final int? expiraEmSegundos;
+}
+
 class DivisaoDisputa {
   const DivisaoDisputa({
     required this.paraClienteCentavos,
@@ -211,6 +228,7 @@ class ResultadoSeloAdmin {
 
 class Disputa {
   const Disputa({
+    this.entregaRemota,
     this.resultadoEsperado,
     required this.id,
     required this.pedido,
@@ -239,6 +257,9 @@ class Disputa {
   /// O que o cliente pediu ao abrir (Termos 8.4): `retrabalho`, `reembolso_parcial` ou
   /// `reembolso_total`. Null = não informado.
   final String? resultadoEsperado;
+
+  /// Null = pedido presencial ou sem entrega registrada.
+  final EntregaRemota? entregaRemota;
 
   final String id;
 
@@ -307,6 +328,7 @@ class Disputa {
         responsavelNome: novo.encerrada ? null : responsavelNome,
         desistencia: desistencia,
         resultadoEsperado: resultadoEsperado,
+        entregaRemota: entregaRemota,
       );
 
   Disputa assumidaPor(String id, String nome) => Disputa(
@@ -333,6 +355,7 @@ class Disputa {
         responsavelNome: nome,
         desistencia: desistencia,
         resultadoEsperado: resultadoEsperado,
+        entregaRemota: entregaRemota,
       );
 }
 

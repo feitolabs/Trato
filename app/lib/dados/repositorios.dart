@@ -596,11 +596,19 @@ abstract interface class RepositorioProfissional {
   ServicoOrcamento servicoOrcamento(String pedidoId);
 
   /// Check-in do pedido. Remoto: só o código do cliente (sem foto nem localização).
-  ServicoCheckIn servicoCheckIn(String pedidoId, {bool remoto = false});
+  ServicoCheckIn servicoCheckIn(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  });
 
   /// Check-out do pedido: foto final e código de conclusão que o cliente informa. Remoto: só o
   /// código.
-  ServicoCheckOut servicoCheckOut(String pedidoId, {bool remoto = false});
+  ServicoCheckOut servicoCheckOut(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  });
 
   /// Conta bancária / chave Pix cadastrada para recebimento dos repasses (D15).
   Future<ContaRecebimento> obterContaRecebimento();

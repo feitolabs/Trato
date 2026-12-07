@@ -36,13 +36,11 @@ class RepositorioPedidosFake implements RepositorioPedidos {
   Future<List<AnexoAusencia>?> anexosDaAusencia(String pedidoId) async => null;
 
   @override
-  Future<CasoAusencia> contestarAusencia(
-          String pedidoId, String texto, List<String> fotos) async =>
+  Future<CasoAusencia> contestarAusencia(String pedidoId, String texto, List<String> fotos) async =>
       throw UnimplementedError();
 
   @override
-  Future<SituacaoExclusividadeCliente?> situacaoExclusividadeCliente(String pedidoId) async =>
-      null;
+  Future<SituacaoExclusividadeCliente?> situacaoExclusividadeCliente(String pedidoId) async => null;
 
   @override
   Future<void> pedirExclusividadeCliente(
@@ -189,8 +187,7 @@ class RepositorioPedidosFake implements RepositorioPedidos {
   final List<String> chamadasReagendamento = [];
 
   @override
-  Future<List<Reagendamento>> reagendamentos(String pedidoId) async =>
-      List.of(reagendamentosFake);
+  Future<List<Reagendamento>> reagendamentos(String pedidoId) async => List.of(reagendamentosFake);
 
   @override
   Future<void> proporReagendamento(
@@ -851,10 +848,20 @@ class RepositorioProfissionalFake implements RepositorioProfissional {
   ServicoOrcamento servicoOrcamento(String pedidoId) => ServicoOrcamentoFake();
 
   @override
-  ServicoCheckIn servicoCheckIn(String pedidoId, {bool remoto = false}) => ServicoCheckInFake();
+  ServicoCheckIn servicoCheckIn(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  }) =>
+      ServicoCheckInFake();
 
   @override
-  ServicoCheckOut servicoCheckOut(String pedidoId, {bool remoto = false}) => ServicoCheckOutFake();
+  ServicoCheckOut servicoCheckOut(
+    String pedidoId, {
+    bool remoto = false,
+    bool remotoSemCodigo = false,
+  }) =>
+      ServicoCheckOutFake();
 
   ContaRecebimento _contaRecebimento = const ContaRecebimento(cadastrada: false);
   bool _disponivelAgora = inicioProfissionalExemplo.disponivelAgora;

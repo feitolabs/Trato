@@ -184,6 +184,32 @@ class ItemResumoAditivo {
   final String estado;
 }
 
+class AnexoEntregaRemota {
+  const AnexoEntregaRemota({
+    required this.id,
+    required this.finalidade,
+    required this.url,
+  });
+
+  final String id;
+  final String finalidade;
+  final String url;
+}
+
+class EntregaRemota {
+  const EntregaRemota({
+    this.entregueEm,
+    this.registroEntrega,
+    this.anexos = const [],
+  });
+
+  final DateTime? entregueEm;
+  final String? registroEntrega;
+  final List<AnexoEntregaRemota> anexos;
+
+  bool get temConteudo => (registroEntrega ?? '').trim().isNotEmpty || anexos.isNotEmpty;
+}
+
 class ItemResumoNota {
   const ItemResumoNota({
     required this.numero,
@@ -229,7 +255,11 @@ class PedidoEmExecucao {
     this.enderecoResumo,
     this.substituiPedidoId,
     this.canceladoPorProfissional = false,
+    this.entregaRemota,
   });
+
+  /// Registro e anexos da entrega de um pedido remoto (nulo no presencial ou antes da entrega).
+  final EntregaRemota? entregaRemota;
 
   /// Termos 7.7: id do pedido original que este substitui (nulo se ausente).
   final String? substituiPedidoId;

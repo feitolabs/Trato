@@ -561,11 +561,65 @@ def test_pedido_remoto_antigo_nao_dispensa_codigo_mesmo_com_chave_ligada(e2, mon
     monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
     _pedido_remoto_agendado(e2, "ped-rem-legado", remoto_fluxo_novo=False)
 
+    # GET /v1/pedidos/{id} e lista sinalizam remoto_sem_codigo=False para pedido antigo
+    visto = e2.amb.cliente.get("/v1/pedidos/ped-rem-legado", headers=cab("t-prof"))
+    assert visto.status_code == 200 and visto.json()["remoto_sem_codigo"] is False
+
     # Sem código -> 422 (continua exigindo código porque é pedido antigo)
     r = e2.amb.cliente.post(
         "/v1/pedidos/ped-rem-legado/acoes/fazer_check_in", json={}, headers=cab("t-prof")
     )
     assert r.status_code == 422 and "código" in r.json()["detail"].lower(), r.text
+
+
+def test_remoto_sem_codigo_no_pedido_out(e2, monkeypatch):
+    _pedido_remoto_agendado(e2, "ped-novo", remoto_fluxo_novo=True)
+    _pedido_remoto_agendado(e2, "ped-antigo", remoto_fluxo_novo=False)
+    e2.amb.contexto.pedidos.salvar(
+        Pedido(
+            id="ped-pres",
+            cliente_id="cli-1",
+            aberto_em=AGORA - timedelta(days=1),
+            estado=Estado.AGENDADO,
+            profissional_id="pro-1",
+            remoto=False,
+        )
+    )
+
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    assert (
+        e2.amb.cliente.get("/v1/pedidos/ped-novo", headers=cab("t-prof")).json()[
+            "remoto_sem_codigo"
+        ]
+        is True
+    )
+    assert (
+        e2.amb.cliente.get("/v1/pedidos/ped-antigo", headers=cab("t-prof")).json()[
+            "remoto_sem_codigo"
+        ]
+        is False
+    )
+    assert (
+        e2.amb.cliente.get("/v1/pedidos/ped-pres", headers=cab("t-prof")).json()[
+            "remoto_sem_codigo"
+        ]
+        is False
+    )
+    lista = {
+        p["id"]: p["remoto_sem_codigo"]
+        for p in e2.amb.cliente.get("/v1/pedidos", headers=cab("t-prof")).json()
+    }
+    assert lista["ped-novo"] is True
+    assert lista["ped-antigo"] is False
+    assert lista["ped-pres"] is False
+
+    monkeypatch.delenv("TRATO_REMOTO_LIGADO", raising=False)
+    assert (
+        e2.amb.cliente.get("/v1/pedidos/ped-novo", headers=cab("t-prof")).json()[
+            "remoto_sem_codigo"
+        ]
+        is False
+    )
 
 
 # --- Recorrência remota continua recusada mesmo com a chave ligada ----------------------------

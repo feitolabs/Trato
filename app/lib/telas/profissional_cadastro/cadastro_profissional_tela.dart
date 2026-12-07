@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../componentes/componentes.dart';
+import '../../dados/config_publica.dart';
 import '../../dados/erros.dart';
 import '../../dados/paralelo.dart';
 import '../../dados/servico_cep.dart';
@@ -130,6 +131,8 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
   late int _raio = widget.opcoes.raiosKm.contains(_atual?.raioKm)
       ? _atual!.raioKm
       : (widget.opcoes.raiosKm.isEmpty ? 0 : widget.opcoes.raiosKm.first);
+  late bool _atendePresencial = _atual?.atendePresencial ?? true;
+  late bool _atendeRemoto = _atual?.atendeRemoto ?? false;
 
   /// Modo edição ativa quando `edicao` é true ou quando já existe cadastro preenchido.
   late final bool _modoEdicao =
@@ -246,11 +249,17 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
     return _periodos.isEmpty ? 'Escolha pelo menos um período.' : null;
   }
 
+  String? get _erroModalidade =>
+      ConfigPublica.atual.remotoLigado && !_atendePresencial && !_atendeRemoto
+          ? 'Escolha pelo menos uma forma de atendimento.'
+          : null;
+
   bool get _passo1Valido => _erroNome == null && _erroCnpj == null;
 
   bool get _passo2Valido => _erroCategorias == null;
 
-  bool get _passo3Valido => _erroCidade == null && _erroDias == null && _erroPeriodos == null;
+  bool get _passo3Valido =>
+      _erroCidade == null && _erroDias == null && _erroPeriodos == null && _erroModalidade == null;
 
   bool get _valido => _passo1Valido && _passo2Valido && _passo3Valido;
 
@@ -370,9 +379,10 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         dias: {..._dias},
         periodos: {..._periodos},
         portfolio: [..._portfolio],
-        // Termos 3.7: só serviço no imóvel informado no pedido; não há atendimento remoto.
-        atendePresencial: true,
-        atendeRemoto: false,
+        // Preserva o valor do servidor quando remoto_ligado está desligado; com a chave ligada,
+        // envia o que o profissional marcou na tela.
+        atendePresencial: _atendePresencial,
+        atendeRemoto: _atendeRemoto,
         enviarCategorias: !_modoEdicao || !_categoriasIguaisAoSalvo,
         enviarRegioes: !_modoEdicao || temCidade || tinhaCidade,
         enviarDisponibilidade: !_modoEdicao || temDisponibilidade || tinhaDisponibilidade,
@@ -598,6 +608,37 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         aoAlternar: (v) => setState(() => _cidade = v),
       ),
       if (mostrarErro && _erroCidade != null) _erroTexto(context, _erroCidade!),
+      if (ConfigPublica.atual.remotoLigado) ...[
+        const SizedBox(height: EspacosTrato.x5),
+        Text('Como você atende', style: TipografiaTrato.corpoForte.copyWith(color: c.texto)),
+        const SizedBox(height: EspacosTrato.x2),
+        CartaoTrato(
+          child: Column(
+            children: [
+              SwitchListTile.adaptive(
+                key: const ValueKey('opcao-atende-presencial'),
+                contentPadding: EdgeInsets.zero,
+                title: Text('Atendo presencial', style: TipografiaTrato.corpo),
+                value: _atendePresencial,
+                onChanged: (v) => setState(() => _atendePresencial = v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile.adaptive(
+                key: const ValueKey('opcao-atende-remoto'),
+                contentPadding: EdgeInsets.zero,
+                title: Text('Atendo remoto', style: TipografiaTrato.corpo),
+                subtitle: Text(
+                  'Receba pedidos que podem ser feitos à distância.',
+                  style: TipografiaTrato.corpoPequeno.copyWith(color: c.textoSecundario),
+                ),
+                value: _atendeRemoto,
+                onChanged: (v) => setState(() => _atendeRemoto = v),
+              ),
+            ],
+          ),
+        ),
+        if (mostrarErro && _erroModalidade != null) _erroTexto(context, _erroModalidade!),
+      ],
       const SizedBox(height: EspacosTrato.x5),
       CampoCepAutoPreenchimento(
         rotulo: 'CEP da sua região (opcional)',

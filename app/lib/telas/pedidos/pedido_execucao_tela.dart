@@ -5,6 +5,7 @@ import '../../componentes/componentes.dart';
 import '../../dados/carregador.dart';
 import '../../dados/erros.dart';
 import '../../tema/tema.dart';
+import '../comuns/formato_aparelho.dart';
 import '../comuns/prazo_avaliacao.dart';
 import 'atendimento.dart';
 import 'modelos.dart';
@@ -462,6 +463,10 @@ class _PedidoExecucaoTelaState extends State<PedidoExecucaoTela> {
             ),
           ),
         ],
+        if (pedido.entregaRemota case final entrega? when entrega.temConteudo) ...[
+          const SizedBox(height: EspacosTrato.x4),
+          _CartaoEntregaRemota(entrega: entrega),
+        ],
         if (_acaoPrincipal(pedido) case final principal?) ...[
           const SizedBox(height: EspacosTrato.x4),
           principal,
@@ -728,6 +733,83 @@ class _Rodape extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CartaoEntregaRemota extends StatelessWidget {
+  const _CartaoEntregaRemota({required this.entrega});
+
+  final EntregaRemota entrega;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cores;
+    final texto = entrega.registroEntrega?.trim() ?? '';
+    final quando = entrega.entregueEm;
+    return CartaoTrato(
+      key: const ValueKey('cartao-entrega-remota'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.task_alt_outlined, size: 20, color: c.petroleo),
+              const SizedBox(width: EspacosTrato.x2),
+              Expanded(child: Text('Entrega do serviço', style: TipografiaTrato.tituloCartao)),
+            ],
+          ),
+          if (quando != null) ...[
+            const SizedBox(height: EspacosTrato.x1),
+            Text(
+              'Entregue em ${diaMesDoAparelho(quando)} às ${horaDoAparelho(quando)}',
+              style: TipografiaTrato.legenda.copyWith(color: c.textoSecundario),
+            ),
+          ],
+          if (texto.isNotEmpty) ...[
+            const SizedBox(height: EspacosTrato.x3),
+            Text(texto, style: TipografiaTrato.corpo),
+          ],
+          if (entrega.anexos.isNotEmpty) ...[
+            const SizedBox(height: EspacosTrato.x3),
+            Text(
+              'Anexos (${entrega.anexos.length})',
+              style: TipografiaTrato.corpoPequeno.copyWith(
+                color: c.textoSecundario,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: EspacosTrato.x2),
+            Wrap(
+              spacing: EspacosTrato.x2,
+              runSpacing: EspacosTrato.x2,
+              children: [
+                for (var i = 0; i < entrega.anexos.length; i++)
+                  SizedBox.square(
+                    dimension: 72,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(EspacosTrato.raio),
+                      child: ToquePreviewImagem(
+                        referencia: entrega.anexos[i].url,
+                        legenda: 'Anexo ${i + 1}',
+                        child: construirImagemReal(entrega.anexos[i].url) ??
+                            ColoredBox(
+                              color: c.azulSuave,
+                              child: Center(
+                                child: Icon(
+                                  Icons.attach_file,
+                                  color: c.petroleo,
+                                ),
+                              ),
+                            ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

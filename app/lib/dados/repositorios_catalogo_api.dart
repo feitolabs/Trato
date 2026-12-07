@@ -628,6 +628,7 @@ class RepositorioAgendaApi implements RepositorioAgenda {
             titulo: c.titulo,
             local: c.remoto ? 'Atendimento remoto' : (c.endereco ?? ''),
             remoto: c.remoto,
+            remotoSemCodigo: c.remotoSemCodigo,
             consultaMapa: c.consultaMapa,
             estado: c.emAndamento ? EstadoAgendamento.emAndamento : EstadoAgendamento.agendado,
             estadoApi: c.estadoApi,

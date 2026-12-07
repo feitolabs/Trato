@@ -14,6 +14,7 @@ class ConfigPublica {
     this.prazoRespostaDisputaHoras = 24,
     this.prazoLiberacaoDias = 0,
     this.suporteEmail,
+    this.remotoLigado = false,
   });
 
   factory ConfigPublica.deJson(Map<String, dynamic> j) {
@@ -28,10 +29,10 @@ class ConfigPublica {
       validadePedidoHoras: valor('validade_pedido_horas', p.validadePedidoHoras),
       prazoConfirmacaoHoras: valor('prazo_confirmacao_cliente_horas', p.prazoConfirmacaoHoras),
       prazoRetrabalhoDias: valor('prazo_retrabalho_atendimento_dias', p.prazoRetrabalhoDias),
-      prazoRespostaDisputaHoras:
-          valor('prazo_resposta_disputa_horas', p.prazoRespostaDisputaHoras),
+      prazoRespostaDisputaHoras: valor('prazo_resposta_disputa_horas', p.prazoRespostaDisputaHoras),
       prazoLiberacaoDias: valor('prazo_liberacao_dias', p.prazoLiberacaoDias),
       suporteEmail: _email(j['suporte_email']),
+      remotoLigado: j['remoto_ligado'] == true,
     );
   }
 
@@ -60,6 +61,10 @@ class ConfigPublica {
 
   /// Dias até o valor ser liberado ao profissional depois da confirmação (0 = na hora).
   final int prazoLiberacaoDias;
+
+  /// Chave do servidor para atendimento remoto (`GET /v1/config/publica`: `remoto_ligado`).
+  /// Quando falsa (padrão), o app esconde opções de serviço remoto e fica igual ao presencial.
+  final bool remotoLigado;
 
   /// A configuração em uso pelas telas.
   static ConfigPublica atual = const ConfigPublica();

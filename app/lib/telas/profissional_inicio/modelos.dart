@@ -42,11 +42,15 @@ class ProximoAtendimento {
     this.janelaInicio,
     this.emAndamento = false,
     this.remoto = false,
+    this.remotoSemCodigo = false,
     this.estadoApi,
   });
 
   /// Serviço remoto: sem endereço, sem foto e sem localização no check-in.
   final bool remoto;
+
+  /// Definido pelo servidor (`remoto_sem_codigo`): dispensa código no início e na entrega.
+  final bool remotoSemCodigo;
 
   /// O serviço já começou (check-in feito).
   final bool emAndamento;
@@ -87,6 +91,7 @@ class PedidoContratado {
     this.quando,
     this.janelaInicio,
     this.remoto = false,
+    this.remotoSemCodigo = false,
     this.endereco,
     this.consultaMapa,
     this.cliente,
@@ -105,6 +110,9 @@ class PedidoContratado {
 
   /// Serviço remoto (sem endereço).
   final bool remoto;
+
+  /// Definido pelo servidor (`remoto_sem_codigo`): dispensa código no início e na entrega.
+  final bool remotoSemCodigo;
 
   /// Endereço por extenso (presencial, já contratado). Nulo se o cliente não informou.
   final String? endereco;

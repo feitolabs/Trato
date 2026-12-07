@@ -25,10 +25,14 @@ class CheckOutTela extends StatefulWidget {
     this.aoConcluirSemCodigo,
     this.permissao,
     this.remoto = false,
+    this.remotoSemCodigo = false,
   });
 
-  /// Serviço remoto: sem foto final; só o código de conclusão.
+  /// Serviço remoto: sem foto final.
   final bool remoto;
+
+  /// Definido pelo servidor (`remoto_sem_codigo`): entrega por texto e/ou anexos, sem código.
+  final bool remotoSemCodigo;
 
   final ServicoCheckOut servico;
   final String tituloBarra;
@@ -49,7 +53,12 @@ class CheckOutTela extends StatefulWidget {
 class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver {
   final _codigo = TextEditingController();
   final _justificativa = TextEditingController();
+  final _registroEntrega = TextEditingController();
+  final _anexosEntrega = <String>[];
+  bool _anexando = false;
   FotoChegada? _foto;
+
+  bool get _entregaRemota => widget.remotoSemCodigo;
   int? _distancia;
   bool _semCodigo = false;
   bool _enviando = false;
@@ -121,15 +130,43 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
     RecusaDeReenvio.vista.removeListener(_aoRecusarReenvio);
     _codigo.dispose();
     _justificativa.dispose();
+    _registroEntrega.dispose();
     super.dispose();
   }
 
   bool get _podeConcluir {
+    if (_entregaRemota) {
+      return _registroEntrega.text.trim().isNotEmpty || _anexosEntrega.isNotEmpty;
+    }
     if (_semCodigo) {
       final provaOk = widget.remoto || (_foto != null && _distancia != null);
       return provaOk && _justificativa.text.trim().isNotEmpty;
     }
     return _codigo.text.length == 4 && (widget.remoto || _foto != null);
+  }
+
+  Future<void> _anexarEntrega() async {
+    final s = widget.servico;
+    if (s is! ServicoEntregaRemota || _anexando || _anexosEntrega.length >= 10) return;
+    final entrega = s as ServicoEntregaRemota;
+    setState(() {
+      _anexando = true;
+      _erro = null;
+    });
+    try {
+      final id = await entrega.anexarArquivoEntrega();
+      if (mounted && id != null && id.isNotEmpty) {
+        setState(() => _anexosEntrega.add(id));
+      }
+    } on ErroTrato catch (e) {
+      if (mounted) setState(() => _erro = e.mensagem);
+    } on Object {
+      if (mounted) {
+        setState(() => _erro = 'Não deu para enviar o anexo agora. Tente de novo.');
+      }
+    } finally {
+      if (mounted) setState(() => _anexando = false);
+    }
   }
 
   Future<void> _localizar() async {
@@ -178,7 +215,9 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
   }
 
   void _avisarConclusao() {
-    final aviso = _semCodigo ? widget.aoConcluirSemCodigo ?? widget.aoConcluir : widget.aoConcluir;
+    final aviso = (_semCodigo || _entregaRemota)
+        ? widget.aoConcluirSemCodigo ?? widget.aoConcluir
+        : widget.aoConcluir;
     aviso?.call();
   }
 
@@ -193,11 +232,25 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
     });
     final ResultadoFim r;
     try {
-      r = await widget.servico.finalizar(
-        _semCodigo ? '' : _codigo.text,
-        semCodigo: _semCodigo,
-        justificativa: _semCodigo ? _justificativa.text.trim() : null,
-      );
+      if (_entregaRemota) {
+        final s = widget.servico;
+        r = s is ServicoEntregaRemota
+            ? await (s as ServicoEntregaRemota).entregarRemoto(
+                registroEntrega: _registroEntrega.text.trim(),
+                anexos: List.of(_anexosEntrega),
+              )
+            : await widget.servico.finalizar(
+                '',
+                semCodigo: true,
+                justificativa: _registroEntrega.text.trim(),
+              );
+      } else {
+        r = await widget.servico.finalizar(
+          _semCodigo ? '' : _codigo.text,
+          semCodigo: _semCodigo,
+          justificativa: _semCodigo ? _justificativa.text.trim() : null,
+        );
+      }
     } on ErroTrato catch (e) {
       if (mounted) {
         setState(() {
@@ -240,164 +293,232 @@ class _CheckOutTelaState extends State<CheckOutTela> with WidgetsBindingObserver
     return EstruturaAuth(
       tituloBarra: widget.tituloBarra,
       rodape: BotaoPrimario(
-        texto: 'Concluir serviço',
+        texto: _entregaRemota ? 'Entregar' : 'Concluir serviço',
         carregando: _enviando,
         aoTocar: _podeConcluir ? _concluir : null,
       ),
       children: [
-        Text('Check-out', style: TipografiaTrato.tituloGrande),
+        Text(_entregaRemota ? 'Entregar serviço' : 'Check-out',
+            style: TipografiaTrato.tituloGrande),
         const SizedBox(height: EspacosTrato.x2),
         Text(
-          widget.remoto
-              ? 'Atendimento remoto: digite o código de conclusão que o cliente informar.'
-              : 'Foto final e código de conclusão.',
+          _entregaRemota
+              ? 'Envie um registro de texto, pelo menos um anexo (até 10), ou os dois. '
+                  'O cliente vai conferir a entrega para confirmar.'
+              : widget.remoto
+                  ? 'Atendimento remoto: digite o código de conclusão que o cliente informar.'
+                  : 'Foto final e código de conclusão.',
           style: TipografiaTrato.corpo,
         ),
         const SizedBox(height: EspacosTrato.x5),
-        if (!widget.remoto)
-          CartaoTrato(
-            child: Row(
-              children: [
-                if (foto != null) ...[
+        if (_entregaRemota) ...[
+          TextField(
+            key: const ValueKey('campo-registro-entrega'),
+            controller: _registroEntrega,
+            maxLines: 4,
+            maxLength: 2000,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Registro da entrega',
+              hintText: 'Descreva o que foi feito e como o cliente acessa o material.',
+            ),
+          ),
+          const SizedBox(height: EspacosTrato.x3),
+          if (widget.servico is ServicoEntregaRemota)
+            CartaoTrato(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Anexos da entrega', style: TipografiaTrato.tituloCartao),
+                            Text(
+                              _anexosEntrega.isEmpty
+                                  ? 'Opcional se houver texto (até 10 anexos)'
+                                  : '${_anexosEntrega.length} de 10 anexos enviados',
+                              style: TipografiaTrato.legenda,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: EspacosTrato.x2),
+                      if (_anexosEntrega.length < 10)
+                        BotaoLink(
+                          key: const ValueKey('botao-anexar-entrega'),
+                          texto: _anexando ? 'Enviando…' : 'Adicionar anexo',
+                          aoTocar: _anexando ? null : _anexarEntrega,
+                        ),
+                    ],
+                  ),
+                  if (_anexosEntrega.isNotEmpty) ...[
+                    const SizedBox(height: EspacosTrato.x2),
+                    Wrap(
+                      spacing: EspacosTrato.x2,
+                      runSpacing: EspacosTrato.x2,
+                      children: [
+                        for (var i = 0; i < _anexosEntrega.length; i++)
+                          InputChip(
+                            label: Text('Anexo ${i + 1}'),
+                            onDeleted: () => setState(() => _anexosEntrega.removeAt(i)),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ] else ...[
+          if (!widget.remoto)
+            CartaoTrato(
+              child: Row(
+                children: [
+                  if (foto != null) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(EspacosTrato.raio),
+                      child: SizedBox.square(
+                        dimension: EspacosTrato.x12 + EspacosTrato.x2,
+                        child: ToquePreviewImagem(
+                          referencia: foto.referencia ?? 'Foto final · ${foto.hora}',
+                          legenda: 'Foto final · ${foto.hora}',
+                          child: construirImagemReal(foto.referencia) ??
+                              ColoredBox(
+                                color: context.cores.azulSuave,
+                                child: Center(
+                                  child:
+                                      Icon(Icons.zoom_in, size: 20, color: context.cores.petroleo),
+                                ),
+                              ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: EspacosTrato.x3),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Foto final', style: TipografiaTrato.tituloCartao),
+                        Text(
+                          foto == null
+                              ? 'Mostre o serviço pronto'
+                              : '${foto.hora} · toque na foto para ver',
+                          style: TipografiaTrato.legenda,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: EspacosTrato.x2),
+                  foto != null
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const ChipStatus(
+                              texto: 'Feito',
+                              tipo: TipoStatus.sucesso,
+                              icone: Icons.check,
+                            ),
+                            const SizedBox(height: EspacosTrato.x1),
+                            BotaoLink(texto: 'Refazer', aoTocar: _tirarFoto),
+                          ],
+                        )
+                      : BotaoLink(texto: 'Tirar foto', aoTocar: _tirarFoto),
+                ],
+              ),
+            ),
+          if (!widget.remoto) const SizedBox(height: EspacosTrato.x3),
+          if (_semCodigo && !widget.remoto) ...[
+            CartaoTrato(
+              child: Row(
+                children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(EspacosTrato.raio),
+                    borderRadius: const BorderRadius.all(Radius.circular(EspacosTrato.raio)),
                     child: SizedBox.square(
                       dimension: EspacosTrato.x12 + EspacosTrato.x2,
-                      child: ToquePreviewImagem(
-                        referencia: foto.referencia ?? 'Foto final · ${foto.hora}',
-                        legenda: 'Foto final · ${foto.hora}',
-                        child: construirImagemReal(foto.referencia) ??
-                            ColoredBox(
-                              color: context.cores.azulSuave,
-                              child: Center(
-                                child: Icon(Icons.zoom_in, size: 20, color: context.cores.petroleo),
-                              ),
-                            ),
+                      child: ColoredBox(
+                        color: context.cores.azulSuave,
+                        child: Icon(Icons.location_on_outlined, color: context.cores.azulTexto),
                       ),
                     ),
                   ),
                   const SizedBox(width: EspacosTrato.x3),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Foto final', style: TipografiaTrato.tituloCartao),
-                      Text(
-                        foto == null
-                            ? 'Mostre o serviço pronto'
-                            : '${foto.hora} · toque na foto para ver',
-                        style: TipografiaTrato.legenda,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: EspacosTrato.x2),
-                foto != null
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          const ChipStatus(
-                            texto: 'Feito',
-                            tipo: TipoStatus.sucesso,
-                            icone: Icons.check,
-                          ),
-                          const SizedBox(height: EspacosTrato.x1),
-                          BotaoLink(texto: 'Refazer', aoTocar: _tirarFoto),
-                        ],
-                      )
-                    : BotaoLink(texto: 'Tirar foto', aoTocar: _tirarFoto),
-              ],
-            ),
-          ),
-        if (!widget.remoto) const SizedBox(height: EspacosTrato.x3),
-        if (_semCodigo && !widget.remoto) ...[
-          CartaoTrato(
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: const BorderRadius.all(Radius.circular(EspacosTrato.raio)),
-                  child: SizedBox.square(
-                    dimension: EspacosTrato.x12 + EspacosTrato.x2,
-                    child: ColoredBox(
-                      color: context.cores.azulSuave,
-                      child: Icon(Icons.location_on_outlined, color: context.cores.azulTexto),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Localização', style: TipografiaTrato.tituloCartao),
+                        Text(
+                          _distancia == null
+                              ? 'Confirme sua localização no encerramento'
+                              : 'Localização registrada',
+                          style: TipografiaTrato.legenda,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: EspacosTrato.x3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Localização', style: TipografiaTrato.tituloCartao),
-                      Text(
-                        _distancia == null
-                            ? 'Confirme sua localização no encerramento'
-                            : 'Localização registrada',
-                        style: TipografiaTrato.legenda,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: EspacosTrato.x2),
-                _distancia != null
-                    ? const ChipStatus(
-                        texto: 'Feito',
-                        tipo: TipoStatus.sucesso,
-                        icone: Icons.check,
-                      )
-                    : BotaoLink(texto: 'Localizar', aoTocar: _localizar),
-              ],
+                  const SizedBox(width: EspacosTrato.x2),
+                  _distancia != null
+                      ? const ChipStatus(
+                          texto: 'Feito',
+                          tipo: TipoStatus.sucesso,
+                          icone: Icons.check,
+                        )
+                      : BotaoLink(texto: 'Localizar', aoTocar: _localizar),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: EspacosTrato.x3),
-        ],
-        if (_semCodigo) ...[
-          TextField(
-            controller: _justificativa,
-            maxLines: 2,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Justificativa',
-              hintText: 'Ex.: Cliente sem bateria ou sinal na saída',
+            const SizedBox(height: EspacosTrato.x3),
+          ],
+          if (_semCodigo) ...[
+            TextField(
+              controller: _justificativa,
+              maxLines: 2,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Justificativa',
+                hintText: 'Ex.: Cliente sem bateria ou sinal na saída',
+              ),
             ),
-          ),
-          const SizedBox(height: EspacosTrato.x3),
-          const AvisoFaixa(
-            texto: 'O pagamento só será liberado após o cliente confirmar no app.',
-            tipo: TipoStatus.alerta,
-            icone: Icons.info_outline,
-          ),
+            const SizedBox(height: EspacosTrato.x3),
+            const AvisoFaixa(
+              texto: 'O pagamento só será liberado após o cliente confirmar no app.',
+              tipo: TipoStatus.alerta,
+              icone: Icons.info_outline,
+            ),
+            const SizedBox(height: EspacosTrato.x2),
+            Text(textoAnalistaDecide, style: TipografiaTrato.legenda),
+          ] else
+            TextField(
+              controller: _codigo,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              maxLength: 4,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() => _erroCodigo = null),
+              style: TipografiaTrato.tituloGrande.copyWith(letterSpacing: 12),
+              decoration: InputDecoration(
+                counterText: '',
+                errorText: _erroCodigo,
+                hintText: '— — — —',
+                labelText: 'Código de conclusão',
+              ),
+            ),
           const SizedBox(height: EspacosTrato.x2),
-          Text(textoAnalistaDecide, style: TipografiaTrato.legenda),
-        ] else
-          TextField(
-            controller: _codigo,
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            maxLength: 4,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: (_) => setState(() => _erroCodigo = null),
-            style: TipografiaTrato.tituloGrande.copyWith(letterSpacing: 12),
-            decoration: InputDecoration(
-              counterText: '',
-              errorText: _erroCodigo,
-              hintText: '— — — —',
-              labelText: 'Código de conclusão',
+          Center(
+            child: BotaoLink(
+              texto:
+                  _semCodigo ? 'Voltar para código de 4 dígitos' : 'Cliente sem bateria ou sinal?',
+              aoTocar: () => setState(() {
+                _semCodigo = !_semCodigo;
+                _erroCodigo = null;
+              }),
             ),
           ),
-        const SizedBox(height: EspacosTrato.x2),
-        Center(
-          child: BotaoLink(
-            texto: _semCodigo ? 'Voltar para código de 4 dígitos' : 'Cliente sem bateria ou sinal?',
-            aoTocar: () => setState(() {
-              _semCodigo = !_semCodigo;
-              _erroCodigo = null;
-            }),
-          ),
-        ),
+        ],
         if (_erro != null) ...[
           const SizedBox(height: EspacosTrato.x3),
           AvisoFaixa(texto: _erro!, tipo: TipoStatus.perigo, icone: Icons.error_outline),

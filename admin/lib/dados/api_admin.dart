@@ -56,6 +56,9 @@ abstract interface class ApiAdmin {
   /// O caso completo, com evidências e linha do tempo.
   Future<Disputa> obterDisputa(String id);
 
+  /// Links curtos dos anexos da entrega remota. Acesso auditado; motivo de 10 a 1000.
+  Future<List<AnexoEntrega>> abrirAnexosEntregaRemota(String pedidoId, {required String motivo});
+
   // Pedidos de informação adicional em disputas (Termos 8.4).
   Future<List<PedidoInfoDisputa>> listarPedidosInfoDisputa(String disputaId);
   Future<PedidoInfoDisputa> solicitarInfoDisputa(

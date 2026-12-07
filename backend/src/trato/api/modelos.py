@@ -339,6 +339,14 @@ class PedidoOut(BaseModel):
     )
     codigo_conclusao: str | None = Field(None, description="Só o cliente vê.")
     modalidade: str = Field("presencial", description="`presencial` ou `remoto`.")
+    remoto_sem_codigo: bool = Field(
+        False,
+        description=(
+            "Verdadeiro somente quando o servidor dispensa código no início/entrega "
+            "(pedido remoto criado no fluxo novo com TRATO_REMOTO_LIGADO ativo). "
+            "Pedidos remotos antigos e presenciais retornam false."
+        ),
+    )
     urgente: bool = False
     orcamentos_recebidos: int | None = Field(
         None,

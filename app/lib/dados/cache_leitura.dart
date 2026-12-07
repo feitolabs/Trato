@@ -28,8 +28,7 @@ class CacheMemoria implements ArmazenamentoCache {
 
 /// Arquivos na pasta privada do app (nunca na galeria). O nome é um hash: a chave não aparece.
 class CacheArquivo implements ArmazenamentoCache {
-  CacheArquivo([Future<Directory> Function()? pasta])
-      : _pasta = pasta ?? _pastaPadrao;
+  CacheArquivo([Future<Directory> Function()? pasta]) : _pasta = pasta ?? _pastaPadrao;
 
   final Future<Directory> Function() _pasta;
 
@@ -88,7 +87,8 @@ class CacheLeitura {
   static final _permitidos = <RegExp>[
     RegExp(r'^/v1/pedidos$'),
     RegExp(r'^/v1/pedidos/[^/]+$'),
-    RegExp(r'^/v1/pedidos/[^/]+/(dados|orcamentos|eventos|reagendamentos|interlocutor|saldo|mensagens|perfil-cliente)$'),
+    RegExp(
+        r'^/v1/pedidos/[^/]+/(dados|orcamentos|eventos|reagendamentos|interlocutor|saldo|mensagens|perfil-cliente)$'),
     RegExp(r'^/v1/orcamentos/[^/]+$'),
     RegExp(r'^/v1/me$'),
     // Dados pessoais e endereços ficam de fora (dado sensível): só no servidor.
@@ -102,7 +102,7 @@ class CacheLeitura {
   ];
 
   static final _segredo = RegExp(
-    r'token|segredo|secret|senha|password|chave|authorization|codigo_(inicio|conclusao)|cpf|pix',
+    r'token|segredo|secret|senha|password|chave|authorization|codigo_(inicio|conclusao)|cpf|pix|entrega_remota',
     caseSensitive: false,
   );
 
@@ -142,7 +142,8 @@ class CacheLeitura {
   }
 
   /// A última resposta guardada para essa leitura, ou `(achou: false)`.
-  Future<({bool achou, Object? valor})> buscar(String caminho, Map<String, String>? consulta) async {
+  Future<({bool achou, Object? valor})> buscar(
+      String caminho, Map<String, String>? consulta) async {
     final chave = _chave(caminho, consulta);
     if (chave == null) return (achou: false, valor: null);
     final texto = await _armazenamento.ler(chave);

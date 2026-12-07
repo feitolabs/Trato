@@ -86,6 +86,19 @@ Future<void> abrirFotosDoRelato(BuildContext context, String chamadoId, String p
       vazio: 'Nenhuma foto neste relato.',
     );
 
+/// Anexos da entrega de um pedido remoto, na disputa.
+Future<void> abrirAnexosDaEntrega(BuildContext context, String pedidoId, String pedido) => _abrir(
+      context,
+      'Entrega remota · $pedido',
+      (ctx, motivo) async => [
+        for (final (i, a) in (await ctx.api.abrirAnexosEntregaRemota(pedidoId, motivo: motivo)).indexed)
+          (rotulo: 'Anexo ${i + 1}', url: a.url, segundos: a.expiraEmSegundos),
+      ],
+      maximoMotivo: 1000,
+      acao: 'Ver anexos da entrega',
+      vazio: 'Nenhum anexo nesta entrega.',
+    );
+
 /// [maximoMotivo] é o limite do motivo na rota do backend.
 Future<void> _abrir(BuildContext context, String titulo, BuscarProvas buscar,
         {int maximoMotivo = 500, String acao = 'Ver provas do caso', String vazio = 'Nenhuma prova neste caso.'}) =>

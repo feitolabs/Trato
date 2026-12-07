@@ -22,6 +22,7 @@ class Agendamento {
     this.estado = EstadoAgendamento.agendado,
     this.cliente,
     this.remoto = false,
+    this.remotoSemCodigo = false,
     this.consultaMapa,
     this.semData = false,
     this.estadoApi,
@@ -39,6 +40,9 @@ class Agendamento {
 
   /// Serviço remoto: o check-in não pede foto nem localização.
   final bool remoto;
+
+  /// Definido pelo servidor (`remoto_sem_codigo`): dispensa código no início e na entrega.
+  final bool remotoSemCodigo;
 
   /// Endereço para abrir no mapa (presencial).
   final String? consultaMapa;

@@ -1803,6 +1803,30 @@ class ApiAdminHttp implements ApiAdmin {
         decididaEm: c['decidida_em'] == null ? null : _data(c['decidida_em']),
       );
 
+  static AnexoEntrega _anexoEntrega(Map<String, dynamic> a) => AnexoEntrega(
+        id: a['id'] as String,
+        finalidade: a['finalidade'] as String?,
+        url: a['url'] as String?,
+        expiraEmSegundos: (a['expira_em_segundos'] as num?)?.toInt(),
+      );
+
+  EntregaRemota? _entregaRemota(Object? bruto) {
+    if (bruto == null) return null;
+    final e = _mapa(bruto);
+    return EntregaRemota(
+      entregueEm: _data(e['entregue_em']),
+      registro: e['registro_entrega'] as String?,
+      anexos: [for (final a in (e['anexos'] as List? ?? const [])) _anexoEntrega(_mapa(a))],
+    );
+  }
+
+  @override
+  Future<List<AnexoEntrega>> abrirAnexosEntregaRemota(String pedidoId, {required String motivo}) async {
+    final r = await _chamar('POST', '/v1/admin/disputas/${Uri.encodeComponent(pedidoId)}/entrega-remota/anexos',
+        corpo: {'motivo': motivo});
+    return [for (final a in (r as List)) _anexoEntrega(_mapa(a))];
+  }
+
   Disputa _disputa(Map<String, dynamic> d) {
     final decisao = DecisaoDisputa.values.where((x) => x.codigo == d['decisao']).firstOrNull;
     final divisao = d['divisao'] is Map ? _mapa(d['divisao']) : null;
@@ -1840,6 +1864,7 @@ class ApiAdminHttp implements ApiAdmin {
       responsavelId: d['responsavel_id'] as String?,
       responsavelNome: d['responsavel_nome'] as String?,
       desistencia: d['desistencia'] == true,
+      entregaRemota: _entregaRemota(d['entrega_remota']),
       resultadoEsperado: d['resultado_esperado'] as String?,
       evidencias: [
         for (final e in (d['evidencias'] as List? ?? const []))
