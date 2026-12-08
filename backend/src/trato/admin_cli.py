@@ -1,7 +1,7 @@
 """CLI administrativa do Trato para gestão segura da equipe e auditoria.
 
 Permite:
-- Aplicar o seed dos fundadores (João Vitor, Emanoel, Gabriel).
+- Incluir administradores fundadores (nunca reativa acesso revogado).
 - Listar membros da equipe e respectivos papéis e alçadas.
 - Ativar/desativar membros da equipe.
 - Verificar a integridade criptográfica da cadeia de auditoria SHA-256.
@@ -11,26 +11,72 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
 from trato.persistencia.conexao import Banco
 
 
-def aplicar_seed_fundadores(banco: Banco) -> None:
-    caminho_sql = (
-        Path(__file__).resolve().parents[3] / "supabase" / "seeds" / "seed_admin_fundadores.sql"
-    )
-    if not caminho_sql.exists():
-        print(f"Erro: Arquivo {caminho_sql} não encontrado.", file=sys.stderr)
-        sys.exit(1)
+def aplicar_seed_fundadores(banco: Banco, membros: list[tuple[str, str]]) -> None:
+    """Inclui como administrador só quem NUNCA esteve na equipe.
 
-    sql = caminho_sql.read_text(encoding="utf-8")
+    Não cria conta de acesso nem define senha, e não altera linha que já existe: membro revogado
+    ou inativo continua assim, sem alçada de volta. A alçada vem de `public.papeis_alcada`.
+    Não executa o SQL de `supabase/seeds`.
+    """
+    incluidos: list[str] = []
+    pulados: list[tuple[str, str]] = []
     with banco.transacao() as con:
-        con.execute(sql)
-    print("Seed dos administradores fundadores aplicado com sucesso!")
-    print("- João Vitor Cardoso (administrador)")
-    print("- Emanoel Cabral (administrador)")
-    print("- Gabriel Victor (administrador)")
+        teto = con.execute(
+            "select teto_centavos from public.papeis_alcada where papel = 'administrador'"
+        ).fetchone()
+        if teto is None:
+            print("Erro: sem teto de administrador em public.papeis_alcada.", file=sys.stderr)
+            sys.exit(1)
+        for email, nome in membros:
+            email = email.strip().lower()
+            conta = con.execute(
+                "select id from privado.conta_auth_por_email(%s)", (email,)
+            ).fetchone()
+            if conta is None:
+                pulados.append((email, "conta não existe; crie pelo painel do Supabase"))
+                continue
+            uid = conta["id"]
+            usuario = con.execute(
+                "select status from public.usuarios where id = %s", (uid,)
+            ).fetchone()
+            if usuario is not None and usuario["status"] != "ativo":
+                pulados.append((email, f"usuário com status '{usuario['status']}'"))
+                continue
+            con.execute(
+                "insert into public.usuarios (id, nome) values (%s, %s) "
+                "on conflict (id) do nothing",
+                (uid, nome.strip()),
+            )
+            novo = con.execute(
+                "insert into public.equipe (usuario_id, papel, alcada_centavos) "
+                "values (%s, 'administrador', %s) on conflict (usuario_id) do nothing "
+                "returning usuario_id",
+                (uid, teto["teto_centavos"]),
+            ).fetchone()
+            if novo is not None:
+                incluidos.append(email)
+                continue
+            atual = con.execute(
+                "select ativo, revogado_em from public.equipe where usuario_id = %s", (uid,)
+            ).fetchone()
+            if atual["revogado_em"] is not None:
+                motivo = "acesso revogado; NÃO reativado"
+            elif not atual["ativo"]:
+                motivo = "membro inativo; NÃO reativado"
+            else:
+                motivo = "já está na equipe; nada alterado"
+            pulados.append((email, motivo))
+
+    print(f"Incluídos como administrador: {len(incluidos)}")
+    for email in incluidos:
+        print(f"- {email}")
+    print(f"Pulados: {len(pulados)}")
+    for email, motivo in pulados:
+        print(f"- {email}: {motivo}")
 
 
 def listar_equipe(banco: Banco) -> None:
@@ -86,7 +132,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="CLI de Gestão Administrativa do Trato")
     sub = parser.add_subparsers(dest="comando", required=True)
 
-    sub.add_parser("seed-fundadores", help="Cadastra ou atualiza os 3 administradores fundadores")
+    seed = sub.add_parser(
+        "seed-fundadores",
+        help="Inclui administradores que ainda não estão na equipe (não reativa ninguém)",
+    )
+    seed.add_argument(
+        "--membro",
+        nargs=2,
+        action="append",
+        required=True,
+        metavar=("EMAIL", "NOME"),
+        help="Conta já criada no Supabase; repita a opção para cada pessoa",
+    )
     sub.add_parser("listar", help="Lista todos os membros da equipe cadastrados")
     sub.add_parser(
         "verificar-auditoria", help="Confere a integridade criptográfica da cadeia de auditoria"
@@ -96,7 +153,7 @@ def main() -> None:
     banco = banco_da_config()
 
     if args.comando == "seed-fundadores":
-        aplicar_seed_fundadores(banco)
+        aplicar_seed_fundadores(banco, [(email, nome) for email, nome in args.membro])
     elif args.comando == "listar":
         listar_equipe(banco)
     elif args.comando == "verificar-auditoria":

@@ -293,13 +293,13 @@ class ApiFake implements ApiAdmin {
     }
     final Papel? papel;
     final String rotuloUsuario;
-    if (nome == 'cardosojoaovitor47@gmail.com' || nome == 'cardosojoavitor47@gmail.com') {
+    if (nome == 'joao.cardoso@example.test') {
       papel = Papel.administrador;
       rotuloUsuario = 'João Vitor Cardoso';
-    } else if (nome == 'emanoel.cabral@trato.feitolabs.com.br') {
+    } else if (nome == 'emanoel.cabral@example.test') {
       papel = Papel.administrador;
       rotuloUsuario = 'Emanoel Cabral';
-    } else if (nome == 'gabriel.victor@trato.feitolabs.com.br') {
+    } else if (nome == 'gabriel.victor@example.test') {
       papel = Papel.administrador;
       rotuloUsuario = 'Gabriel Victor';
     } else {
@@ -3717,7 +3717,7 @@ class ApiFake implements ApiAdmin {
     const MembroEquipeAdmin(
       usuarioId: 'eq-1',
       nome: 'Emanuel Cabral',
-      email: 'emanuel@feitolabs.com.br',
+      email: 'emanuel@example.test',
       papel: 'administrador',
       ativo: true,
       alcadaCentavos: 500000,
@@ -3728,7 +3728,7 @@ class ApiFake implements ApiAdmin {
     const MembroEquipeAdmin(
       usuarioId: 'eq-2',
       nome: 'João Vitor Cardoso',
-      email: 'joao.cardoso@feitolabs.com.br',
+      email: 'joao.cardoso@example.test',
       papel: 'financeiro',
       ativo: true,
       alcadaCentavos: 200000,
@@ -3739,7 +3739,7 @@ class ApiFake implements ApiAdmin {
     const MembroEquipeAdmin(
       usuarioId: 'eq-3',
       nome: 'Bruna Teixeira',
-      email: 'bruna.teixeira@feitolabs.com.br',
+      email: 'bruna.teixeira@example.test',
       papel: 'atendente_n1',
       ativo: true,
       alcadaCentavos: 30000,
@@ -3750,7 +3750,7 @@ class ApiFake implements ApiAdmin {
     const MembroEquipeAdmin(
       usuarioId: 'eq-4',
       nome: 'Larissa Prado',
-      email: 'larissa.prado@feitolabs.com.br',
+      email: 'larissa.prado@example.test',
       papel: 'atendente_n1',
       ativo: true,
       alcadaCentavos: 0,
