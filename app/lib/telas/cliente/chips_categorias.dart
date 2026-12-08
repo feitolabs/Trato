@@ -4,7 +4,7 @@ import '../../tema/tema.dart';
 
 /// Separa o texto de categorias do profissional ("Elétrica, Hidráulica, Pintura") em nomes.
 List<String> nomesDeCategorias(String texto) => [
-      for (final n in texto.split(','))
+      for (final n in texto.split(RegExp(r'[,·]')))
         if (n.trim().isNotEmpty) n.trim(),
     ];
 
@@ -32,8 +32,7 @@ class ChipsCategorias extends StatelessWidget {
     final resto = todos.length - max;
     Widget chip(String texto, {Key? key}) => Container(
           key: key,
-          padding: const EdgeInsets.symmetric(
-              horizontal: EspacosTrato.x2, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: EspacosTrato.x2, vertical: 2),
           decoration: BoxDecoration(
             color: c.azulSuave,
             borderRadius: BorderRadius.circular(EspacosTrato.raio),
@@ -57,8 +56,7 @@ class ChipsCategorias extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 220),
               child: chip(n),
             ),
-          if (resto > 0)
-            chip('+$resto', key: const ValueKey('mais-categorias')),
+          if (resto > 0) chip('+$resto', key: const ValueKey('mais-categorias')),
         ],
       ),
     );

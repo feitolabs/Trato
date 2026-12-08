@@ -1005,7 +1005,7 @@ class ServicoPerfilPublicoApi
       fotoReferencia: fotoUrl,
       nome: nomeExibicao,
       iniciais: _iniciaisNome(nomeExibicao),
-      categoria: categoriasNomes.isEmpty ? 'Profissional' : categoriasNomes.join(' · '),
+      categoria: categoriasNomes.isEmpty ? 'Profissional' : categoriasNomes.join(', '),
       verificacao: verificacao,
       seloConferidoEm: seloConferidoEm,
       noTratoDesde: noTratoDesde,

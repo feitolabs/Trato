@@ -138,10 +138,15 @@ class RepositorioCatalogoApi implements RepositorioCatalogo {
     }
   }
 
-  String _especialidade(List<Object?> ids) => [
-        for (final c in ids)
-          if (_nomesCategorias?[c] != null) _nomesCategorias![c]!,
-      ].join(', ');
+  List<String> _nomesDasCategorias(List<Object?> ids) {
+    final vistos = <String>{};
+    return [
+      for (final c in ids)
+        if (_nomesCategorias?['$c'] case final nome? when vistos.add(nome)) nome,
+    ];
+  }
+
+  String _especialidade(List<Object?> ids) => _nomesDasCategorias(ids).join(', ');
 
   Profissional _converterBusca(Map<String, dynamic> j) {
     final id = (j['id'] as String?) ?? '';
@@ -381,7 +386,7 @@ class RepositorioCatalogoApi implements RepositorioCatalogo {
         avaliacoes: avaliacoes,
         etiquetasTop: EtiquetaTop.listaDeJson(j['etiquetas_top']),
         bio: j['bio'] as String?,
-        servicos: portfolio,
+        servicos: _nomesDasCategorias(categoriasIds),
         trabalhos: portfolio,
         fotosUrls: fotosUrls,
         fotosTrabalhos: portfolio.isEmpty ? 0 : (portfolio.length > 3 ? 3 : portfolio.length),
