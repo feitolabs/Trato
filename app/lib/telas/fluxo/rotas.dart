@@ -1194,19 +1194,19 @@ abstract final class RotasTrato {
     }
     if (!context.mounted) return;
     if (!jaViu) {
-      await _abrir<void>(
+      final continuar = await _abrir<bool>(
         context,
         Builder(
           builder: (tourCtx) => TourPerfilTela(
             perfil: PerfilUso.profissional,
             registrarVisto: true,
             aoConcluir: () {
-              if (tourCtx.mounted) irParaProfissional(tourCtx);
+              if (tourCtx.mounted) Navigator.of(tourCtx).pop(true);
             },
           ),
         ),
       );
-      return;
+      if (continuar != true || !context.mounted) return;
     }
     await irParaProfissional(context);
   }
@@ -1448,6 +1448,7 @@ abstract final class RotasTrato {
             remoto: c.remoto,
             remotoSemCodigo: c.remotoSemCodigo,
             jaAvaliou: c.jaAvaliou,
+            disputaRespondida: c.disputaRespondida,
             consultaMapa: c.consultaMapa,
             estadoApi: c.estadoApi,
             // Antes do pagamento só há a conversa; `concluido` aqui só esconde check-in e check-out.
@@ -2075,6 +2076,7 @@ abstract final class RotasTrato {
     bool remoto = false,
     bool remotoSemCodigo = false,
     bool jaAvaliou = false,
+    bool disputaRespondida = false,
     String? consultaMapa,
     String? quando,
   }) {
@@ -2158,7 +2160,7 @@ abstract final class RotasTrato {
             if (emDisputa)
               ListTile(
                 leading: const Icon(Icons.gavel_outlined),
-                title: const Text('Responder disputa'),
+                title: Text(disputaRespondida ? 'Ver disputa' : 'Responder disputa'),
                 onTap: () {
                   Navigator.of(folha).pop();
                   abrirDisputa(context, pedidoId);

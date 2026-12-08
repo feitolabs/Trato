@@ -102,7 +102,7 @@ void main() {
       expect(find.text('10 de 10 categorias escolhidas'), findsOneWidget);
       await _tocar(t, find.text('Categoria 010'));
       expect(find.text('10 de 10 categorias escolhidas'), findsOneWidget);
-      expect(find.textContaining('que é o máximo'), findsOneWidget);
+      expect(find.textContaining('que é o máximo'), findsWidgets);
     });
 
     testWidgets('422 "Categorias:" aparece junto do campo', (t) async {

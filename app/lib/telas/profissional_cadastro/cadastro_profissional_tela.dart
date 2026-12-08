@@ -220,8 +220,12 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
 
   void _alternarCategoria(String valor) {
     if (!_categorias.contains(valor) && _categorias.length >= _maxCategorias) {
-      setState(() => _avisoLimite = 'Você já escolheu $_maxCategorias categorias, que é o máximo. '
-          'Desmarque uma para escolher outra.');
+      const msg = 'Você já escolheu $_maxCategorias categorias, que é o máximo. '
+          'Desmarque uma para escolher outra.';
+      setState(() => _avisoLimite = msg);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text(msg)));
       return;
     }
     setState(() {
@@ -362,12 +366,26 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
       return;
     }
 
-    setState(() => _enviando = true);
     final tinhaCidade = _atual != null && _atual.cidade.trim().isNotEmpty;
     final temCidade = (_cidade ?? '').trim().isNotEmpty;
     final tinhaDisponibilidade =
         _atual != null && _atual.dias.isNotEmpty && _atual.periodos.isNotEmpty;
     final temDisponibilidade = _dias.isNotEmpty && _periodos.isNotEmpty;
+    if (_modoEdicao && tinhaDisponibilidade && !temDisponibilidade) {
+      final confirma = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Salvar sem horários?'),
+          content: const Text('Você ficará sem horários disponíveis. Salvar assim?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar assim')),
+          ],
+        ),
+      );
+      if (confirma != true || !mounted) return;
+    }
+    setState(() => _enviando = true);
     try {
       await widget.servico.salvar(DadosCadastroProfissional(
         nome: _nome.text.trim(),
@@ -544,11 +562,12 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
           key: const Key('contador-categorias'),
           style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
         ),
-        const SizedBox(height: EspacosTrato.x2),
-        ..._pilulasDeCategorias(context, categoriasOrdenadas),
+        // Avisos e erros sempre no topo do campo, acima da lista longa de opções.
         if (_avisoLimite != null) _erroTexto(context, _avisoLimite!),
         if (_erroCategoriasServidor != null) _erroTexto(context, _erroCategoriasServidor!),
         if (mostrarErro && _erroCategorias != null) _erroTexto(context, _erroCategorias!),
+        const SizedBox(height: EspacosTrato.x2),
+        ..._pilulasDeCategorias(context, categoriasOrdenadas),
       ],
       const SizedBox(height: EspacosTrato.x4),
       const CartaoServicosNaoCobertos(),

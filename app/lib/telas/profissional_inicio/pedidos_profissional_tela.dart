@@ -146,7 +146,8 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
     } else {
       lista = ListView.separated(
         physics: recarregar != null ? const AlwaysScrollableScrollPhysics() : null,
-        padding: EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
+        padding:
+            EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
         itemCount: widget.orcamentosEnviados.length,
         separatorBuilder: (_, __) => const SizedBox(height: EspacosTrato.x3),
         itemBuilder: (_, i) {
@@ -195,7 +196,8 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
     } else {
       lista = ListView.separated(
         physics: recarregar != null ? const AlwaysScrollableScrollPhysics() : null,
-        padding: EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
+        padding:
+            EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
         itemCount: widget.contratados.length,
         separatorBuilder: (_, __) => const SizedBox(height: EspacosTrato.x3),
         itemBuilder: (_, i) {
@@ -210,16 +212,25 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
                   Text(
                     'Cliente: ${c.cliente}',
                     key: const ValueKey('cliente-do-pedido'),
-                    style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+                    style:
+                        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
                   ),
                 const SizedBox(height: EspacosTrato.x1),
                 Text(
                   c.situacao,
                   style: TipografiaTrato.corpoPequeno.copyWith(
-                    color: c.aguardandoPagamento ? context.cores.laranja : context.cores.textoSecundario,
+                    color: c.aguardandoPagamento
+                        ? context.cores.laranja
+                        : context.cores.textoSecundario,
                   ),
                 ),
-                if (oQueFazerAgora(c.estadoApi, remoto: c.remoto, jaAvaliou: c.jaAvaliou) case final agora?) ...[
+                if (oQueFazerAgora(
+                  c.estadoApi,
+                  remoto: c.remoto,
+                  jaAvaliou: c.jaAvaliou,
+                  disputaRespondida: c.disputaRespondida,
+                )
+                    case final agora?) ...[
                   const SizedBox(height: EspacosTrato.x1),
                   Text(
                     'O que fazer agora: $agora',
@@ -291,12 +302,14 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
       lista = const EstadoVazio(
         icone: Icons.task_alt,
         titulo: 'Nenhum pedido finalizado',
-        texto: 'Os serviços concluídos ou cancelados aparecem aqui. Nos concluídos você avalia o cliente.',
+        texto:
+            'Os serviços concluídos ou cancelados aparecem aqui. Nos concluídos você avalia o cliente.',
       );
     } else {
       lista = ListView.separated(
         physics: recarregar != null ? const AlwaysScrollableScrollPhysics() : null,
-        padding: EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
+        padding:
+            EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
         itemCount: widget.finalizados.length,
         separatorBuilder: (_, __) => const SizedBox(height: EspacosTrato.x3),
         itemBuilder: (_, i) {
@@ -325,7 +338,8 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
                 if (c.cliente != null)
                   Text(
                     'Cliente: ${c.cliente}',
-                    style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+                    style:
+                        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
                   ),
                 if (avaliar) ...[
                   const SizedBox(height: EspacosTrato.x2),
@@ -344,7 +358,8 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
                   const SizedBox(height: EspacosTrato.x2),
                   Text(
                     c.jaAvaliou ? 'Cliente avaliado' : 'Prazo para avaliar encerrado',
-                    style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+                    style:
+                        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
                   ),
                 ],
               ],
@@ -369,7 +384,8 @@ class _PedidosProfissionalTelaState extends State<PedidosProfissionalTela> {
           )
         : ListView.separated(
             physics: recarregar != null ? const AlwaysScrollableScrollPhysics() : null,
-            padding: EdgeInsets.only(bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
+            padding: EdgeInsets.only(
+                bottom: BarraAbasFlutuante.folgaInferior(context) + EspacosTrato.x4),
             itemCount: widget.pedidos.length,
             separatorBuilder: (_, __) => const SizedBox(height: EspacosTrato.x3),
             itemBuilder: (_, i) => CartaoPedidoAberto(

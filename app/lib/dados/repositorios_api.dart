@@ -2753,9 +2753,32 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       abertos = abertos.where((p) => p.clienteId != meuId).toList();
       meusPedidos = meusPedidos.where((p) => p.clienteId != meuId).toList();
     }
+    final idsEmDisputa = [
+      for (final p in meusPedidos)
+        if (p.estado == 'em_disputa') p.id,
+    ];
+    final disputasRespondidas = <String>{};
+    if (idsEmDisputa.isNotEmpty) {
+      await Future.wait([
+        for (final id in idsEmDisputa)
+          _api.get('/v1/pedidos/$id/disputa').then((bruto) {
+            final j = _mapa(bruto);
+            final estado = '${j['estado'] ?? j['status'] ?? ''}'.toLowerCase();
+            if (j['respondida_em'] != null || (estado.isNotEmpty && estado != 'aberta')) {
+              disputasRespondidas.add(id);
+            }
+          }).catchError((Object _) {}),
+      ]);
+    }
     contratados = [
       for (final p in meusPedidos)
-        if (_estadosDoProfissional.contains(p.estado)) _contratado(p, enderecosMeus[p.id]),
+        if (_estadosDoProfissional.contains(p.estado))
+          _contratado(
+            p,
+            enderecosMeus[p.id],
+            PrazoAvaliacao.desconhecido,
+            disputasRespondidas.contains(p.id),
+          ),
     ];
     // O que acabou (concluído ou cancelado) sai de "Em andamento" mas continua acessível em
     // "Finalizados": é de lá que o profissional avalia o cliente.
@@ -2907,6 +2930,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
     PedidoApi p, [
     DadosDoPedido? dados,
     PrazoAvaliacao prazo = PrazoAvaliacao.desconhecido,
+    bool disputaRespondida = false,
   ]) {
     final situacao = switch (p.estado) {
       'orcamento_aceito' => 'Orçamento aceito · aguardando o pagamento do cliente',
@@ -2932,6 +2956,7 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       remoto: p.remoto,
       remotoSemCodigo: p.remotoSemCodigo,
       jaAvaliou: p.jaAvaliou,
+      disputaRespondida: disputaRespondida,
       prazoAvaliacao: prazo,
       endereco: dados?.enderecoCompleto,
       consultaMapa: dados?.consultaDoMapa,

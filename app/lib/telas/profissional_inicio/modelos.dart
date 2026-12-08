@@ -20,7 +20,12 @@ class AvisoACaminho {
 
 /// "O que fazer agora" do profissional, em uma linha, por estado do pedido. Nulo quando não há
 /// nada a fazer (estado desconhecido ou cancelado). Só texto: quem decide o estado é o backend.
-String? oQueFazerAgora(String? estadoApi, {bool remoto = false, bool jaAvaliou = false}) =>
+String? oQueFazerAgora(
+  String? estadoApi, {
+  bool remoto = false,
+  bool jaAvaliou = false,
+  bool disputaRespondida = false,
+}) =>
     switch (estadoApi) {
       'orcamento_aceito' => 'Aguardar o pagamento do cliente',
       'pago_e_retido' => remoto ? 'Combinar início' : 'Marcar a data da visita',
@@ -28,7 +33,7 @@ String? oQueFazerAgora(String? estadoApi, {bool remoto = false, bool jaAvaliou =
       'em_andamento' => 'Pedir o código de conclusão ao cliente',
       'em_confirmacao' => 'Aguardar confirmação do cliente',
       'retrabalho' => 'Atender retrabalho',
-      'em_disputa' => 'Responder à disputa',
+      'em_disputa' => disputaRespondida ? 'Acompanhar disputa em análise' : 'Responder à disputa',
       'concluido' => jaAvaliou ? null : 'Avaliar cliente',
       _ => null,
     };
@@ -96,8 +101,12 @@ class PedidoContratado {
     this.consultaMapa,
     this.cliente,
     this.jaAvaliou = false,
+    this.disputaRespondida = false,
     this.prazoAvaliacao = PrazoAvaliacao.desconhecido,
   });
+
+  /// Disputa já respondida pelo profissional (em análise pela equipe): não pede resposta de novo.
+  final bool disputaRespondida;
 
   /// Termos 12.1: prazo para avaliar o cliente, do servidor.
   final PrazoAvaliacao prazoAvaliacao;

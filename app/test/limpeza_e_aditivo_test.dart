@@ -123,6 +123,8 @@ void main() {
       await _tocar(t, find.text('Seg'));
       await _tocar(t, find.text('Manhã'));
       await _tocar(t, find.text('Salvar alterações'));
+      expect(find.text('Você ficará sem horários disponíveis. Salvar assim?'), findsOneWidget);
+      await _tocar(t, find.text('Salvar assim'));
 
       expect(patchPerfil, isNotNull);
       expect(patchPerfil!.containsKey('disponibilidade'), isTrue);
