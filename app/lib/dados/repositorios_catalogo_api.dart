@@ -179,6 +179,7 @@ class RepositorioCatalogoApi implements RepositorioCatalogo {
       regiao: regiao.isEmpty ? null : regiao,
       categoriaId: categorias.isEmpty ? null : '${categorias.first}',
       categoriasIds: [for (final c in categorias) '$c'],
+      fundador: j['fundador'] == true,
     );
   }
 
@@ -373,6 +374,7 @@ class RepositorioCatalogoApi implements RepositorioCatalogo {
       regiao: regioes.join(', '),
       categoriaId: categoriasIds.isEmpty ? null : '${categoriasIds.first}',
       categoriasIds: [for (final c in categoriasIds) '$c'],
+      fundador: j['fundador'] == true,
       detalhe: DetalhePerfil(
         noTratoDesde: (desde ?? DateTime.now()).year,
         totalAvaliacoes: ContagemAvaliacoes.deJson(j)?.total ?? avaliacoes.length,

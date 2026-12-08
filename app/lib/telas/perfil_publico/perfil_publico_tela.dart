@@ -29,9 +29,13 @@ class PerfilPublicoTela extends StatefulWidget {
     this.aoAbrirVerificacao,
     this.carregarTratinhosPendentes,
     this.compartilharPerfil,
+    this.aoAbrirMeuLinkQr,
     this.aoAbrirIndicacoes,
     this.aoAbrirRecorrencias,
   });
+
+  /// Abre a tela "Meu link e QR Code" com o perfil carregado. O card só aparece quando informado.
+  final void Function(PerfilPublico perfil)? aoAbrirMeuLinkQr;
 
   /// Abre "Serviços recorrentes". O card só aparece com isso.
   final VoidCallback? aoAbrirRecorrencias;
@@ -165,7 +169,18 @@ class _PerfilPublicoTelaState extends State<PerfilPublicoTela> {
                     children: [
                       Text(p.nome, style: TipografiaTrato.tituloGrande),
                       const SizedBox(height: EspacosTrato.x1),
-                      if (p.verificacao != null)
+                      if (p.fundador)
+                        Wrap(
+                          spacing: EspacosTrato.x2,
+                          runSpacing: EspacosTrato.x1,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (p.verificacao != null)
+                              SeloVerificacao(p.verificacao!, conferidoEm: p.seloConferidoEm),
+                            const SeloFundador(),
+                          ],
+                        )
+                      else if (p.verificacao != null)
                         SeloVerificacao(p.verificacao!, conferidoEm: p.seloConferidoEm),
                       const SizedBox(height: EspacosTrato.x1),
                       ChipsCategorias(categorias: p.categoria),
@@ -303,6 +318,24 @@ class _PerfilPublicoTelaState extends State<PerfilPublicoTela> {
                 ),
               ),
             ],
+            if (widget.aoAbrirMeuLinkQr != null && (p.id ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: EspacosTrato.x3),
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  key: const Key('abrir-meu-link-qr'),
+                  leading: Icon(Icons.qr_code_2, color: context.cores.petroleo),
+                  title: Text('Meu link e QR Code', style: TipografiaTrato.corpoForte),
+                  subtitle: Text(
+                    'Divulgue seu perfil com link direto e QR Code',
+                    style: TipografiaTrato.legenda,
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: context.cores.textoSecundario),
+                  onTap: () => widget.aoAbrirMeuLinkQr!(p),
+                ),
+              ),
+            ],
             if (widget.aoAbrirIndicacoes != null) ...[
               const SizedBox(height: EspacosTrato.x3),
               Card(
@@ -312,8 +345,10 @@ class _PerfilPublicoTelaState extends State<PerfilPublicoTela> {
                   key: const Key('abrir-indique-e-ganhe'),
                   leading: Icon(Icons.card_giftcard_outlined, color: context.cores.petroleo),
                   title: Text('Indique e ganhe', style: TipografiaTrato.corpoForte),
-                  subtitle:
-                      Text('Convide amigos e ganhe Tratinhos', style: TipografiaTrato.legenda),
+                  subtitle: Text(
+                    'Indique colegas verificados e ganhe 7 dias de destaque na busca',
+                    style: TipografiaTrato.legenda,
+                  ),
                   trailing: Icon(Icons.chevron_right, color: context.cores.textoSecundario),
                   onTap: widget.aoAbrirIndicacoes,
                 ),

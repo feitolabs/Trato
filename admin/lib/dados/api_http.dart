@@ -2040,6 +2040,7 @@ class ApiAdminHttp implements ApiAdmin {
           final String s when s.isNotEmpty => mascararCnpj(s),
           _ => null,
         },
+        fundador: u['fundador'] is bool ? u['fundador'] as bool : null,
         categorias: [
           for (final c in (u['categorias'] as List? ?? const []))
             CategoriaProfissional(
@@ -2119,6 +2120,34 @@ class ApiAdminHttp implements ApiAdmin {
       nivelVerificacao: (r['nivel_verificacao'] as String?) ?? '',
       retiradaAberta: r['retirada_aberta'] == true,
     );
+  }
+
+  @override
+  Future<ResumoFundadores> resumoFundadores() async {
+    final r = _mapa(await _chamar('GET', '/v1/admin/profissionais/fundadores/resumo'));
+    return ResumoFundadores(
+      total: (r['total'] as num?)?.toInt() ?? 0,
+      limite: (r['limite'] as num?)?.toInt() ?? 50,
+    );
+  }
+
+  @override
+  Future<bool> definirFundador(String usuarioId, {required bool fundador, required String motivo}) async {
+    final id = Uri.encodeComponent(usuarioId);
+    try {
+      final r = await _chamar(
+        'POST',
+        '/v1/admin/profissionais/$id/fundador',
+        corpo: {'fundador': fundador, 'motivo': motivo},
+      );
+      if (r is Map && r['fundador'] is bool) return r['fundador'] as bool;
+      return fundador;
+    } on ErroApi catch (e) {
+      if (e.status == 409) {
+        throw const ErroApi('Limite de 50 fundadores atingido.', status: 409);
+      }
+      rethrow;
+    }
   }
 
   @override

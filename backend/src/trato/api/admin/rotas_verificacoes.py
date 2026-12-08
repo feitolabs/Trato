@@ -216,5 +216,32 @@ def decidir(
         if mei.mei_status is not StatusMei.VALIDO or mei.tipo_cnpj != "mei":
             raise MeiObrigatorioErro
     admin.verificacoes.decidir(verificacao_id, operador.id, corpo.aprovar, corpo.motivo)
+    if corpo.aprovar:
+        _conceder_destaque_indicador(request, contexto, atual.profissional_id)
     nova = admin.verificacoes.obter(verificacao_id)
     return _saida(nova, _registro_mei(request, nova.profissional_id))  # type: ignore[union-attr]
+
+
+def _conceder_destaque_indicador(
+    request: Request, contexto: Contexto, indicado_usuario_id: str
+) -> None:
+    """Se o profissional aprovado foi indicado por outro profissional, concede +7 dias de
+    destaque na busca (cumulativo e idempotente). Degrada com segurança sem a tabela."""
+    try:
+        modulo = getattr(request.app.state, "modulo_profissional", None)
+        if modulo is None:
+            return
+        ind = contexto.indicacoes.do_indicado(indicado_usuario_id)
+        if ind is None or ind.status in ("bloqueada", "cancelada"):
+            return
+        if ind.indicador_id == indicado_usuario_id:
+            return
+        if modulo.repo.obter(ind.indicador_id) is None:
+            return
+        modulo.repo.conceder_destaque_indicacao(
+            ind.indicador_id, indicado_usuario_id, contexto.agora(), dias=7
+        )
+    except Exception:  # noqa: BLE001 - ausência de tabela/coluna não derruba a aprovação
+        import logging
+
+        logging.getLogger(__name__).warning("Destaque de indicação não concedido", exc_info=True)

@@ -2154,7 +2154,8 @@ class ApiFake implements ApiAdmin {
 
   UsuarioBusca _comStatusAtual(UsuarioBusca u) {
     final s = _statusUsuariosOverride[u.id];
-    final base = s == null ? u : _copiarUsuarioComStatus(u, s);
+    final temFundador = fundadoresPorUsuario.containsKey(u.id);
+    final base = (s == null && !temFundador) ? u : _copiarUsuarioComStatus(u, s ?? u.status);
     if (u.tipo != 'Profissional' || (meiDosProfissionais == null && cnpjDosProfissionais == null)) return base;
     return _copiarUsuarioComStatus(base, base.status, mei: meiDosProfissionais, cnpj: cnpjDosProfissionais);
   }
@@ -2363,6 +2364,40 @@ class ApiFake implements ApiAdmin {
         jaExistia: false, nivelVerificacao: retirada ? 'basico' : 'verificado', retiradaAberta: retirada);
   }
 
+  int fundadoresTotal = 12;
+  int fundadoresLimite = 50;
+  final fundadoresPorUsuario = <String, bool>{};
+  ErroApi? falhaResumoFundadores;
+  ErroApi? falhaDefinirFundador;
+  final chamadasFundador = <({String usuarioId, bool fundador, String motivo})>[];
+
+  @override
+  Future<ResumoFundadores> resumoFundadores() async {
+    await Future<void>.delayed(atraso);
+    if (falhaResumoFundadores != null) throw falhaResumoFundadores!;
+    return ResumoFundadores(total: fundadoresTotal, limite: fundadoresLimite);
+  }
+
+  @override
+  Future<bool> definirFundador(String usuarioId, {required bool fundador, required String motivo}) async {
+    chamadasFundador.add((usuarioId: usuarioId, fundador: fundador, motivo: motivo));
+    await Future<void>.delayed(atraso);
+    if (falhaDefinirFundador != null) throw falhaDefinirFundador!;
+    if (motivo.trim().length < 3) {
+      throw const ErroApi('Motivo deve ter pelo menos 3 caracteres.', status: 422);
+    }
+    final atual = fundadoresPorUsuario[usuarioId] ?? false;
+    if (fundador && !atual && fundadoresTotal >= fundadoresLimite) {
+      throw const ErroApi('Limite de 50 fundadores atingido.', status: 409);
+    }
+    if (fundador != atual) {
+      fundadoresTotal = (fundadoresTotal + (fundador ? 1 : -1)).clamp(0, fundadoresLimite);
+    }
+    fundadoresPorUsuario[usuarioId] = fundador;
+    _registrar(fundador ? 'profissional.fundador.conceder' : 'profissional.fundador.remover', 'usuario:', motivo);
+    return fundador;
+  }
+
   ErroApi? falhaDecisaoVerificacao;
 
   ErroApi? falhaInativarUsuario;
@@ -2373,6 +2408,7 @@ class ApiFake implements ApiAdmin {
   UsuarioBusca _copiarUsuarioComStatus(UsuarioBusca u, String novoStatus, {String? mei, String? cnpj}) => UsuarioBusca(
         meiStatus: mei ?? u.meiStatus,
         cnpjMascarado: cnpj ?? u.cnpjMascarado,
+        fundador: fundadoresPorUsuario.containsKey(u.id) ? fundadoresPorUsuario[u.id] : u.fundador,
         id: u.id,
         nome: u.nome,
         tipo: u.tipo,

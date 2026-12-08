@@ -22,6 +22,7 @@ class IndiqueEGanheTela extends StatelessWidget {
     super.key,
     required this.servico,
     this.valorMoedaCentavos,
+    this.ehProfissional = false,
     this.compartilhar = compartilharNoAparelho,
   });
 
@@ -29,6 +30,9 @@ class IndiqueEGanheTela extends StatelessWidget {
 
   /// Valor de 1 Tratinho em centavos, só para mostrar em reais ao lado. Nulo = só Tratinhos.
   final int? valorMoedaCentavos;
+
+  /// Quando verdadeiro, destaca o benefício para profissionais (7 dias de destaque na busca).
+  final bool ehProfissional;
   final CompartilharTexto compartilhar;
 
   @override
@@ -39,8 +43,13 @@ class IndiqueEGanheTela extends StatelessWidget {
       construir: (context, dados) => CorpoRolavel(
         children: [
           Text(
-            'Convide amigos para o Trato. Quando eles fizerem o primeiro serviço, '
-            'você ganha Tratinhos.',
+            ehProfissional
+                ? 'Convide colegas profissionais para o Trato. Cada colega indicado que for '
+                    'verificado gera 7 dias de destaque na busca para você — além de Tratinhos '
+                    'no primeiro serviço.'
+                : 'Convide amigos para o Trato. Quando eles fizerem o primeiro serviço, '
+                    'você ganha Tratinhos.',
+            key: const ValueKey('indicacao-texto-explicativo'),
             style: TipografiaTrato.corpo,
           ),
           if (valorMoedaCentavos != null) ...[

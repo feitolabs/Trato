@@ -517,11 +517,6 @@ class _DetalheUsuarioState extends State<_DetalheUsuario> {
                   child: ChipEstado(chipMei(status).$1, tom: chipMei(status).$2),
                 ),
             ],
-            if (d.tipo == 'Profissional' &&
-                (context.pode(Permissao.seloRetirar) || context.pode(Permissao.seloRegularizar))) ...[
-              const SizedBox(height: EspacosTrato.x5),
-              CartaoSelo(usuarioId: d.id, nome: d.nome, nivel: d.nivelVerificacao),
-            ],
             if (d.tipo == 'Profissional') ...[
               const SizedBox(height: EspacosTrato.x5),
               Text('Categorias cadastradas', style: TipografiaTrato.secao),
@@ -555,6 +550,16 @@ class _DetalheUsuarioState extends State<_DetalheUsuario> {
                       ),
                   ],
                 ),
+            ],
+            if (d.tipo == 'Profissional' &&
+                (context.pode(Permissao.seloRetirar) ||
+                    context.pode(Permissao.seloRegularizar) ||
+                    context.pode(Permissao.verificacoesVer) ||
+                    context.pode(Permissao.usuariosBuscar))) ...[
+              const SizedBox(height: EspacosTrato.x5),
+              CartaoSelo(usuarioId: d.id, nome: d.nome, nivel: d.nivelVerificacao, fundador: d.fundador),
+            ],
+            if (d.tipo == 'Profissional') ...[
               const SizedBox(height: EspacosTrato.x5),
               _Diagnostico(
                 controle: _pedido,

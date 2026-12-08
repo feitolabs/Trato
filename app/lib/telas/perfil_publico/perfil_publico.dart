@@ -27,7 +27,15 @@ class PerfilPublico {
     this.listaFotosPortfolio = const [],
     this.etiquetasTop = const [],
     this.respondeEmFaixa,
+    this.id,
+    this.fundador = false,
   });
+
+  /// Id do profissional na API (usado no link público `https://trato.app.br/p/<id>`).
+  final String? id;
+
+  /// Profissional fundador (`fundador == true` na API); padrão `false`.
+  final bool fundador;
 
   /// `responde_em_faixa` da API; nulo/vazio = não mostra o selo de resposta.
   final String? respondeEmFaixa;

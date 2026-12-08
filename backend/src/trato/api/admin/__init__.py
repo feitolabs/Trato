@@ -29,6 +29,7 @@ from trato.api.admin import (
     rotas_faltas_repetidas,
     rotas_financeiro,
     rotas_forca_maior,
+    rotas_fundadores,
     rotas_incidentes,
     rotas_indisponibilidades,
     rotas_lgpd_titular,
@@ -55,6 +56,7 @@ def criar_router_admin() -> APIRouter:
     for modulo in (
         rotas_dashboard,
         rotas_verificacoes,
+        rotas_fundadores,
         rotas_disputas,
         rotas_ausencias,
         rotas_avaliacoes,

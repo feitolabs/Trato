@@ -32,7 +32,7 @@ resultados = []
 # backend entra aqui de propósito; se uma tabela do app ficar sem policy, o teste acusa.
 TABELAS_SO_BACKEND = {
     "acessos_conta", "acessos_conta_guardas", "agendador_execucoes", "alertas_risco", "ausencias_cliente",
-    "bloqueios_usuario",
+    "bloqueios_usuario", "destaques_indicacao_profissional",
     "avaliacao_ocultacoes", "avaliacao_revisoes", "campanhas_notificacao", "cancelamentos_pedido",
     "chamado_mensagens", "chamados", "checkout_sem_codigo_casos", "codigos_indicacao",
     "compensacao_propostas_regresso", "compensacoes_aplicadas", "compensacoes_dividas", "compensacoes_reducoes",
@@ -488,6 +488,40 @@ def suite(b, rodada):
         novos += [("insert into usuarios (id, nome) values (%s,'tmp')", (u,)) for u in (x, y)]
         r = numa_tx(*novos, (ins, (x, y, None)), ("delete from usuarios where id=%s", (y,)), conta)
         verifica("remoção física do usuário leva o bloqueio junto (cascade)", r == [(0,)], str(r))
+
+        print("\n== Fundadores e destaque na busca ==")
+        P2 = S["P2"]
+        col_perf = numa_tx(("select fundador, fundador_em, destaque_busca_ate from perfis_profissional where usuario_id=%s", (P1,)), papel="service_role")
+        verifica("perfis_profissional tem fundador=false, fundador_em=null e destaque_busca_ate=null por padrão",
+                 col_perf == [(False, None, None)], str(col_perf))
+        idxs = {r[0] for r in b.exec("select indexname from pg_indexes where schemaname='public' and tablename='perfis_profissional'")}
+        verifica("índices parciais de fundador e destaque existem em perfis_profissional",
+                 {"idx_perfis_profissional_fundador", "idx_perfis_profissional_destaque_ate"} <= idxs, str(idxs))
+        for papel in ("anon", "authenticated"):
+            verifica(f"{papel} não lê colunas novas de perfis_profissional",
+                     tem_erro(str(numa_tx(("select fundador, fundador_em, destaque_busca_ate from perfis_profissional", None), papel=papel)), "permission denied"))
+        ins_d = "insert into destaques_indicacao_profissional (indicador_usuario_id, indicado_usuario_id, destaque_ate) values (%s, %s, now() + interval '7 days')"
+        ins_d_dias = "insert into destaques_indicacao_profissional (indicador_usuario_id, indicado_usuario_id, dias, destaque_ate) values (%s, %s, %s, now() + interval '7 days')"
+        conta_d = ("select count(*) from destaques_indicacao_profissional", None)
+        verifica("service_role insere destaque com dias=7 padrão e lê",
+                 numa_tx((ins_d, (P1, P2)), ("select dias from destaques_indicacao_profissional where indicado_usuario_id=%s", (P2,)), papel="service_role") == [(7,)])
+        verifica("service_role apaga destaque (delete)",
+                 numa_tx((ins_d, (P1, P2)), ("delete from destaques_indicacao_profissional where indicado_usuario_id=%s", (P2,)), conta_d, papel="service_role") == [(0,)])
+        verifica("destaque repetido para o mesmo indicado é recusado (idempotência)",
+                 tem_erro(str(numa_tx((ins_d, (P1, P2)), (ins_d, (A, P2)))), "unique", "duplicate"))
+        verifica("auto-indicação de destaque é recusada",
+                 tem_erro(str(numa_tx((ins_d, (P1, P1)))), "check"))
+        verifica("dias=0 e dias=31 são recusados pelo check",
+                 tem_erro(str(numa_tx((ins_d_dias, (P1, P2, 0)))), "check")
+                 and tem_erro(str(numa_tx((ins_d_dias, (P1, P2, 31)))), "check"))
+        for sql in ("update destaques_indicacao_profissional set dias=10", "truncate destaques_indicacao_profissional"):
+            verifica(f"service_role não faz {sql.split()[0].upper()} em destaques_indicacao_profissional",
+                     tem_erro(str(numa_tx((sql, None), papel="service_role")), "permission denied"))
+        for papel in ("anon", "authenticated"):
+            verifica(f"{papel} não lê nem grava destaques_indicacao_profissional",
+                     all(tem_erro(str(numa_tx(c, papel=papel)), "permission denied") for c in (conta_d, (ins_d, (P1, P2)))))
+        r_cas = numa_tx(*novos, (ins_d, (x, y)), ("delete from usuarios where id=%s", (y,)), conta_d)
+        verifica("remoção física do usuário leva o destaque junto (cascade)", r_cas == [(0,)], str(r_cas))
 
     # --- pagamentos e ledger (d) ----------------------------------------------------------------
     pg1, pg2 = str(uuid.uuid4()), str(uuid.uuid4())

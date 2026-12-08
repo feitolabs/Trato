@@ -486,7 +486,8 @@ class _CartaoResultado extends StatelessWidget {
     final p = profissional;
     return Semantics(
       button: true,
-      label: '${p.nome}, ${descricaoDeCategorias(p.especialidade)}, '
+      label:
+          '${p.nome}${p.fundador ? ', Fundador' : ''}, ${descricaoDeCategorias(p.especialidade)}, '
           '${p.contagem?.novoNoTrato ?? false ? 'Novo no Trato' : 'nota ${formatarNota(p.nota)}'}'
           '${p.contagem == null ? '' : ', ${textoServicosConcluidos(p.servicosConcluidos)}, ${p.contagem!.textoAvaliacoes}'}',
       excludeSemantics: true,
@@ -509,7 +510,22 @@ class _CartaoResultado extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(p.nome, style: TipografiaTrato.tituloCartao),
+                      if (p.fundador)
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                p.nome,
+                                style: TipografiaTrato.tituloCartao,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: EspacosTrato.x2),
+                            const SeloFundador(),
+                          ],
+                        )
+                      else
+                        Text(p.nome, style: TipografiaTrato.tituloCartao),
                       const SizedBox(height: EspacosTrato.x1),
                       ChipsCategorias(categorias: p.especialidade),
                       const SizedBox(height: EspacosTrato.x1),

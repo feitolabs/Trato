@@ -8,12 +8,26 @@ import 'dados/erros.dart';
 import 'dados/orcamentos.dart';
 import 'dados/pedidos.dart';
 import 'dados/perfil.dart';
+import 'dados/perfil_publico.dart';
 import 'dados/sessao.dart';
-import 'tema/tema.dart';
 import 'telas/auth/tela_login.dart';
 import 'telas/casca_cliente.dart';
 import 'telas/casca_profissional.dart';
+import 'telas/publico/perfil_publico_web_tela.dart';
 import 'telas/tela_sem_configuracao.dart';
+import 'tema/tema.dart';
+
+/// Extrai `<profissional_id>` de uma rota pública `/p/<profissional_id>`.
+/// Retorna `null` para qualquer outra rota ou quando o identificador está vazio.
+String? extrairProfissionalIdPublico(String? caminho) {
+  if (caminho == null || caminho.isEmpty) return null;
+  final uri = Uri.tryParse(caminho);
+  if (uri == null) return null;
+  final segmentos = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segmentos.length != 2 || segmentos[0] != 'p') return null;
+  final id = segmentos[1].trim();
+  return id.isEmpty ? null : id;
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,9 +46,21 @@ Future<void> main() async {
 /// App web do Trato: login real (Supabase, mesma conta do app) e dados reais do backend
 /// (endereços em [ConfigWeb]). Nada de dados mockados nem regra de dinheiro aqui.
 class TratoWebApp extends StatefulWidget {
-  const TratoWebApp({super.key, required this.config});
+  const TratoWebApp({
+    super.key,
+    required this.config,
+    this.rotaInicial,
+    this.repositorioPerfilPublico,
+  });
 
   final ConfigWeb config;
+
+  /// Usado em testes para simular a URL inicial (ex.: `/p/prof-123`).
+  /// Quando omitido, usa `Uri.base.path`.
+  final String? rotaInicial;
+
+  /// Permite injetar o repositório público em testes sem tocar na rede.
+  final RepositorioPerfilPublico? repositorioPerfilPublico;
 
   @override
   State<TratoWebApp> createState() => _TratoWebAppState();
@@ -47,19 +73,49 @@ class _TratoWebAppState extends State<TratoWebApp> {
   late final _repoPerfil = RepositorioPerfil(_api);
   late final _repoPedidos = RepositorioPedidos(_api);
   late final _repoOrcamentos = RepositorioOrcamentos(_api);
+  late final _repoPerfilPublico =
+      widget.repositorioPerfilPublico ?? RepositorioPerfilPublico(urlBase: widget.config.urlApi);
+  late final _donoRepoPublico = widget.repositorioPerfilPublico == null;
+
+  @override
+  void dispose() {
+    if (_donoRepoPublico) _repoPerfilPublico.fechar();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final caminhoBase = widget.rotaInicial ?? Uri.base.path;
+    final rotaInicialEfetiva =
+        extrairProfissionalIdPublico(caminhoBase) != null ? caminhoBase : '/';
+
     return MaterialApp(
       title: 'Trato',
       debugShowCheckedModeBanner: false,
       theme: TemaTrato.claro,
-      home: _PortaDeEntrada(
-        auth: _auth,
-        repoPerfil: _repoPerfil,
-        repoPedidos: _repoPedidos,
-        repoOrcamentos: _repoOrcamentos,
-      ),
+      initialRoute: rotaInicialEfetiva,
+      onGenerateRoute: (settings) {
+        final profissionalId = extrairProfissionalIdPublico(settings.name);
+        if (profissionalId != null) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (routeContext) => PerfilPublicoWebTela(
+              profissionalId: profissionalId,
+              repositorio: _repoPerfilPublico,
+              aoSolicitarOrcamento: () => Navigator.of(routeContext).pushReplacementNamed('/'),
+            ),
+          );
+        }
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => _PortaDeEntrada(
+            auth: _auth,
+            repoPerfil: _repoPerfil,
+            repoPedidos: _repoPedidos,
+            repoOrcamentos: _repoOrcamentos,
+          ),
+        );
+      },
     );
   }
 }
@@ -154,16 +210,12 @@ class _TelaErroPerfil extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline_rounded, size: 40, color: CoresTrato.vermelhoTexto),
-              const SizedBox(height: EspacosTrato.x3),
-              Text(
-                mensagemErroTrato(erro),
-                textAlign: TextAlign.center,
-                style: TipografiaTrato.corpo.copyWith(color: CoresTrato.textoSecundario),
-              ),
+              const Icon(Icons.error_outline_rounded, size: 48, color: CoresTrato.vermelhoTexto),
               const SizedBox(height: EspacosTrato.x4),
-              FilledButton(onPressed: aoTentarDeNovo, child: const Text('Tentar de novo')),
-              const SizedBox(height: EspacosTrato.x2),
+              Text(mensagemErroTrato(erro), style: TipografiaTrato.corpo, textAlign: TextAlign.center),
+              const SizedBox(height: EspacosTrato.x6),
+              FilledButton(onPressed: aoTentarDeNovo, child: const Text('Tentar novamente')),
+              const SizedBox(height: EspacosTrato.x3),
               TextButton(onPressed: aoSair, child: const Text('Sair')),
             ],
           ),

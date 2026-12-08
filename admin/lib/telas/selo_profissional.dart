@@ -22,6 +22,8 @@ const kSeloSemConsulta = 'O painel não consulta o estado do selo: o servidor co
     'couber (Termos 10.3).';
 
 const _kMotivoMaximo = 1000;
+const _kMotivoFundadorMinimo = 3;
+const _kErroLimiteFundadores = 'Limite de 50 fundadores atingido.';
 
 enum AcaoSelo {
   retirar('Retirar selo', 'Selo retirado.',
@@ -56,12 +58,15 @@ class _Tentativa {
 
 /// Ações sobre o selo do profissional (Termos 10.3). O painel pede; o backend decide.
 class CartaoSelo extends StatefulWidget {
-  const CartaoSelo({super.key, required this.usuarioId, required this.nome, this.nivel});
+  const CartaoSelo({super.key, required this.usuarioId, required this.nome, this.nivel, this.fundador});
   final String usuarioId;
   final String nome;
 
   /// `nivel_verificacao` do usuário, como o servidor mandou. Null = não informado.
   final String? nivel;
+
+  /// Selo Fundador do profissional, como o servidor mandou. Null = não informado.
+  final bool? fundador;
 
   @override
   State<CartaoSelo> createState() => _CartaoSeloState();
@@ -69,7 +74,105 @@ class CartaoSelo extends StatefulWidget {
 
 class _CartaoSeloState extends State<CartaoSelo> {
   final _tentativas = <AcaoSelo, _Tentativa>{};
+  final _motivoFundador = TextEditingController();
   ResultadoSeloAdmin? _ultimo;
+  ResumoFundadores? _resumoFundadores;
+  bool? _fundadorAtual;
+  bool _resumoIniciado = false;
+  bool _carregandoFundadores = false;
+  bool _enviandoFundador = false;
+  String? _erroResumoFundadores;
+  String? _erroFundador;
+
+  @override
+  void initState() {
+    super.initState();
+    _fundadorAtual = widget.fundador;
+  }
+
+  bool _podeVerFundador(BuildContext context) =>
+      context.pode(Permissao.verificacoesVer) || context.pode(Permissao.usuariosBuscar);
+
+  bool _podeAlterarFundador(BuildContext context) =>
+      context.pode(Permissao.verificacoesDecidir) || context.pode(Permissao.usuariosStatus);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_resumoIniciado && _podeVerFundador(context)) {
+      _resumoIniciado = true;
+      _carregarResumoFundadores();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CartaoSelo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.usuarioId != widget.usuarioId) {
+      _fundadorAtual = widget.fundador;
+      _erroFundador = null;
+      _motivoFundador.clear();
+      if (_podeVerFundador(context)) _carregarResumoFundadores();
+    } else if (_fundadorAtual == null && widget.fundador != null) {
+      _fundadorAtual = widget.fundador;
+    }
+  }
+
+  @override
+  void dispose() {
+    _motivoFundador.dispose();
+    super.dispose();
+  }
+
+  Future<void> _carregarResumoFundadores() async {
+    if (!mounted) return;
+    setState(() {
+      _carregandoFundadores = true;
+      _erroResumoFundadores = null;
+    });
+    try {
+      final resumo = await context.api.resumoFundadores();
+      if (!mounted) return;
+      setState(() {
+        _resumoFundadores = resumo;
+        _carregandoFundadores = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _erroResumoFundadores = e.toString();
+        _carregandoFundadores = false;
+      });
+    }
+  }
+
+  Future<void> _alterarFundador(bool conceder) async {
+    if (_enviandoFundador || !_podeAlterarFundador(context)) return;
+    final motivo = _motivoFundador.text.trim();
+    if (motivo.length < _kMotivoFundadorMinimo) return;
+    setState(() {
+      _enviandoFundador = true;
+      _erroFundador = null;
+    });
+    try {
+      final novoEstado = await context.api.definirFundador(widget.usuarioId, fundador: conceder, motivo: motivo);
+      if (!mounted) return;
+      _motivoFundador.clear();
+      setState(() {
+        _fundadorAtual = novoEstado;
+        _enviandoFundador = false;
+      });
+      mostrarAviso(context, novoEstado ? 'Selo Fundador concedido.' : 'Selo Fundador removido.');
+      await _carregarResumoFundadores();
+    } catch (e) {
+      if (!mounted) return;
+      final mensagem = (e is ErroApi && e.status == 409) ? _kErroLimiteFundadores : e.toString();
+      setState(() {
+        _erroFundador = mensagem;
+        _enviandoFundador = false;
+      });
+    }
+  }
 
   Future<void> _abrir(AcaoSelo acao) async {
     final tentativa = _tentativas.putIfAbsent(acao, _Tentativa.new);
@@ -87,10 +190,23 @@ class _CartaoSeloState extends State<CartaoSelo> {
     if (r != null && mounted) setState(() => _ultimo = r);
   }
 
+  String _tituloFundador() {
+    final resumo = _resumoFundadores;
+    return resumo == null ? 'Selo Fundador (—/50)' : 'Selo Fundador (${resumo.total}/${resumo.limite})';
+  }
+
   @override
   Widget build(BuildContext context) {
     final acoes = [for (final a in AcaoSelo.values) if (context.pode(a.permissao)) a];
-    if (acoes.isEmpty) return const SizedBox.shrink();
+    final verFundador = _podeVerFundador(context);
+    final alterarFundador = _podeAlterarFundador(context);
+    if (acoes.isEmpty && !verFundador) return const SizedBox.shrink();
+    if (acoes.isEmpty && verFundador) {
+      return CartaoSecao(
+        titulo: _tituloFundador(),
+        child: _blocoFundador(podeAlterar: alterarFundador, incluirTitulo: false),
+      );
+    }
     final nivel = _ultimo?.nivelVerificacao ?? widget.nivel;
     return CartaoSecao(
       titulo: 'Selo de verificação',
@@ -107,8 +223,101 @@ class _CartaoSeloState extends State<CartaoSelo> {
             runSpacing: EspacosTrato.x2,
             children: [for (final a in acoes) BotaoTrato.secundario(a.rotulo, aoPressionar: () => _abrir(a))],
           ),
+          if (verFundador) ...[
+            const SizedBox(height: EspacosTrato.x5),
+            const Divider(height: 1),
+            const SizedBox(height: EspacosTrato.x4),
+            _blocoFundador(podeAlterar: alterarFundador),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _blocoFundador({required bool podeAlterar, bool incluirTitulo = true}) {
+    final resumo = _resumoFundadores;
+    final tituloFundador = _tituloFundador();
+    final motivoValido = _motivoFundador.text.trim().length >= _kMotivoFundadorMinimo;
+    final (rotuloStatus, tomStatus) = switch (_fundadorAtual) {
+      true => ('Fundador ativo', Tom.ok),
+      false => ('Não é fundador', Tom.neutro),
+      null => ('Não informado', Tom.neutro),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (incluirTitulo)
+          Wrap(
+            spacing: EspacosTrato.x2,
+            runSpacing: EspacosTrato.x2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(tituloFundador, style: TipografiaTrato.secao),
+              ChipEstado(rotuloStatus, tom: tomStatus),
+            ],
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ChipEstado(rotuloStatus, tom: tomStatus),
+          ),
+        const SizedBox(height: EspacosTrato.x2),
+        if (_carregandoFundadores && resumo == null)
+          Text('Carregando contador de fundadores...', style: TipografiaTrato.legenda)
+        else if (resumo != null)
+          Linha('Fundadores ativos', '${resumo.total}/${resumo.limite}'),
+        if (_erroResumoFundadores case final erroResumo?) ...[
+          const SizedBox(height: EspacosTrato.x2),
+          BannerInfo(erroResumo, tom: Tom.alerta),
+          const SizedBox(height: EspacosTrato.x2),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: BotaoTrato.secundario('Tentar novamente', aoPressionar: _carregarResumoFundadores),
+          ),
+        ],
+        if (podeAlterar) ...[
+          if (_erroFundador case final erro?) ...[
+            const SizedBox(height: EspacosTrato.x3),
+            BannerInfo(erro, titulo: 'Não foi possível atualizar o Selo Fundador.', tom: Tom.erro),
+          ],
+          const SizedBox(height: EspacosTrato.x3),
+          TextField(
+            controller: _motivoFundador,
+            enabled: !_enviandoFundador,
+            minLines: 1,
+            maxLines: 3,
+            maxLength: _kMotivoMaximo,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Motivo do Selo Fundador',
+              helperText: 'Pelo menos $_kMotivoFundadorMinimo caracteres',
+            ),
+          ),
+          const SizedBox(height: EspacosTrato.x2),
+          Wrap(
+            spacing: EspacosTrato.x2,
+            runSpacing: EspacosTrato.x2,
+            children: [
+              if (_fundadorAtual != true)
+                BotaoTrato.primario(
+                  'Conceder selo Fundador',
+                  carregando: _enviandoFundador,
+                  rotuloCarregando: 'Salvando',
+                  aoPressionar: motivoValido && !_enviandoFundador ? () => _alterarFundador(true) : null,
+                ),
+              if (_fundadorAtual != false)
+                BotaoTrato.secundario(
+                  'Remover selo Fundador',
+                  carregando: _enviandoFundador && _fundadorAtual == true,
+                  rotuloCarregando: 'Salvando',
+                  aoPressionar: motivoValido && !_enviandoFundador ? () => _alterarFundador(false) : null,
+                ),
+            ],
+          ),
+          const SizedBox(height: EspacosTrato.x2),
+          const AvisoAuditoria(),
+        ],
+      ],
     );
   }
 }

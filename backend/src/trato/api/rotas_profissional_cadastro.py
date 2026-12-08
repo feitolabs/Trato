@@ -216,6 +216,8 @@ class PerfilPublicoOut(BaseModel):
     )
     atende_presencial: bool = True
     atende_remoto: bool = False
+    fundador: bool = False
+    destaque_ativo: bool = False
     categorias: list[str]
     regioes: list[RegiaoIO]
     disponibilidade: list[JanelaIO]
@@ -940,6 +942,8 @@ class ProfissionalBuscaOut(BaseModel):
     bairros: list[str] = Field(default_factory=list)
     atende_remoto: bool = False
     disponivel_agora: bool = False
+    fundador: bool = False
+    destaque_ativo: bool = False
 
 
 class BuscaProfissionaisOut(BaseModel):
@@ -1081,6 +1085,7 @@ def buscar_profissionais(
         deslocamento=(pagina - 1) * limite,
         ranking=contexto.ranking.config(),
         nota_minimo_avaliacoes=minimo_de_avaliacoes(contexto.config),
+        agora=contexto.agora(),
     )
     achados, total = modulo.repo.buscar(filtro, contexto.usuarios.detalhe)
     selos = _datas_dos_selos(contexto, {r.usuario_id: r.nivel_verificacao for r in achados})
@@ -1109,6 +1114,8 @@ def buscar_profissionais(
                 bairros=list(r.bairros),
                 atende_remoto=r.atende_remoto,
                 disponivel_agora=r.disponivel_agora,
+                fundador=r.fundador,
+                destaque_ativo=r.destaque_ativo,
             )
             for r in achados
         ],
@@ -1205,6 +1212,10 @@ def perfil_publico(
         taxa_conclusao=detalhe.taxa_conclusao,
         atende_presencial=perfil.atende_presencial,
         atende_remoto=perfil.atende_remoto,
+        fundador=perfil.fundador,
+        destaque_ativo=bool(
+            perfil.destaque_busca_ate and perfil.destaque_busca_ate > contexto.agora()
+        ),
         categorias=base.categorias,
         regioes=base.regioes,
         disponibilidade=base.disponibilidade,
@@ -1255,7 +1266,11 @@ class PerfilSitePublicoOut(BaseModel):
     servicos_concluidos: int
     identidade_verificada: bool = Field(description='Selo "Identidade verificada".')
     selo_conferido_em: datetime | None = Field(None, description=DESCRICAO_DATA_DO_SELO)
+    nivel_verificacao: str = "basico"
     cidades: list[str] = Field(description='Cidades que atende ("Belo Horizonte/MG").')
+    bairros: list[str] = Field(default_factory=list)
+    fundador: bool = False
+    destaque_ativo: bool = False
     sobre: str | None = Field(description='Texto "Sobre", se existir.')
     portfolio: list[str] = Field(
         default_factory=list,
@@ -1381,10 +1396,18 @@ def perfil_publico_site(
         selo_conferido_em=_datas_dos_selos(
             contexto, {perfil.usuario_id: perfil.nivel_verificacao}
         ).get(perfil.usuario_id),
+        nivel_verificacao=perfil.nivel_verificacao,
         cidades=list(
             dict.fromkeys(
                 nomes_cidades[r.cidade_id] for r in perfil.regioes if r.cidade_id in nomes_cidades
             )
+        ),
+        bairros=list(
+            dict.fromkeys(r.bairro.strip() for r in perfil.regioes if r.bairro and r.bairro.strip())
+        ),
+        fundador=perfil.fundador,
+        destaque_ativo=bool(
+            perfil.destaque_busca_ate and perfil.destaque_busca_ate > contexto.agora()
         ),
         sobre=bio_visivel(contexto, profissional_id, perfil.bio) or None,
         portfolio=portfolio,

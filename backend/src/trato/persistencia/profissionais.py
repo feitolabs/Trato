@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -28,9 +28,11 @@ from trato.profissional.repositorio import (
     FiltroBusca,
     ItemPortfolio,
     JanelaSemanal,
+    LimiteFundadoresErro,
     PerfilProfissional,
     Regiao,
     ResultadoBusca,
+    TabelaIndisponivelErro,
     dia_semana_hoje,
     normalizar_busca,
 )
@@ -163,7 +165,13 @@ class ProfissionaisPostgres:
         with self._banco.transacao() as con:
             p = con.execute(
                 "select usuario_id, status, nivel_verificacao, bio, disponibilidade, portfolio, "
-                "criado_em, atende_presencial, atende_remoto, disponivel_agora, conta_recebimento "
+                "criado_em, atende_presencial, atende_remoto, disponivel_agora, conta_recebimento, "
+                "coalesce((to_jsonb(perfis_profissional) ->> 'fundador')::boolean, false) "
+                "as fundador, "
+                "nullif(to_jsonb(perfis_profissional) ->> 'fundador_em', '')::timestamptz "
+                "as fundador_em, "
+                "nullif(to_jsonb(perfis_profissional) ->> 'destaque_busca_ate', '')::timestamptz "
+                "as destaque_busca_ate "
                 "from public.perfis_profissional where usuario_id = %s",
                 (achado,),
             ).fetchone()
@@ -198,6 +206,9 @@ class ProfissionaisPostgres:
             atende_remoto=bool(p["atende_remoto"]),
             disponivel_agora=bool(p["disponivel_agora"]),
             conta_recebimento=_conta_do_json(p["conta_recebimento"]),
+            fundador=bool(p.get("fundador")),
+            fundador_em=p.get("fundador_em"),
+            destaque_busca_ate=p.get("destaque_busca_ate"),
         )
 
     def listar_disponiveis_agora(self) -> list[PerfilProfissional]:
@@ -542,6 +553,9 @@ class ProfissionaisPostgres:
             candidatos = con.execute(
                 "select p.usuario_id, p.nota_publica, p.servicos_concluidos, "  # noqa: S608
                 "p.nivel_verificacao, p.disponivel_agora, "
+                "coalesce(nullif(to_jsonb(p) ->> 'destaque_busca_ate', '')"
+                "::timestamptz > now(), false) "
+                "as destaque_ativo, "
                 f"{_TOTAL_PUBLICADAS} as n_avaliacoes, "
                 "case when btrim(coalesce(p.bio, '')) <> '' then 0 else 1 end as sem_bio, "
                 f"{sel_texto} as ordem_texto, {sel_bairro} as ordem_bairro "
@@ -567,6 +581,7 @@ class ProfissionaisPostgres:
             )
             uid = str(c["usuario_id"])
             chave = (
+                0 if c.get("destaque_ativo") else 1,
                 int(c["ordem_texto"]),
                 -nota_composta,
                 -concluidos,
@@ -589,6 +604,10 @@ class ProfissionaisPostgres:
             linhas = con.execute(
                 "select p.usuario_id, u.nome, p.bio, p.nivel_verificacao, p.nota_publica, "  # noqa: S608
                 "p.servicos_concluidos, p.atende_remoto, p.disponivel_agora, "
+                "coalesce((to_jsonb(p) ->> 'fundador')::boolean, false) as fundador, "
+                "coalesce(nullif(to_jsonb(p) ->> 'destaque_busca_ate', '')"
+                "::timestamptz > now(), false) "
+                "as destaque_ativo, "
                 f"{_TOTAL_PUBLICADAS} as n_avaliacoes, "
                 "coalesce((select array_agg(pc.categoria_id::text "
                 "order by pc.categoria_id) from public.profissional_categorias pc "
@@ -626,8 +645,117 @@ class ProfissionaisPostgres:
                 bairros=tuple(por_id[uid]["bairros"]),
                 atende_remoto=bool(por_id[uid]["atende_remoto"]),
                 disponivel_agora=bool(por_id[uid]["disponivel_agora"]),
+                fundador=bool(por_id[uid].get("fundador")),
+                destaque_ativo=bool(por_id[uid].get("destaque_ativo")),
                 avaliacoes_total=int(por_id[uid]["n_avaliacoes"]),
             )
             for uid in pagina
             if uid in por_id
         ], total
+
+    @staticmethod
+    def _tem_coluna(con: Any, coluna: str) -> bool:
+        return bool(
+            con.execute(
+                "select exists (select 1 from information_schema.columns "
+                "where table_schema = 'public' and table_name = 'perfis_profissional' "
+                "and column_name = %s) as tem",
+                (coluna,),
+            ).fetchone()["tem"]
+        )
+
+    @staticmethod
+    def _tem_tabela_destaques(con: Any) -> bool:
+        return bool(
+            con.execute(
+                "select to_regclass('public.destaques_indicacao_profissional') is not null as tem"
+            ).fetchone()["tem"]
+        )
+
+    def resumo_fundadores(self, limite: int = 50) -> tuple[int, int]:
+        with self._banco.transacao() as con:
+            if not self._tem_coluna(con, "fundador"):
+                return 0, limite
+            linha = con.execute(
+                "select count(*) as total from public.perfis_profissional where fundador = true"
+            ).fetchone()
+        return int(linha["total"]), limite
+
+    def definir_fundador(
+        self, usuario_id: str, fundador: bool, agora: datetime, *, limite: int = 50
+    ) -> PerfilProfissional:
+        achado = como_uuid(usuario_id)
+        if achado is None:
+            raise LookupError("Profissional não encontrado.")
+        with self._banco.transacao() as con:
+            if not self._tem_coluna(con, "fundador"):
+                raise TabelaIndisponivelErro(
+                    "Coluna de Selo Fundador ainda não existe neste ambiente."
+                )
+            con.execute("select pg_advisory_xact_lock(hashtext('fundadores_limite'))")
+            atual = con.execute(
+                "select fundador from public.perfis_profissional where usuario_id = %s for update",
+                (achado,),
+            ).fetchone()
+            if atual is None:
+                raise LookupError("Profissional não encontrado.")
+            if fundador and not bool(atual["fundador"]):
+                outros = con.execute(
+                    "select count(*) as total from public.perfis_profissional "
+                    "where fundador = true and usuario_id <> %s",
+                    (achado,),
+                ).fetchone()["total"]
+                if int(outros) >= limite:
+                    raise LimiteFundadoresErro(f"Limite de {limite} fundadores atingido.")
+            con.execute(
+                "update public.perfis_profissional set fundador = %s, fundador_em = %s "
+                "where usuario_id = %s",
+                (fundador, agora if fundador else None, achado),
+            )
+        perfil = self.obter(usuario_id)
+        if perfil is None:
+            raise LookupError("Profissional não encontrado.")
+        return perfil
+
+    def conceder_destaque_indicacao(
+        self,
+        indicador_usuario_id: str,
+        indicado_usuario_id: str,
+        agora: datetime,
+        *,
+        dias: int = 7,
+    ) -> datetime | None:
+        ind_a = como_uuid(indicador_usuario_id)
+        ind_b = como_uuid(indicado_usuario_id)
+        if ind_a is None or ind_b is None:
+            return None
+        with self._banco.transacao() as con:
+            if not self._tem_tabela_destaques(con) or not self._tem_coluna(
+                con, "destaque_busca_ate"
+            ):
+                return None
+            atual = con.execute(
+                "select destaque_busca_ate from public.perfis_profissional "
+                "where usuario_id = %s for update",
+                (ind_a,),
+            ).fetchone()
+            if atual is None:
+                return None
+            prev = atual["destaque_busca_ate"]
+            base_dt = prev if prev is not None and prev > agora else agora
+            novo_ate = base_dt + timedelta(days=dias)
+            inserido = con.execute(
+                "insert into public.destaques_indicacao_profissional "
+                "(indicador_usuario_id, indicado_usuario_id, dias, concedido_em, destaque_ate) "
+                "values (%s, %s, %s, %s, %s) "
+                "on conflict (indicado_usuario_id) do nothing returning id",
+                (ind_a, ind_b, dias, agora, novo_ate),
+            ).fetchone()
+            if inserido is None:
+                return None
+            con.execute(
+                "update public.perfis_profissional set destaque_busca_ate = %s "
+                "where usuario_id = %s",
+                (novo_ate, ind_a),
+            )
+            return novo_ate

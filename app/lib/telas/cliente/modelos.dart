@@ -208,6 +208,7 @@ class Profissional {
     this.categoriasIds = const [],
     this.precoAPartirCentavos,
     this.contagem,
+    this.fundador = false,
   });
 
   /// Id do profissional na API (nulo nos dados do protótipo).
@@ -225,6 +226,9 @@ class Profissional {
 
   /// Termos 12.3. Nulo: servidor antigo (a tela fica como antes).
   final ContagemAvaliacoes? contagem;
+
+  /// Profissional fundador (`fundador == true` na API); padrão `false`.
+  final bool fundador;
 
   final String nome;
   final String iniciais;

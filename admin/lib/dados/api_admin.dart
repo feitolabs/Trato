@@ -351,6 +351,12 @@ abstract interface class ApiAdmin {
   Future<ResultadoSeloAdmin> mudarSelo(String usuarioId, String operacao,
       {required String motivo, required String chaveIdempotencia});
 
+  /// Resumo do Selo Fundador (total atual e limite de 50).
+  Future<ResumoFundadores> resumoFundadores();
+
+  /// Concede ou remove o Selo Fundador de um profissional (motivo obrigatório, mín. 3 caracteres).
+  Future<bool> definirFundador(String usuarioId, {required bool fundador, required String motivo});
+
   /// Devolve o resumo dos pedidos (vale quando a conta passa a bloqueada); null se não vier.
   Future<ResumoPedidos?> alterarStatusUsuario(String usuarioId,
       {required String status, required String motivo, String? motivoUsuario, List<String> clausulas = const []});

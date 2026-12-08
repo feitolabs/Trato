@@ -226,6 +226,12 @@ class ResultadoSeloAdmin {
   final bool retiradaAberta;
 }
 
+class ResumoFundadores {
+  const ResumoFundadores({required this.total, required this.limite});
+  final int total;
+  final int limite;
+}
+
 class Disputa {
   const Disputa({
     this.entregaRemota,
@@ -1474,6 +1480,7 @@ class UsuarioBusca {
     this.historico = const [],
     this.meiStatus,
     this.cnpjMascarado,
+    this.fundador,
   });
 
   /// `nao_informado`, `pendente`, `valido` ou `invalido`. Null = a API não mandou o campo: a ficha
@@ -1482,6 +1489,9 @@ class UsuarioBusca {
 
   /// Só os 4 últimos dígitos. Nunca o CNPJ inteiro.
   final String? cnpjMascarado;
+
+  /// Selo Fundador do profissional. Null = não informado pela API.
+  final bool? fundador;
   final String id;
   final String nome;
   final String tipo;

@@ -13,8 +13,8 @@ import unicodedata
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 from zoneinfo import ZoneInfo
 
@@ -164,6 +164,14 @@ class ContaRecebimento:
     atualizada_em: datetime | None = None
 
 
+class LimiteFundadoresErro(Exception):
+    """Limite máximo de profissionais com Selo Fundador atingido."""
+
+
+class TabelaIndisponivelErro(Exception):
+    """Coluna ou tabela ainda não aplicada no banco."""
+
+
 @dataclass(frozen=True)
 class PerfilProfissional:
     usuario_id: str
@@ -180,6 +188,9 @@ class PerfilProfissional:
     atende_remoto: bool = False
     disponivel_agora: bool = False
     conta_recebimento: ContaRecebimento | None = None
+    fundador: bool = False
+    fundador_em: datetime | None = None
+    destaque_busca_ate: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -227,6 +238,7 @@ class FiltroBusca:
     # ids dos textos de portfólio removidos do profissional (21.9). Preenchido, a busca ignora
     # esses textos (a memória chama a função; o Postgres filtra em SQL)
     itens_removidos: Callable[[str], set[str]] | None = None
+    agora: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +256,8 @@ class ResultadoBusca:
     bairros: tuple[str, ...] = ()
     atende_remoto: bool = False
     disponivel_agora: bool = False
+    fundador: bool = False
+    destaque_ativo: bool = False
     _regioes_ids: tuple[Regiao, ...] = ()
     _portfolio_texto: str = ""
     avaliacoes_total: int = 0
@@ -339,6 +353,7 @@ def _match_exato_bairro(p: PerfilProfissional, filtro: FiltroBusca) -> bool:
 class ProfissionaisEmMemoria:
     def __init__(self) -> None:
         self._itens: dict[str, PerfilProfissional] = {}
+        self._destaques_indicacao: dict[str, tuple[str, datetime]] = {}
         self._filas: dict[str, threading.RLock] = {}
         self._guarda_filas = threading.Lock()
 
@@ -399,9 +414,51 @@ class ProfissionaisEmMemoria:
         candidatos.sort(key=lambda item: item[0])
         return [uid for _, uid in candidatos[:limite]]
 
+    def resumo_fundadores(self, limite: int = 50) -> tuple[int, int]:
+        total = sum(1 for p in self._itens.values() if p.fundador)
+        return total, limite
+
+    def definir_fundador(
+        self, usuario_id: str, fundador: bool, agora: datetime, *, limite: int = 50
+    ) -> PerfilProfissional:
+        atual = self._itens.get(usuario_id)
+        if atual is None:
+            raise LookupError("Profissional não encontrado.")
+        if fundador and not atual.fundador:
+            outros = sum(1 for uid, p in self._itens.items() if p.fundador and uid != usuario_id)
+            if outros >= limite:
+                raise LimiteFundadoresErro(f"Limite de {limite} fundadores atingido.")
+        novo = replace(atual, fundador=fundador, fundador_em=agora if fundador else None)
+        self._itens[usuario_id] = novo
+        return novo
+
+    def conceder_destaque_indicacao(
+        self,
+        indicador_usuario_id: str,
+        indicado_usuario_id: str,
+        agora: datetime,
+        *,
+        dias: int = 7,
+    ) -> datetime | None:
+        if indicado_usuario_id in self._destaques_indicacao:
+            return None
+        atual = self._itens.get(indicador_usuario_id)
+        if atual is None:
+            return None
+        base_dt = (
+            atual.destaque_busca_ate
+            if atual.destaque_busca_ate is not None and atual.destaque_busca_ate > agora
+            else agora
+        )
+        novo_ate = base_dt + timedelta(days=dias)
+        self._itens[indicador_usuario_id] = replace(atual, destaque_busca_ate=novo_ate)
+        self._destaques_indicacao[indicado_usuario_id] = (indicador_usuario_id, novo_ate)
+        return novo_ate
+
     def buscar(
         self, filtro: FiltroBusca, detalhe: Callable[[str], PerfilDetalhe | None]
     ) -> tuple[list[ResultadoBusca], int]:
+        agora = filtro.agora or datetime.now(UTC)
         hoje = dia_semana_hoje() if filtro.atende_hoje else None
         ranqueados: list[tuple[tuple[object, ...], ResultadoBusca]] = []
         for p in self._itens.values():
@@ -436,6 +493,7 @@ class ProfissionaisEmMemoria:
             bairros = tuple(
                 dict.fromkeys(r.bairro.strip() for r in p.regioes if r.bairro and r.bairro.strip())
             )
+            destaque_ativo = bool(p.destaque_busca_ate and p.destaque_busca_ate > agora)
             resultado = ResultadoBusca(
                 p.usuario_id,
                 nome,
@@ -447,6 +505,8 @@ class ProfissionaisEmMemoria:
                 bairros=bairros,
                 atende_remoto=p.atende_remoto,
                 disponivel_agora=p.disponivel_agora,
+                fundador=p.fundador,
+                destaque_ativo=destaque_ativo,
                 _regioes_ids=p.regioes,
                 avaliacoes_total=d.avaliacoes_total if d else 0,
             )
@@ -460,6 +520,7 @@ class ProfissionaisEmMemoria:
                 cfg=filtro.ranking,
             )
             chave = (
+                0 if destaque_ativo else 1,
                 -pontos_texto,
                 -nota_composta,
                 -concluidos,

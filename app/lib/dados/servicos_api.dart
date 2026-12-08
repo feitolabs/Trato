@@ -932,6 +932,7 @@ class ServicoPerfilPublicoApi
     var cidades = <String>[];
     var noTratoDesde = DateTime.now().year;
     DateTime? seloConferidoEm;
+    var fundador = prof?['fundador'] == true;
     if (usuarioId.isNotEmpty) {
       try {
         final pub = _mapa(await _api.get('/v1/profissionais/$usuarioId'));
@@ -943,6 +944,7 @@ class ServicoPerfilPublicoApi
         avaliacoes = _converterAvaliacoes(pub['avaliacoes'] as List? ?? const []);
         etiquetasTop = EtiquetaTop.listaDeJson(pub['etiquetas_top']);
         respondeEmFaixa = DetalhePerfil.lerFaixaResposta(pub['responde_em_faixa']);
+        if (pub['fundador'] == true) fundador = true;
       } on ErroTrato {
         // Perfil ainda em análise (não aprovado publicamente): usa dados privados de /v1/profissional/perfil.
       }
@@ -1002,6 +1004,8 @@ class ServicoPerfilPublicoApi
     }
 
     return PerfilPublico(
+      id: usuarioId.isEmpty ? null : usuarioId,
+      fundador: fundador,
       fotoReferencia: fotoUrl,
       nome: nomeExibicao,
       iniciais: _iniciaisNome(nomeExibicao),

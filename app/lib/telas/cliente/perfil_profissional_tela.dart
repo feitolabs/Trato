@@ -72,7 +72,18 @@ class PerfilProfissionalTela extends StatelessWidget {
                         children: [
                           Text(p.nome, style: TipografiaTrato.tituloGrande),
                           const SizedBox(height: EspacosTrato.x1),
-                          if (p.verificacao.isNotEmpty)
+                          if (p.fundador)
+                            Wrap(
+                              spacing: EspacosTrato.x2,
+                              runSpacing: EspacosTrato.x1,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (p.verificacao.isNotEmpty)
+                                  SeloVerificacao(p.verificacao, conferidoEm: p.seloConferidoEm),
+                                const SeloFundador(),
+                              ],
+                            )
+                          else if (p.verificacao.isNotEmpty)
                             SeloVerificacao(p.verificacao, conferidoEm: p.seloConferidoEm),
                           const SizedBox(height: EspacosTrato.x1),
                           ChipsCategorias(categorias: p.especialidade),

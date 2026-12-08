@@ -107,6 +107,7 @@ import '../mensagens/mensagens_tela.dart';
 import '../perfil_publico/avaliacoes_recebidas_tela.dart';
 import '../perfil_publico/perfil_publico.dart'
     show Avaliacao, PerfilPublico, RespostaAvaliacao, ServicoPerfilPublico;
+import '../perfil_publico/meu_link_qr_tela.dart';
 import '../perfil_publico/perfil_publico_tela.dart';
 import 'deep_link.dart';
 import 'deep_link_modelo.dart';
@@ -174,6 +175,7 @@ import '../profissional/dinheiro.dart';
 import '../profissional/check_in_tela.dart';
 import '../profissional/check_out_tela.dart';
 import '../profissional/detalhe_orcamento_enviado_tela.dart';
+import '../profissional/orcamento_pdf.dart';
 import '../profissional/servico_check_in.dart';
 import '../profissional_inicio/casca_profissional_tela.dart';
 import '../profissional_inicio/modelos.dart';
@@ -1698,8 +1700,48 @@ abstract final class RotasTrato {
             tela,
             _chat(det.pedidoId, comoProfissional: true, categoriaNome: det.tituloPedido),
           ),
+          aoExportarPdf: () => _exportarOrcamentoPdf(tela, det),
         ),
       ),
+    );
+  }
+
+  /// Gera e compartilha o PDF do orçamento enviado, com nome, selo Fundador e link + QR Code.
+  static Future<void> _exportarOrcamentoPdf(
+    BuildContext context,
+    DetalheOrcamentoEnviado det,
+  ) async {
+    var nomeProfissional = 'Profissional Trato';
+    String? profissionalId;
+    var fundador = false;
+    try {
+      final pub = await repos.perfilPublico?.carregarPerfil();
+      if (pub != null) {
+        nomeProfissional = pub.nome;
+        profissionalId = pub.id;
+        fundador = pub.fundador;
+      }
+    } on Object {
+      // Fallback para o perfil básico se a rota pública falhar.
+      try {
+        final perfil = await repos.perfil.carregar();
+        nomeProfissional = perfil.nome;
+      } on Object {
+        // Mantém nome padrão seguro.
+      }
+    }
+    final bytes = await gerarPdfOrcamento(
+      detalhe: det,
+      nomeProfissional: nomeProfissional,
+      profissionalId: profissionalId,
+      fundador: fundador,
+    );
+    if (!context.mounted) return;
+    await _salvarEAvisarPdf(
+      context,
+      bytes,
+      'trato_orcamento_${_nomeSeguro(det.orcamentoId)}.pdf',
+      'Orçamento em PDF pronto para compartilhar.',
     );
   }
 
@@ -2754,7 +2796,17 @@ abstract final class RotasTrato {
             servico: servico,
             aoCapturarFotoPerfil: () => _fotografarPerfil(context),
             compartilharPerfil: compartilharNoAparelho,
-            aoAbrirIndicacoes: () => abrirIndicacoes(context),
+            aoAbrirMeuLinkQr: (p) => _abrir<void>(
+              context,
+              MeuLinkQrTela(
+                profissionalId: p.id!,
+                nome: p.nome,
+                categoria: p.categoria,
+                fundador: p.fundador,
+                compartilhar: compartilharNoAparelho,
+              ),
+            ),
+            aoAbrirIndicacoes: () => abrirIndicacoes(context, profissional: true),
             aoAbrirRecorrencias: () => abrirRecorrencias(context),
             carregarTratinhosPendentes: () async {
               final ex = (await repos.profissional.minhasExclusividades());
@@ -3276,9 +3328,18 @@ abstract final class RotasTrato {
   }
 
   /// "Indique e ganhe": meu código, resumo, lista e o campo de código de quem chegou por convite.
-  static void abrirIndicacoes(BuildContext context, {int? valorMoedaCentavos}) => _abrir<void>(
+  static void abrirIndicacoes(
+    BuildContext context, {
+    int? valorMoedaCentavos,
+    bool profissional = false,
+  }) =>
+      _abrir<void>(
         context,
-        IndiqueEGanheTela(servico: _indicacoes, valorMoedaCentavos: valorMoedaCentavos),
+        IndiqueEGanheTela(
+          servico: _indicacoes,
+          valorMoedaCentavos: valorMoedaCentavos,
+          ehProfissional: profissional,
+        ),
       );
   static ServicoConta get _conta => repos.conta ?? _contaDemo;
   static final _bloqueiosDemo = ServicoBloqueioMemoria();

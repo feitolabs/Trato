@@ -13,16 +13,17 @@ class DetalheOrcamentoEnviadoTela extends StatelessWidget {
     required this.detalhe,
     this.aoEditar,
     this.aoAbrirChat,
+    this.aoExportarPdf,
   });
 
   final DetalheOrcamentoEnviado detalhe;
   final VoidCallback? aoEditar;
   final VoidCallback? aoAbrirChat;
+  final Future<void> Function()? aoExportarPdf;
 
   @override
   Widget build(BuildContext context) {
-    final secundario =
-        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
+    final secundario = TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario);
     final (rotuloSituacao, tipoSituacao) = switch (detalhe.situacao) {
       'aceito' => ('Aceito pelo cliente', TipoStatus.sucesso),
       'encerrado' => ('Encerrado', TipoStatus.alerta),
@@ -58,14 +59,12 @@ class DetalheOrcamentoEnviadoTela extends StatelessWidget {
                         children: [
                           Text(
                             'Valor proposto ao cliente',
-                            style: TipografiaTrato.corpoPequeno
-                                .copyWith(color: CoresTrato.creme),
+                            style: TipografiaTrato.corpoPequeno.copyWith(color: CoresTrato.creme),
                           ),
                           const SizedBox(height: EspacosTrato.x1),
                           Text(
                             formatarReais(detalhe.valorCentavos),
-                            style: TipografiaTrato.tituloGrande
-                                .copyWith(color: CoresTrato.creme),
+                            style: TipografiaTrato.tituloGrande.copyWith(color: CoresTrato.creme),
                           ),
                         ],
                       ),
@@ -149,6 +148,10 @@ class DetalheOrcamentoEnviadoTela extends StatelessWidget {
                         ),
                       ),
                     ],
+                    if (aoExportarPdf != null) ...[
+                      const SizedBox(height: EspacosTrato.x4),
+                      _BotaoExportarPdf(aoExportarPdf: aoExportarPdf!),
+                    ],
                   ],
                 ),
               ),
@@ -171,9 +174,7 @@ class DetalheOrcamentoEnviadoTela extends StatelessWidget {
                             texto: 'Editar orçamento',
                             aoTocar: aoEditar,
                           ),
-                        if (aoEditar != null &&
-                            detalhe.podeEditar &&
-                            aoAbrirChat != null)
+                        if (aoEditar != null && detalhe.podeEditar && aoAbrirChat != null)
                           const SizedBox(height: EspacosTrato.x3),
                         if (aoAbrirChat != null)
                           (aoEditar != null && detalhe.podeEditar)
@@ -193,6 +194,47 @@ class DetalheOrcamentoEnviadoTela extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _BotaoExportarPdf extends StatefulWidget {
+  const _BotaoExportarPdf({required this.aoExportarPdf});
+
+  final Future<void> Function() aoExportarPdf;
+
+  @override
+  State<_BotaoExportarPdf> createState() => _BotaoExportarPdfState();
+}
+
+class _BotaoExportarPdfState extends State<_BotaoExportarPdf> {
+  var _gerando = false;
+
+  Future<void> _exportar() async {
+    if (_gerando) return;
+    setState(() => _gerando = true);
+    try {
+      await widget.aoExportarPdf();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Não foi possível gerar o PDF agora. Tente de novo.')),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _gerando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BotaoSecundario(
+      key: const ValueKey('botao-exportar-pdf'),
+      texto: _gerando ? 'Gerando PDF...' : 'Exportar PDF',
+      icone: Icons.picture_as_pdf_outlined,
+      aoTocar: _gerando ? null : _exportar,
     );
   }
 }
