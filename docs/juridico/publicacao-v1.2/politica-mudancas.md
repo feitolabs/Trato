@@ -23,10 +23,10 @@ Registro de todas as alterações aplicadas sobre `docs/juridico/politica-de-pri
 - **Cláusula(s):** `1.1`, `14.2` e ajuste #1 de `termos-v1.2-ajustes.md`.
 - **Antes:**
   > **Controlador dos dados:** Feito Labs Tecnologia Ltda., Belo Horizonte/MG.  
-  > **Encarregado pelo tratamento de dados (DPO):** Encarregado de Proteção de Dados Feito Labs — `privacidade@tratofeitolabs.com.br`.
+  > **Encarregado pelo tratamento de dados (DPO):** Encarregado de Proteção de Dados Feito Labs — `privacidadetratofeito@gmail.com`.
 - **Depois:**
   > **Controlador dos dados:** Feito Labs Tecnologia Ltda., CNPJ [PREENCHER: CNPJ da Feito Labs], com sede na Rua Araripe, [PREENCHER: Nº], apto 1001, bairro Floresta, CEP 31015-260, Belo Horizonte/MG.  
-  > **Encarregado pelo tratamento de dados (DPO):** [PREENCHER: NOME DO ENCARREGADO DE DADOS] — `privacidade@tratofeitolabs.com.br`.
+  > **Encarregado pelo tratamento de dados (DPO):** [PREENCHER: NOME DO ENCARREGADO DE DADOS] — `privacidadetratofeito@gmail.com`.
 
 ### Mudança 3 — CPF obrigatório e CNPJ ativo de MEI para profissionais (Seção 1, linha 1)
 - **Cláusula(s):** `4.3`, `4.6`, `10.1`, `19.1` e ajuste #2 de `termos-v1.2-ajustes.md`.
@@ -109,7 +109,7 @@ Registro de todas as alterações aplicadas sobre `docs/juridico/politica-de-pri
   - Horário fixo `das 08:00 às 20:00` sem e-mail do SAC.
 - **Depois:**
   - Todos os direitos e garantias acima incorporados na Seção 6.
-  - Contato atualizado para `privacidade@tratofeitolabs.com.br` e `suporte@tratofeitolabs.com.br` (`[PREENCHER: HORÁRIO DE ATENDIMENTO]`).
+  - Contato atualizado para `privacidadetratofeito@gmail.com` e `suporte@tratofeitolabs.com.br` (`[PREENCHER: HORÁRIO DE ATENDIMENTO]`).
 
 ### Mudança 14 — Aviso prévio de 30 dias no app e por e-mail em mudanças relevantes (Seção 7)
 - **Cláusula(s):** `15.2`, `23.2` e `Anexo II`.

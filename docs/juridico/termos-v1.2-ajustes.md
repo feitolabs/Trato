@@ -2,7 +2,7 @@
 
 Valem sobre o texto de `termos-de-uso-v1.2.pdf`. O app precisa seguir 100% o documento com estes ajustes.
 
-1. **E-mails:** suporte `suporte@tratofeitolabs.com.br` (substitui `suporte@trato.app.br` e `suporte@tratofeito.com.br`); privacidade `privacidade@tratofeitolabs.com.br`.
+1. **E-mails:** suporte `suporte@tratofeitolabs.com.br` (substitui `suporte@trato.app.br` e `suporte@tratofeito.com.br`); privacidade `privacidadetratofeito@gmail.com`.
 2. **Profissional:** exigir MEI, de qualquer tipo de atividade (confirmado pelo João em 25/11). Outras empresas (ME, LTDA) não entram. Afeta 4.3, 4.6, 10.1 e 19.1.
 3. **Piloto:** Belo Horizonte/MG e Divinópolis/MG (afeta "Piloto", 3.6 e feriados locais do Anexo II).
 4. **Confirmação do celular (4.2):** dispensada pelo João (25/11). A confirmação por e-mail basta; não implementar SMS nem WhatsApp. O João vai alterar o texto dos Termos depois.

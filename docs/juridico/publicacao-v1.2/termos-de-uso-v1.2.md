@@ -438,7 +438,7 @@ O Trato não remove uma avaliação só porque ela é negativa ou desagradou ao 
 
 **14.1 Relação com a Política de Privacidade.** Esta seção resume como o Trato trata dados pessoais, em cumprimento da Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018). A Política de Privacidade, publicada em [PREENCHER: URL DA POLÍTICA DE PRIVACIDADE], detalha cada tratamento e faz parte destes Termos. Em caso de conflito sobre dados pessoais, vale a regra mais protetora ao titular.
 
-**14.2 Controlador e Encarregado.** O controlador dos dados é a Feito Labs Tecnologia Ltda. (cláusula 1.1). O Encarregado pelo tratamento de dados pessoais é [PREENCHER: NOME DO ENCARREGADO DE DADOS], que atende pelo e-mail privacidade@tratofeitolabs.com.br. Esse é o canal para exercer direitos e tirar dúvidas sobre dados.
+**14.2 Controlador e Encarregado.** O controlador dos dados é a Feito Labs Tecnologia Ltda. (cláusula 1.1). O Encarregado pelo tratamento de dados pessoais é [PREENCHER: NOME DO ENCARREGADO DE DADOS], que atende pelo e-mail privacidadetratofeito@gmail.com. Esse é o canal para exercer direitos e tirar dúvidas sobre dados.
 
 **14.3 Quais dados tratamos.** Conforme o uso do aplicativo, o Trato trata:
 - dados de cadastro: nome, CPF, data de nascimento, e-mail, telefone, endereço do Cliente e área de atuação do Profissional;
@@ -754,7 +754,7 @@ esclarecem texto ou beneficiam o Usuário podem valer na publicação.
 | E-mail do SAC | suporte@tratofeitolabs.com.br | Dúvidas, reclamações e contestações |
 | Telefone / WhatsApp | [PREENCHER: TELEFONE DO SAC], [PREENCHER: HORÁRIO DE ATENDIMENTO] | Atendimento em horário comercial |
 | Canal de segurança | [PREENCHER: NÚMERO OU LINK DO CANAL DE SEGURANÇA], [PREENCHER: HORÁRIO] | Emergências e incidentes durante o serviço (cláusula 9.3) |
-| Encarregado de dados | privacidade@tratofeitolabs.com.br | Direitos sobre dados pessoais (cláusula 14.2) |
+| Encarregado de dados | privacidadetratofeito@gmail.com | Direitos sobre dados pessoais (cláusula 14.2) |
 | Correspondência | Feito Labs Tecnologia Ltda., Rua Araripe, [PREENCHER: Nº], apto 1001, Floresta, CEP 31015-260, Belo Horizonte/MG | Notificações formais |
 
 **25.2 Em emergência, chame ajuda primeiro.** Em caso de risco à vida ou à integridade, o Usuário deve chamar os serviços de emergência (190, 192, 193) antes de falar com o Trato. O canal de segurança do Trato complementa, e não substitui, os serviços públicos.

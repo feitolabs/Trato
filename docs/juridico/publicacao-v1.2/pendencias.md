@@ -4,7 +4,7 @@ Lista completa dos **20 trechos `[PREENCHER: ...]`** (13 itens distintos) restan
 
 > **Já preenchidos pelos ajustes de 25/11/2026 (`docs/juridico/termos-v1.2-ajustes.md`):**
 > - E-mail do SAC: `suporte@tratofeitolabs.com.br`
-> - E-mail do Encarregado de Dados (Privacidade): `privacidade@tratofeitolabs.com.br`
+> - E-mail do Encarregado de Dados (Privacidade): `privacidadetratofeito@gmail.com`
 > - Cidades do Piloto e feriados locais: `Belo Horizonte/MG` e `Divinópolis/MG`
 > - Profissional: exigência de CNPJ ativo de MEI (qualquer atividade; ME e LTDA não entram) nas cláusulas `4.3`, `4.6`, `10.1` e `19.1`
 

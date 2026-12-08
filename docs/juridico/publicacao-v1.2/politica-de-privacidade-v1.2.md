@@ -3,7 +3,7 @@
 **Versão 1.2 — vigência a partir de 12/12/2026**
 (Versão anterior: 1.1, de 22/11/2026.)
 **Controlador dos dados:** Feito Labs Tecnologia Ltda., CNPJ [PREENCHER: CNPJ da Feito Labs], com sede na Rua Araripe, [PREENCHER: Nº], apto 1001, bairro Floresta, CEP 31015-260, Belo Horizonte/MG.
-**Encarregado pelo tratamento de dados (DPO):** [PREENCHER: NOME DO ENCARREGADO DE DADOS] — `privacidade@tratofeitolabs.com.br`.
+**Encarregado pelo tratamento de dados (DPO):** [PREENCHER: NOME DO ENCARREGADO DE DADOS] — `privacidadetratofeito@gmail.com`.
 
 Esta política explica, em linguagem simples e conforme a **Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD)**, quais dados pessoais coletamos no aplicativo **Trato**, por que precisamos deles, com quem são compartilhados e como você exerce seus direitos. Ela integra os Termos de Uso do Trato; em caso de conflito sobre dados pessoais, vale a regra mais protetora ao titular.
 
@@ -101,7 +101,7 @@ Você pode, a qualquer momento e sem custo:
 
 Vá em **Perfil → Meus dados (LGPD)**. Nessa tela você consulta e altera seus consentimentos, solicita a **exportação dos seus dados** e pode pedir a **exclusão da sua conta** com confirmação em duas etapas.
 
-Se preferir, fale diretamente com nosso Encarregado de Dados (DPO) pelo e-mail `privacidade@tratofeitolabs.com.br` ou com nossa equipe de atendimento em `suporte@tratofeitolabs.com.br` ([PREENCHER: HORÁRIO DE ATENDIMENTO]). Respondemos às solicitações dentro dos prazos previstos na LGPD (até 15 dias para relatórios completos, conforme o art. 19, II). Além do Encarregado, você pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD) e aos órgãos de defesa do consumidor.
+Se preferir, fale diretamente com nosso Encarregado de Dados (DPO) pelo e-mail `privacidadetratofeito@gmail.com` ou com nossa equipe de atendimento em `suporte@tratofeitolabs.com.br` ([PREENCHER: HORÁRIO DE ATENDIMENTO]). Respondemos às solicitações dentro dos prazos previstos na LGPD (até 15 dias para relatórios completos, conforme o art. 19, II). Além do Encarregado, você pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD) e aos órgãos de defesa do consumidor.
 
 ---
 

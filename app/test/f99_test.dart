@@ -67,7 +67,7 @@ void main() {
       }
     }
     expect(File('assets/legal/politica-de-privacidade.md').readAsStringSync(),
-        contains('privacidade@tratofeitolabs.com.br'));
+        contains('privacidadetratofeito@gmail.com'));
   });
 
   test('12.4 e 13.2: sem "cinco estrelas" na ilustração e Tratinhos não são "moeda"', () {

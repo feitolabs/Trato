@@ -3,7 +3,7 @@
 **Versão 1.1 — rascunho para revisão do advogado — 22/11/2026**
 (Versão anterior: 1.0, de 31/10/2026.)
 **Controlador dos dados:** Feito Labs Tecnologia Ltda., Belo Horizonte/MG.
-**Encarregado pelo tratamento de dados (DPO):** Encarregado de Proteção de Dados Feito Labs — `privacidade@tratofeitolabs.com.br`.
+**Encarregado pelo tratamento de dados (DPO):** Encarregado de Proteção de Dados Feito Labs — `privacidadetratofeito@gmail.com`.
 
 Esta política explica, em linguagem simples e conforme a **Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD)**, quais dados pessoais coletamos no aplicativo **Trato**, por que precisamos deles, com quem são compartilhados e como você exerce seus direitos.
 
@@ -89,7 +89,7 @@ Você pode, a qualquer momento e sem custo:
 
 Vá em **Perfil → Meus dados (LGPD)**. Nessa tela você consulta e altera seus consentimentos, solicita a **exportação dos seus dados** e pode pedir a **exclusão da sua conta** com confirmação em duas etapas.
 
-Se preferir, fale diretamente com nosso Encarregado de Dados (DPO) pelo e-mail `privacidade@tratofeitolabs.com.br` ou com nossa equipe de atendimento (das **08:00 às 20:00**). Respondemos às solicitações dentro dos prazos previstos na LGPD (até 15 dias para relatórios completos, conforme o art. 19, II).
+Se preferir, fale diretamente com nosso Encarregado de Dados (DPO) pelo e-mail `privacidadetratofeito@gmail.com` ou com nossa equipe de atendimento (das **08:00 às 20:00**). Respondemos às solicitações dentro dos prazos previstos na LGPD (até 15 dias para relatórios completos, conforme o art. 19, II).
 
 ---
 
