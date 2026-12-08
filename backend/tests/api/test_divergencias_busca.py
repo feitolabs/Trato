@@ -97,6 +97,7 @@ def test_busca_so_aprovados_ordenada_e_sem_dado_pessoal(amb, busca):
         "atende_remoto",
         "disponivel_agora",
         "selo_conferido_em",
+        "fundador",  # selo público
     }
     assert "Aparecida" not in r.text and "cpf" not in r.text.lower()
 

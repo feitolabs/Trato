@@ -169,9 +169,9 @@ def test_busca_prioriza_destaque_ativo_e_expoe_fundador_e_destaque(e2):
     # Destacados vêm primeiro (ordenados entre si pelo ranking: Carla antes de Bruno), depois Ana Top
     assert ids[:3] == ["pro-dest-2", "pro-dest-1", "pro-top"], ids
     por_id = {i["id"]: i for i in itens}
-    assert por_id["pro-top"]["fundador"] is True and por_id["pro-top"]["destaque_ativo"] is False
-    assert por_id["pro-dest-1"]["destaque_ativo"] is True
-    assert por_id["pro-expirado"]["destaque_ativo"] is False
+    assert por_id["pro-top"]["fundador"] is True
+    # O destaque só muda a ordem; a busca não expõe o campo
+    assert all("destaque_ativo" not in i for i in itens)
 
     # Perfil autenticado também expõe fundador e destaque_ativo
     perf = amb.cliente.get("/v1/profissionais/pro-top", headers=cab("t-cliente"))
@@ -292,10 +292,10 @@ def test_rota_publica_sem_login_retorna_so_dados_publicos_e_404_se_inativo(e2):
     dados = r.json()
     assert dados["nome"] == "Mariana S."
     assert dados["cidades"] == ["Belo Horizonte/MG"]
-    assert dados["bairros"] == ["Savassi"]
     assert dados["categorias"] == ["Pintura"]
-    assert dados["nivel_verificacao"] == "verificado"
-    assert dados["fundador"] is True and dados["destaque_ativo"] is True
+    assert dados["fundador"] is True and dados["identidade_verificada"] is True
+    for interno in ("bairros", "nivel_verificacao", "destaque_ativo"):
+        assert interno not in dados
     assert dados["nota_media"] == 4.8 and dados["avaliacoes_total"] == 15
     assert isinstance(dados["portfolio"], list)
     # Garantia de que nenhum campo privado existe
