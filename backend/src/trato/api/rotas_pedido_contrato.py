@@ -31,7 +31,7 @@ from trato.api.cautela import exigir_contato_livre
 from trato.api.contexto import Contexto, exigir_papel, obter_contexto, usuario_atual
 from trato.api.localizacao import na_grade
 from trato.api.maioridade import exigir_maioridade
-from trato.api.modelos import JanelaIn, PedidoOut, RespostaPedidoOut
+from trato.api.modelos import ItemPedidoOut, JanelaIn, PedidoOut, RespostaPedidoOut
 from trato.api.moedas import (
     MOTIVO_ORCAMENTO_ESGOTADO,
     DescontoMoedasIndisponivel,
@@ -42,7 +42,12 @@ from trato.api.repositorios import Contrato, ItemOrcamento
 from trato.api.repositorios_app import NotaMaterial, PedidoAberto, RecusaPedido
 from trato.api.rotas_app import AvaliacaoOut, AvaliarIn, PedidoAbertoOut, PerfilOut
 from trato.api.rotas_mei import servico_mei
-from trato.api.rotas_pedidos import MENSAGEM_SO_POR_PROPOSTA, respostas_out
+from trato.api.rotas_pedidos import (
+    MENSAGEM_SO_POR_PROPOSTA,
+    exige_registro_do_pedido,
+    itens_out,
+    respostas_out,
+)
 from trato.api.rotas_upload import urls_fotos_do_pedido
 from trato.api.selo import exigir_selo_para_orcar
 from trato.api.servicos import (
@@ -1746,6 +1751,8 @@ def pedidos_abertos(
 class PedidoAbertoDetalheOut(PedidoAbertoOut):
     orcamentos_recebidos: int = Field(description="Quantos orçamentos enviados o pedido já tem.")
     ja_orcou: bool = Field(description="Se este profissional já enviou orçamento.")
+    itens: list[ItemPedidoOut] = Field(default_factory=list, description="Itens escolhidos.")
+    exige_registro: bool = Field(False, description="Pode exigir registro profissional.")
     respostas: list[RespostaPedidoOut] = Field(
         default_factory=list, description="Respostas do cliente às perguntas da categoria."
     )
@@ -1800,6 +1807,8 @@ def pedido_aberto(
         orcamentos_recebidos=len(orcamentos),
         ja_orcou=any(o.profissional_id == usuario.id for o in orcamentos),
         respostas=respostas_out(contexto, achado.id),
+        itens=itens_out(contexto, achado.id),
+        exige_registro=exige_registro_do_pedido(contexto, request, achado.id),
         fotos_urls=urls_fotos_do_pedido(request, achado.id),
     )
 

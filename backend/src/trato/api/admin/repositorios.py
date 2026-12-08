@@ -238,6 +238,8 @@ class PedidoResumoAdmin:
     categoria: str | None = None
     cidade: str | None = None
     profissional_nome: str | None = None
+    itens: tuple[dict[str, str], ...] = ()  # {"id", "nome"} dos itens escolhidos
+    exige_registro: bool = False
 
 
 class RepositorioUsuariosAdmin(Protocol):

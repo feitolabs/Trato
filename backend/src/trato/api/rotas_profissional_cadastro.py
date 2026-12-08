@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime
 from functools import partial
 from typing import Annotated, Literal
@@ -53,8 +53,11 @@ from trato.profissional.repositorio import (
     ProfissionaisEmMemoria,
     Regiao,
     RepositorioProfissionais,
+    grupos_do_catalogo,
     normalizar_busca,
+    servico_atual,
     slugs,
+    slugs_antigos,
 )
 from trato.seguranca.config import obter_config_seguranca
 from trato.seguranca.cpf import cpf_valido, normalizar_cpf
@@ -92,7 +95,12 @@ class CadastroIn(_Entrada):
     atende_remoto: bool = Field(
         False, description="Atende à distância (só nas categorias que aceitam)."
     )
-    categorias: list[str] = Field(min_length=1, max_length=100)
+    categorias: list[str] = Field(default_factory=list, max_length=100)
+    grupo_ids: list[str] = Field(
+        default_factory=list,
+        max_length=50,
+        description="Categorias inteiras (`GET /v1/catalogo`). Vincula todos os serviços delas.",
+    )
     regioes: list[RegiaoIO] = Field(min_length=1, max_length=200)
     disponibilidade: list[JanelaIO] = Field(default_factory=list, max_length=100)
     bio: str | None = Field(None, max_length=20_000)
@@ -143,6 +151,7 @@ class PerfilEditarIn(_Entrada):
     atende_remoto: bool | None = None
     disponivel_agora: bool | None = None
     categorias: list[str] | None = Field(None, min_length=1, max_length=100)
+    grupo_ids: list[str] | None = Field(None, min_length=1, max_length=50)
     regioes: list[RegiaoIO] | None = Field(None, min_length=1, max_length=200)
     disponibilidade: list[JanelaIO] | None = Field(None, max_length=100)
     bio: str | None = Field(None, max_length=20_000)
@@ -166,6 +175,7 @@ class PerfilProfissionalOut(BaseModel):
     conta_recebimento: ContaRecebimentoOut | None = None
     bio: str | None
     categorias: list[str]
+    grupo_ids: list[str] = Field(default_factory=list, description="Categorias inteiras.")
     regioes: list[RegiaoIO]
     disponibilidade: list[JanelaIO]
     portfolio: list[PortfolioIO]
@@ -290,16 +300,47 @@ def _texto(valor: str | None, campo: str, maximo: int) -> str | None:
     return limpar_texto(valor, campo, maximo, obter_config_seguranca())
 
 
+def _escolha(
+    modulo: Modulo,
+    categorias: list[str],
+    grupo_ids: list[str] | None,
+    grupos_atuais: tuple[str, ...] = (),
+) -> tuple[list[str], tuple[str, ...]]:
+    """(serviços, grupos escolhidos). Marcar um grupo vincula todos os serviços ativos dele.
+    App antigo (sem `grupo_ids`) mantém só os grupos que continuam inteiros na lista."""
+    grupos = {g.id: g for g in grupos_do_catalogo(modulo.catalogo)}
+    if grupo_ids:
+        if not grupos:
+            raise HTTPException(503, "A escolha por categoria ainda não está disponível.")
+        if any(g not in grupos for g in grupo_ids):
+            raise HTTPException(422, "Uma das categorias não existe ou não está ativa.")
+        escolhidos = tuple(dict.fromkeys(grupo_ids))
+        servicos = [s.id for g in escolhidos for s in grupos[g].servicos]
+        return list(dict.fromkeys([*categorias, *servicos])), escolhidos
+    mantidos = tuple(
+        g
+        for g in grupos_atuais
+        if g in grupos and {s.id for s in grupos[g].servicos} <= set(categorias)
+    )
+    return categorias, mantidos
+
+
 def _categorias(modulo: Modulo, ids: list[str], atuais: tuple[str, ...] = ()) -> tuple[str, ...]:
-    unicas = tuple(dict.fromkeys(ids))
+    unicas = tuple(
+        dict.fromkeys(c if c in atuais else servico_atual(modulo.catalogo, c) for c in ids)
+    )
+    # Com o catálogo em 3 níveis o limite conta por categoria (grupo), não por serviço.
+    grupo_de = {s.id: g.id for g in grupos_do_catalogo(modulo.catalogo) for s in g.servicos}
+    contadas = len({grupo_de.get(c, c) for c in unicas})
+    antes = len({grupo_de.get(c, c) for c in atuais})
     # Edição de perfil (`atuais` preenchido): o limite só bloqueia se o conjunto CRESCE acima dele
     # (perfil antigo com 23 pode reenviar, ou tirar uma). Categoria inativa que o perfil já tinha
     # pode ficar; nova inativa não entra. Cadastro novo (`atuais` vazio): limite e só ativas.
-    if len(unicas) > modulo.config.categorias_max and len(unicas) > len(atuais):
+    if contadas > modulo.config.categorias_max and contadas > antes:
         raise HTTPException(
             422,
             f"Categorias: escolha no máximo {modulo.config.categorias_max} "
-            f"(você enviou {len(unicas)}). Remova algumas e tente de novo.",
+            f"(você enviou {contadas}). Remova algumas e tente de novo.",
         )
     ativas = modulo.catalogo.categorias_ativas()
     if any(c not in ativas and c not in atuais for c in unicas):
@@ -628,6 +669,7 @@ def _perfil_out(modulo: Modulo, p: PerfilProfissional) -> PerfilProfissionalOut:
         disponivel_agora=p.disponivel_agora,
         conta_recebimento=_conta_recebimento_out(p.conta_recebimento),
         categorias=list(p.categorias),
+        grupo_ids=list(p.grupos),
         regioes=[RegiaoIO(cidade_id=r.cidade_id, bairro=r.bairro) for r in p.regioes],
         disponibilidade=[JanelaIO(**vars(j)) for j in p.disponibilidade],
         portfolio=[PortfolioIO(**vars(i)) for i in p.portfolio],
@@ -656,15 +698,19 @@ def cadastrar(
     modulo: Modulo = Depends(obter_modulo),
 ) -> PerfilProfissionalOut:
     foto_propria = _fotos_proprias(request, usuario.id, corpo.portfolio, set())
+    if not corpo.categorias and not corpo.grupo_ids:
+        raise HTTPException(422, "Escolha pelo menos uma categoria.")
     try:
         with contexto.transacao(), modulo.repo.sob_trava(usuario.id):
             if modulo.repo.obter(usuario.id) is not None:
                 raise HTTPException(409, "Você já tem cadastro de profissional.")
+            servicos, grupos = _escolha(modulo, corpo.categorias, corpo.grupo_ids)
             perfil = PerfilProfissional(
+                grupos=grupos,
                 usuario_id=usuario.id,
                 status="em_analise",
                 bio=_bio(modulo, corpo.bio),
-                categorias=_categorias(modulo, corpo.categorias),
+                categorias=_categorias(modulo, servicos),
                 regioes=_regioes(modulo, corpo.regioes),
                 disponibilidade=_disponibilidade(modulo, corpo.disponibilidade),
                 portfolio=_portfolio(
@@ -748,8 +794,12 @@ def editar_perfil(
             atual = _perfil_do_usuario(modulo, usuario)
             enviados = corpo.model_fields_set
             categorias = atual.categorias
-            if corpo.categorias is not None:
-                novas = _categorias(modulo, corpo.categorias, atual.categorias)
+            grupos = atual.grupos
+            if corpo.categorias is not None or corpo.grupo_ids is not None:
+                servicos, grupos = _escolha(
+                    modulo, corpo.categorias or [], corpo.grupo_ids, atual.grupos
+                )
+                novas = _categorias(modulo, servicos, atual.categorias)
                 travado = atual.status == "aprovado" or any(
                     v.status in ("enviada", "em_analise", "aprovada")
                     for v in contexto.verificacoes.da_pessoa(usuario.id)
@@ -774,6 +824,7 @@ def editar_perfil(
                 atual,
                 bio=_bio(modulo, corpo.bio) if "bio" in enviados else atual.bio,
                 categorias=categorias,
+                grupos=grupos,
                 regioes=_regioes(modulo, corpo.regioes)
                 if corpo.regioes is not None
                 else atual.regioes,
@@ -962,10 +1013,57 @@ class BuscaProfissionaisOut(BaseModel):
 def catalogo_categorias(
     _: Usuario = Depends(usuario_atual), modulo: Modulo = Depends(obter_modulo)
 ) -> list[CategoriaOut]:
+    antigos = slugs_antigos(modulo.catalogo)
     return [
-        CategoriaOut(**vars(c), garantia_minima_dias=garantia_minima_do_slug(c.slug))
+        CategoriaOut(
+            **vars(c),
+            garantia_minima_dias=garantia_minima_do_slug(c.slug, antigos.get(c.id, ())),
+        )
         for c in modulo.catalogo.categorias_publicas()
     ]
+
+
+class ItemCatalogoOut(BaseModel):
+    id: str
+    nome: str
+    exige_registro: bool
+
+
+class ServicoCatalogoOut(BaseModel):
+    id: str
+    nome: str
+    slug: str
+    remoto: bool
+    presencial: bool
+    exige_registro: bool
+    itens: list[ItemCatalogoOut]
+
+
+class GrupoCatalogoOut(BaseModel):
+    id: str
+    nome: str
+    slug: str
+    ordem: int
+    servicos: list[ServicoCatalogoOut]
+
+
+class CatalogoOut(BaseModel):
+    categorias: list[GrupoCatalogoOut]
+
+
+@router.get(
+    "/catalogo",
+    response_model=CatalogoOut,
+    summary="Catálogo em 3 níveis: categoria, serviço e item",
+    description=(
+        "Só ativos. Exige login. Lista vazia = catálogo novo ainda não disponível: use "
+        "`/v1/catalogo/categorias`."
+    ),
+)
+def catalogo_completo(
+    _: Usuario = Depends(usuario_atual), modulo: Modulo = Depends(obter_modulo)
+) -> CatalogoOut:
+    return CatalogoOut(categorias=[asdict(g) for g in grupos_do_catalogo(modulo.catalogo)])
 
 
 @router.get(
@@ -998,6 +1096,13 @@ def _categorias_do_servico(modulo: Modulo, servico: str) -> set[str]:
         or busca in _normalizar(c.slug)
         or all(t in f"{_normalizar(c.nome)} {_normalizar(c.slug)}" for t in tokens)
     }
+    for g in grupos_do_catalogo(modulo.catalogo):
+        grupo_casa = busca in _normalizar(g.nome)
+        achadas |= {
+            s.id
+            for s in g.servicos
+            if grupo_casa or any(busca in _normalizar(i.nome) for i in s.itens)
+        }
     return achadas | {c.id for c in todas if c.pai_id in achadas}
 
 
@@ -1016,6 +1121,11 @@ def _categorias_por_tokens(modulo: Modulo, tokens: list[str]) -> frozenset[str]:
         for c in todas
         if any(t in _normalizar(c.nome) or t in _normalizar(c.slug) for t in tokens)
     }
+    for g in grupos_do_catalogo(modulo.catalogo):
+        for s in g.servicos:
+            nomes = [_normalizar(g.nome), *(_normalizar(i.nome) for i in s.itens)]
+            if any(t in n for t in tokens for n in nomes):
+                achadas.add(s.id)
     return frozenset(achadas | {c.id for c in todas if c.pai_id in achadas})
 
 
@@ -1061,7 +1171,8 @@ def buscar_profissionais(
     if servico is not None:
         categorias = _categorias_do_servico(modulo, servico)
     if categoria_id is not None:
-        categorias = {categoria_id} if categorias is None else categorias & {categoria_id}
+        atual = servico_atual(modulo.catalogo, categoria_id)
+        categorias = {atual} if categorias is None else categorias & {atual}
     vazio = BuscaProfissionaisOut(itens=[], pagina=pagina, limite=limite, total=0, tem_mais=False)
     if categorias is not None and not categorias:
         return vazio

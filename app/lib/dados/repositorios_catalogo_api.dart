@@ -8,6 +8,7 @@ import '../telas/cliente/modelos.dart';
 import '../telas/comuns/foco_rolagem.dart';
 import '../telas/pedido_novo/modelos.dart';
 import '../telas/servicos/modelos.dart';
+import 'catalogo_grupos.dart';
 import 'cliente_api.dart';
 import 'config_publica.dart';
 import 'erros.dart';
@@ -67,10 +68,25 @@ String _iniciais(String nome) {
 
 /// Catálogo ligado à API real (`GET /v1/catalogo/categorias`, `GET /v1/profissionais` e
 /// `GET /v1/profissionais/{id}`).
-class RepositorioCatalogoApi implements RepositorioCatalogo {
+class RepositorioCatalogoApi implements RepositorioCatalogo, CatalogoEmNiveis {
   RepositorioCatalogoApi(this._api);
 
   final ClienteApi _api;
+
+  @override
+  Future<List<GrupoCatalogo>> grupos() => buscarCatalogo(_api);
+
+  /// O serviço no catálogo em níveis. Qualquer falha = pedido sem subcategorias (opcionais).
+  Future<ServicoCatalogo?> _servicoEmNiveis(String categoriaId) async {
+    try {
+      return (await grupos())
+          .expand((g) => g.servicos)
+          .where((s) => s.id == categoriaId)
+          .firstOrNull;
+    } on ErroTrato {
+      return null;
+    }
+  }
   Future<List<CategoriaServico>>? _categoriasEmVoo;
 
   /// Só o que está no banco, em ordem alfabética PT-BR. Sem rede, o erro vai para a tela ("Tentar de novo").
@@ -241,10 +257,13 @@ class RepositorioCatalogoApi implements RepositorioCatalogo {
   @override
   Future<FormularioPedido> formulario(String categoriaId) async {
     // Em paralelo. Sem a lista de cidades não dá para abrir o pedido: o erro vira "Tentar de novo".
-    final (base, cidades, perguntas) = await emParalelo3(
-      _formularioBase(categoriaId),
-      _cidades(),
-      _perguntas(categoriaId),
+    final ((base, cidades, perguntas), servico) = await emParalelo2(
+      emParalelo3(
+        _formularioBase(categoriaId),
+        _cidades(),
+        _perguntas(categoriaId),
+      ),
+      _servicoEmNiveis(categoriaId),
     );
     if (cidades.isEmpty) {
       throw const ErroTrato(
@@ -252,7 +271,8 @@ class RepositorioCatalogoApi implements RepositorioCatalogo {
         'Ainda não atendemos nenhuma cidade. Volte daqui a pouco.',
       );
     }
-    return base.comCidades(cidades).comPerguntas(perguntas);
+    final formulario = base.comCidades(cidades).comPerguntas(perguntas);
+    return servico == null ? formulario : formulario.comServico(servico);
   }
 
   /// `GET /v1/catalogo/categorias/{id}/perguntas`: as perguntas que o admin configurou.

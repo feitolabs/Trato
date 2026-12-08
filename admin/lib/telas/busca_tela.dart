@@ -28,6 +28,7 @@ class BuscaTela extends StatelessWidget {
       if (context.pode(Permissao.pedidosBuscar)) const AbaTrato('Pedidos', conteudo: _AbaPedidos()),
       if (context.pode(Permissao.categoriasEditar)) const AbaTrato('Categorias', conteudo: _AbaCategorias()),
       if (context.pode(Permissao.categoriasEditar)) const AbaTrato('Cidades', conteudo: _AbaCidades()),
+      if (context.pode(Permissao.categoriasEditar)) const AbaTrato('Catálogo', conteudo: _AbaCatalogo()),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -744,8 +745,12 @@ class _AbaPedidos extends StatelessWidget {
           linhas: [
             'Cliente ${p.cliente}${p.profissional == null ? '' : ' · profissional ${p.profissional}'}',
             [p.categoria, p.cidade].whereType<String>().join(' · '),
+            if (p.itens.isNotEmpty) 'Itens: ${p.itens.join(', ')}',
           ].where((l) => l.isNotEmpty).toList(),
-          chips: [ChipEstado(p.status, tom: Tom.info)],
+          chips: [
+            ChipEstado(p.status, tom: Tom.info),
+            if (p.exigeRegistro) const ChipEstado(kMarcaRegistro, tom: Tom.alerta),
+          ],
           acoes: [
             Text(
               p.valorCentavos == 0 ? '—' : formatarReais(p.valorCentavos),
@@ -759,6 +764,59 @@ class _AbaPedidos extends StatelessWidget {
 }
 
 // =============================================================================================
+// CATÁLOGO (3 níveis, só leitura)
+// =============================================================================================
+
+const kMarcaRegistro = 'Pode exigir registro';
+
+class _AbaCatalogo extends StatelessWidget {
+  const _AbaCatalogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return CarregaDados<List<GrupoCatalogo>>(
+      carregar: context.api.verCatalogo,
+      estaVazio: (l) => l.isEmpty,
+      mensagemVazia: 'Catálogo em 3 níveis indisponível.',
+      detalheVazio: 'O servidor ainda não tem categorias agrupadas.',
+      construir: (context, grupos, _) => ListaPaginada<(String, ServicoCatalogo)>(
+        itens: [
+          for (final g in grupos)
+            for (final s in g.servicos) (g.nome, s),
+        ],
+        rotuloBusca: 'Buscar categoria, serviço ou item',
+        rotuloItens: 'serviços',
+        textoBusca: (e) => '${e.$1} ${e.$2.nome} ${e.$2.itens.map((i) => i.nome).join(' ')}',
+        filtros: [
+          FiltroLista<(String, ServicoCatalogo)>(
+            rotulo: 'Categoria',
+            opcoes: [for (final g in grupos) (g.nome, g.nome)],
+            aplica: (e, v) => e.$1 == v,
+          ),
+        ],
+        construirItem: (context, e) {
+          final (grupo, s) = e;
+          return CartaoLista(
+            titulo: s.nome,
+            linhas: [
+              'Categoria: $grupo',
+              s.itens.isEmpty
+                  ? 'Sem itens ativos.'
+                  : 'Itens: ${s.itens.map((i) => i.exigeRegistro ? '${i.nome} (${kMarcaRegistro.toLowerCase()})' : i.nome).join(', ')}',
+            ],
+            chips: [
+              if (s.presencial) const ChipEstado('Presencial', tom: Tom.neutro),
+              if (s.remoto) const ChipEstado('Remoto', tom: Tom.info),
+              if (s.exigeRegistro) const ChipEstado(kMarcaRegistro, tom: Tom.alerta),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// =============================================================================================
 // CATEGORIAS
 // =============================================================================================
 
@@ -766,7 +824,13 @@ class _AbaCategorias extends StatelessWidget {
   const _AbaCategorias();
 
   Future<void> _criar(BuildContext context, List<CategoriaAdmin> existentes, Future<void> Function() recarregar) async {
-    final dados = await _formCategoria(context, existentes);
+    // Sem catálogo (indisponível ou falha na leitura), cria sem grupo; o servidor decide.
+    var grupos = const <GrupoCatalogo>[];
+    try {
+      grupos = [for (final g in await context.api.verCatalogo()) if (g.id.isNotEmpty) g];
+    } on ErroApi catch (_) {}
+    if (!context.mounted) return;
+    final dados = await _formCategoria(context, existentes, grupos: grupos);
     if (dados == null || !context.mounted) return;
     final ok = await executar(
       context,
@@ -774,6 +838,7 @@ class _AbaCategorias extends StatelessWidget {
         nome: dados.nome,
         garantiaDias: dados.garantiaDias,
         aceitaRemoto: dados.aceitaRemoto ?? false,
+        grupoId: dados.grupoId,
         motivo: dados.motivo,
       ),
       sucesso: 'Categoria "${dados.nome}" criada.',
@@ -911,7 +976,8 @@ const kAvisoRemotoServidor =
     'O pedido remoto só funciona quando o serviço remoto também estiver ligado no servidor.';
 
 class _DadosCategoria {
-  const _DadosCategoria(this.nome, this.garantiaDias, this.motivo, this.aceitaRemoto);
+  const _DadosCategoria(this.nome, this.garantiaDias, this.motivo, this.aceitaRemoto, this.grupoId);
+  final String? grupoId;
 
   /// Null = a pessoa não mexeu na opção: o campo não vai e o valor gravado fica.
   final bool? aceitaRemoto;
@@ -924,7 +990,9 @@ Future<_DadosCategoria?> _formCategoria(
   BuildContext context,
   List<CategoriaAdmin> existentes, {
   CategoriaAdmin? existente,
+  List<GrupoCatalogo> grupos = const [],
 }) {
+  String? grupoId;
   final nome = TextEditingController(text: existente?.nome ?? '');
   final garantia = TextEditingController(text: existente?.garantiaDias?.toString() ?? '');
   var remoto = existente?.aceitaRemoto ?? false;
@@ -956,6 +1024,20 @@ Future<_DadosCategoria?> _formCategoria(
             errorText: erroNome(),
           ),
         ),
+        if (grupos.isNotEmpty) ...[
+          const SizedBox(height: EspacosTrato.x3),
+          DropdownButtonFormField<String>(
+            key: const ValueKey('grupo-do-servico'),
+            initialValue: grupoId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Categoria do catálogo'),
+            items: [for (final g in grupos) DropdownMenuItem(value: g.id, child: Text(g.nome))],
+            onChanged: (v) {
+              grupoId = v;
+              rebuild();
+            },
+          ),
+        ],
         const SizedBox(height: EspacosTrato.x3),
         TextField(
           controller: garantia,
@@ -980,12 +1062,13 @@ Future<_DadosCategoria?> _formCategoria(
         ),
       ],
     ),
-    camposValidos: () => nome.text.trim().length >= 2 && erroNome() == null,
+    camposValidos: () => nome.text.trim().length >= 2 && erroNome() == null && (grupos.isEmpty || grupoId != null),
     resultado: (motivo) => _DadosCategoria(
       nome.text.trim(),
       int.tryParse(garantia.text.trim()),
       motivo,
       remoto == (existente?.aceitaRemoto ?? false) ? null : remoto,
+      grupoId,
     ),
   );
 }

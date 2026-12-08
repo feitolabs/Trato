@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -15,6 +16,7 @@ from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admi
 from trato.api.admin.papeis import Permissao
 from trato.api.contexto import Contexto, obter_contexto
 from trato.persistencia.comum import como_uuid
+from trato.persistencia.profissionais import _tem_grupos
 
 router = APIRouter(prefix="/v1/admin", tags=["admin: catalogo e suporte"])
 
@@ -50,6 +52,9 @@ class CriarCategoriaIn(BaseModel):
     ordem: int = 0
     ativa: bool = True
     aceita_remoto: bool = False
+    grupo_id: str | None = Field(
+        default=None, description="Categoria do catálogo novo. Obrigatório quando ele existe."
+    )
     motivo: str = Field(min_length=10, max_length=500)
 
 
@@ -144,6 +149,32 @@ def listar_categorias(
         ]
 
 
+SEM_GRUPO = (
+    "Não é possível criar o serviço sem a categoria do catálogo novo (grupo_id): ele ficaria "
+    'fora do catálogo. Escolha a opção em "Categoria do catálogo" e tente de novo.'
+)
+
+
+def _grupo_do_servico_novo(con: Any, grupo_id: str | None) -> str | None:
+    """Com o catálogo em 3 níveis, todo serviço novo nasce dentro de um grupo ativo."""
+    if not _tem_grupos(con):
+        if grupo_id:
+            raise HTTPException(422, "O catálogo em categorias ainda não está disponível.")
+        return None
+    if not grupo_id:
+        raise HTTPException(422, SEM_GRUPO)
+    uid = como_uuid(grupo_id)
+    achado = (
+        uid
+        and con.execute(
+            "SELECT id FROM public.categoria_grupos WHERE id = %s AND ativa", (uid,)
+        ).fetchone()
+    )
+    if not achado:
+        raise HTTPException(422, "Categoria do catálogo (grupo_id) não existe ou está inativa.")
+    return uid
+
+
 @router.post(
     "/categorias",
     response_model=CategoriaAdminOut,
@@ -168,6 +199,7 @@ def criar_categoria(
             raise HTTPException(
                 409, f"Já existe uma categoria com o identificador (slug) '{slug}'."
             )
+        grupo = _grupo_do_servico_novo(con, corpo.grupo_id)
         linha = con.execute(
             """
             INSERT INTO public.categorias
@@ -185,6 +217,10 @@ def criar_categoria(
                 corpo.aceita_remoto,
             ),
         ).fetchone()
+        if grupo is not None:  # o gatilho do banco vincula quem marcou a categoria
+            con.execute(
+                "UPDATE public.categorias SET grupo_id = %s WHERE id = %s", (grupo, linha["id"])
+            )
         admin.auditoria.registrar(
             ator_id=operador.id,
             acao="categoria.criada",
@@ -195,6 +231,7 @@ def criar_categoria(
                 "slug": slug,
                 "ativa": corpo.ativa,
                 "aceita_remoto": corpo.aceita_remoto,
+                **({"grupo_id": grupo} if grupo else {}),
             },
             motivo=corpo.motivo,
         )

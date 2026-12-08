@@ -65,6 +65,7 @@ from trato.api.modelos import (
     EditarPedidoIn,
     EnderecoIn,
     EventoOut,
+    ItemPedidoOut,
     PedidoOut,
     PedirRetrabalhoIn,
     PropostaDisputaOut,
@@ -112,6 +113,11 @@ from trato.pedidos.estados import (
 )
 from trato.persistencia.cancelamentos import Cancelamento
 from trato.persistencia.erros import ConflitoDeEstado
+from trato.profissional.repositorio import (
+    grupos_do_catalogo,
+    pedido_exige_registro,
+    servico_atual,
+)
 from trato.seguranca.cliente import dispositivo_do_cliente, ip_do_cliente
 from trato.seguranca.config import obter_config_seguranca
 from trato.seguranca.tentativas_codigo import CodigoBloqueado
@@ -224,6 +230,19 @@ def _exigir_dentro_do_teto(dados: Any, contexto: Contexto) -> None:
         )
 
 
+def itens_out(contexto: Contexto, pedido_id: str) -> list[ItemPedidoOut]:
+    dados = contexto.pedidos.dados_do_pedido(pedido_id)
+    return [ItemPedidoOut(id=i, nome=n) for i, n in (dados.itens if dados else ())]
+
+
+def exige_registro_do_pedido(contexto: Contexto, request: Request, pedido_id: str) -> bool:
+    modulo = getattr(request.app.state, "modulo_profissional", None)
+    dados = contexto.pedidos.dados_do_pedido(pedido_id)
+    if modulo is None or dados is None:
+        return False
+    return pedido_exige_registro(modulo.catalogo, dados.categoria_id, [i for i, _ in dados.itens])
+
+
 def respostas_out(contexto: Contexto, pedido_id: str) -> list[RespostaPedidoOut]:
     ler = getattr(contexto.pedidos, "respostas_do_pedido", None)
     return [RespostaPedidoOut(pergunta=p, resposta=r) for p, r in (ler(pedido_id) if ler else [])]
@@ -272,6 +291,34 @@ def _exigir_respostas(dados: Any, contexto: Contexto) -> None:
         if q.tipo == "multipla" and q.opcoes:
             if not isinstance(r, list) or any(x not in q.opcoes for x in r):
                 raise HTTPException(422, f"Escolha entre as opções em: {q.texto}")
+
+
+def _com_servico_atual(dados: Any, request: Request | None) -> Any:
+    """App antigo com categoria desativada: o pedido vai para o serviço novo."""
+    modulo = getattr(request.app.state, "modulo_profissional", None) if request else None
+    if modulo is None:
+        return dados
+    atual = servico_atual(modulo.catalogo, dados.categoria_id)
+    return dados if atual == dados.categoria_id else replace(dados, categoria_id=atual)
+
+
+def _com_itens(dados: Any, request: Request | None) -> Any:
+    """Os itens escolhidos precisam ser do serviço do pedido (422); grava junto o nome."""
+    if not dados.itens:
+        return dados
+    modulo = getattr(request.app.state, "modulo_profissional", None) if request else None
+    if modulo is None:
+        raise HTTPException(503, "Catálogo indisponível no momento. Tente novamente.")
+    nomes = {
+        i.id: i.nome
+        for g in grupos_do_catalogo(modulo.catalogo)
+        for s in g.servicos
+        if dados.categoria_id in (s.id, s.slug)
+        for i in s.itens
+    }
+    if any(i not in nomes for i, _ in dados.itens):
+        raise HTTPException(422, "Um dos itens não pertence ao serviço escolhido.")
+    return replace(dados, itens=tuple((i, nomes[i]) for i, _ in dados.itens))
 
 
 def _exigir_modalidade_e_endereco(
@@ -347,11 +394,13 @@ def abrir_pedido(
             from trato.api.rotas_bloqueios import exigir_sem_bloqueio
 
             exigir_sem_bloqueio(contexto, usuario.id, dados.profissional_convidado_id)
+        dados = _com_servico_atual(dados, request)
         _exigir_modalidade_e_endereco(dados, contexto, request)
         if dados.modalidade == "remoto":
             dados = replace(dados, endereco=None, local_aprox_lat=None, local_aprox_lng=None)
             pedido = replace(pedido, remoto=True, remoto_fluxo_novo=True)
         _exigir_respostas(dados, contexto)
+        dados = _com_itens(dados, request)
         _exigir_dentro_do_teto(dados, contexto)
     if dados is not None:  # M9: limite e mascaramento de contato no texto livre
         cfg = obter_config_seguranca()
@@ -485,6 +534,7 @@ def _dados_out(
         urgente=d.urgente,
         endereco=EnderecoIn(**asdict(d.endereco)) if d.endereco and mostrar_endereco else None,
         modalidade=d.modalidade,
+        itens=[ItemPedidoOut(id=i, nome=n) for i, n in d.itens],
         fotos_urls=list(fotos_urls or ()),
         profissional_convidado_id=d.profissional_convidado_id or convidado_id,
     )
@@ -515,7 +565,12 @@ def ver_dados_do_pedido(
         fotos_urls=urls_fotos_do_pedido(request, pedido.id),
         convidado_id=convidado_id,
         mostrar_endereco=not ocultar_endereco,
-    ).model_copy(update={"respostas": respostas_out(contexto, pedido.id)})
+    ).model_copy(
+        update={
+            "respostas": respostas_out(contexto, pedido.id),
+            "exige_registro": exige_registro_do_pedido(contexto, request, pedido.id),
+        }
+    )
 
 
 @router.patch(

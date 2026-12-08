@@ -389,6 +389,13 @@ class PedidosPostgres:
         with self._banco.transacao() as con:
             return self._ler_dados(con, achado)
 
+    @staticmethod
+    def _tem_itens(con: psycopg.Connection[Any]) -> bool:
+        linha = con.execute(
+            "select to_regclass('public.pedido_itens') is not null as tem"
+        ).fetchone()
+        return bool(linha and linha["tem"])
+
     def _ler_dados(self, con: psycopg.Connection[Any], pid: str) -> DadosPedido | None:
         p = con.execute(
             "select categoria_id, cidade_id, titulo, descricao, bairro, local_aprox_lat, "
@@ -403,7 +410,16 @@ class PedidosPostgres:
             "from public.pedidos_endereco where pedido_id = %s",
             (pid,),
         ).fetchone()
+        itens: list[Any] = []
+        if self._tem_itens(con):
+            itens = con.execute(
+                "select i.id, i.nome from public.pedido_itens pi "
+                "join public.categoria_itens i on i.id = pi.item_id "
+                "where pi.pedido_id = %s order by i.nome, i.id",
+                (pid,),
+            ).fetchall()
         return DadosPedido(
+            itens=tuple((str(i["id"]), i["nome"]) for i in itens),
             categoria_id=str(p["categoria_id"]),
             cidade_id=str(p["cidade_id"]),
             titulo=p["titulo"],
@@ -633,6 +649,20 @@ class PedidosPostgres:
                 "resposta) values (%s, %s, %s, %s)",
                 (pid, p_uuid, pergunta["texto"], Jsonb(resposta.resposta)),
             )
+        if d.itens:
+            if not self._tem_itens(con):
+                raise DadosInvalidos("A escolha de itens ainda não está disponível.")
+            try:
+                for item_id, _ in d.itens:
+                    con.execute(
+                        "insert into public.pedido_itens (pedido_id, item_id) values (%s, %s)",
+                        (pid, exigir_uuid(item_id, "item")),
+                    )
+            except psycopg.errors.CheckViolation as erro:
+                # Gatilho do banco: o catálogo mudou entre a conferência e a gravação.
+                if not any(c in str(erro) for c in ("item_de_outro_servico", "item_inativo")):
+                    raise
+                raise DadosInvalidos("Um dos itens não está disponível neste serviço.") from erro
         e = d.endereco
         if e is not None:
             con.execute(

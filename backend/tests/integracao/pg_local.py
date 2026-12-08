@@ -61,6 +61,8 @@ def _reaproveitar_do_banco_local() -> dict[str, Any]:
 class BancoLocal:
     """Sobe o Postgres embutido, cria os stubs e aplica as migrations (como superusuário)."""
 
+    pular: tuple[str, ...] = ()  # padrões que um teste de "antes da migration" deixa de fora
+
     def __init__(self, pasta: Path, nome: str = "pgdata") -> None:
         import pgserver  # importado aqui: sem ele os testes de integração são pulados
 
@@ -163,7 +165,10 @@ class BancoLocal:
                 "*eventos_forca_maior.sql",
                 "*presencas_checkin_exige_codigo.sql",
                 "*fundadores_e_destaque.sql",
+                "*catalogo_3_niveis.sql",
             ):
+                if padrao in self.pular:
+                    continue
                 for arquivo in sorted((RAIZ / "supabase" / "migrations").glob(padrao)):
                     if "contrato_vigente" in arquivo.name:
                         # A migration redefine funções de acesso que usam `eh_equipe` (F3.8a,

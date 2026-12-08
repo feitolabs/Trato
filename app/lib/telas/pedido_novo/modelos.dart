@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../dados/catalogo_grupos.dart';
+
 // Modelos do Novo pedido. Provisórios: as perguntas guiadas de cada categoria virão do backend.
 
 /// Faixa de preço em centavos inteiros ("R$ 200 a R$ 500"). Só exibe: não há regra no app.
@@ -73,7 +75,19 @@ class FormularioPedido {
     this.cidades = const [],
     this.aceitaRemoto = false,
     this.perguntas = const [],
+    this.itens = const [],
+    this.somenteRemoto = false,
+    this.exigeRegistro = false,
   });
+
+  /// Subcategorias do serviço (catálogo em níveis). Vazio = servidor antigo.
+  final List<ItemCatalogo> itens;
+
+  /// O serviço inteiro é regulado (os itens têm a própria marca).
+  final bool exigeRegistro;
+
+  /// O serviço não tem atendimento presencial.
+  final bool somenteRemoto;
 
   /// Perguntas da categoria. Com elas, o formulário troca "O que precisa ser feito?" e a
   /// quantidade genéricos pelas perguntas que o admin configurou.
@@ -134,6 +148,9 @@ class FormularioPedido {
         cidades: cidades,
         aceitaRemoto: valor,
         perguntas: perguntas,
+        itens: itens,
+        somenteRemoto: somenteRemoto,
+        exigeRegistro: exigeRegistro,
       );
 
   /// Cópia deste formulário com a lista de cidades para escolher.
@@ -159,6 +176,9 @@ class FormularioPedido {
         cidades: novas,
         aceitaRemoto: aceitaRemoto,
         perguntas: perguntas,
+        itens: itens,
+        somenteRemoto: somenteRemoto,
+        exigeRegistro: exigeRegistro,
       );
 
   /// Cópia deste formulário com as perguntas da categoria.
@@ -184,6 +204,37 @@ class FormularioPedido {
         cidades: cidades,
         aceitaRemoto: aceitaRemoto,
         perguntas: novas,
+        itens: itens,
+        somenteRemoto: somenteRemoto,
+        exigeRegistro: exigeRegistro,
+      );
+
+  /// Cópia deste formulário com as subcategorias do serviço.
+  FormularioPedido comServico(ServicoCatalogo s) => FormularioPedido(
+        categoria: categoria,
+        servicos: servicos,
+        servicosIniciais: servicosIniciais,
+        perguntaQuantidade: perguntaQuantidade,
+        dicaQuantidade: dicaQuantidade,
+        quantidadeInicial: quantidadeInicial,
+        perguntaVoltagem: perguntaVoltagem,
+        voltagens: voltagens,
+        voltagemInicial: voltagemInicial,
+        descricaoInicial: descricaoInicial,
+        fotos: fotos,
+        prazos: prazos,
+        faixas: faixas,
+        endereco: endereco,
+        avisoEndereco: avisoEndereco,
+        avisoPrazo: avisoPrazo,
+        categoriaId: categoriaId,
+        icone: icone,
+        cidades: cidades,
+        aceitaRemoto: aceitaRemoto,
+        perguntas: perguntas,
+        itens: s.itens,
+        somenteRemoto: s.remoto && !s.presencial,
+        exigeRegistro: s.exigeRegistro,
       );
 }
 
@@ -248,7 +299,11 @@ class RascunhoPedido {
     this.respostas = const {},
     this.profissionalConvidadoId,
     this.profissionalConvidadoNome,
+    this.itemIds = const [],
   });
+
+  /// Subcategorias escolhidas (ids do catálogo). Vazio em servidor antigo.
+  final List<String> itemIds;
 
   /// Profissional escolhido diretamente pelo cliente ao tocar "Pedir orçamento" no perfil.
   final String? profissionalConvidadoId;

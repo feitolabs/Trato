@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -36,9 +36,10 @@ SLUGS_NAO_DURAVEIS = frozenset(
 )
 
 
-def garantia_minima_do_slug(slug: str | None) -> int:
-    """Dias mínimos de garantia da categoria (pelo slug)."""
-    if slug in SLUGS_DURAVEIS:
+def garantia_minima_do_slug(slug: str | None, antigos: Sequence[str] = ()) -> int:
+    """Dias mínimos de garantia da categoria (pelo slug). `antigos`: slugs das categorias que
+    viraram este serviço; vale o piso mais alto, para a troca de slug não reduzir a garantia."""
+    if SLUGS_DURAVEIS.intersection((slug, *antigos)):
         return GARANTIA_MINIMA_DURAVEL_DIAS
     return GARANTIA_MINIMA_NAO_DURAVEL_DIAS
 

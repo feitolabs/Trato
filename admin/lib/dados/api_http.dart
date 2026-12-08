@@ -2179,6 +2179,35 @@ class ApiAdminHttp implements ApiAdmin {
           cidade: p['cidade'] as String?,
           status: _rotuloEstadoPedido((p['estado'] as String?) ?? ''),
           valorCentavos: _int(p['valor_centavos']),
+          itens: [for (final i in _mapas(p['itens'])) (i['nome'] as String?) ?? '—'],
+          exigeRegistro: p['exige_registro'] == true,
+        ),
+    ];
+  }
+
+  static List<Map<dynamic, dynamic>> _mapas(Object? lista) => lista is List ? lista.whereType<Map<dynamic, dynamic>>().toList() : const [];
+
+  @override
+  Future<List<GrupoCatalogo>> verCatalogo() async {
+    final corpo = _mapa(await _chamar('GET', '/v1/catalogo'));
+    return [
+      for (final g in _mapas(corpo['categorias']))
+        GrupoCatalogo(
+          id: (g['id'] as String?) ?? '',
+          nome: (g['nome'] as String?) ?? '—',
+          servicos: [
+            for (final s in _mapas(g['servicos']))
+              ServicoCatalogo(
+                nome: (s['nome'] as String?) ?? '—',
+                presencial: s['presencial'] != false,
+                remoto: s['remoto'] == true,
+                exigeRegistro: s['exige_registro'] == true,
+                itens: [
+                  for (final i in _mapas(s['itens']))
+                    ItemCatalogo((i['nome'] as String?) ?? '—', exigeRegistro: i['exige_registro'] == true),
+                ],
+              ),
+          ],
         ),
     ];
   }
@@ -2354,6 +2383,7 @@ class ApiAdminHttp implements ApiAdmin {
     int ordem = 0,
     bool ativa = true,
     bool aceitaRemoto = false,
+    String? grupoId,
     required String motivo,
   }) async {
     final r = _mapa(await _chamar(
@@ -2367,6 +2397,7 @@ class ApiAdminHttp implements ApiAdmin {
         'ordem': ordem,
         'ativa': ativa,
         'aceita_remoto': aceitaRemoto,
+        'grupo_id': ?grupoId,
         'motivo': motivo,
       },
     ));

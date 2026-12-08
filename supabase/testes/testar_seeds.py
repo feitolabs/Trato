@@ -93,7 +93,7 @@ def main():
     try:
         # A migration de catálogo (200 categorias) entra DEPOIS dos seeds: este teste exige categorias vazias.
         for m in b.migrations:
-            if "categorias_200_ativas" not in m.name:
+            if "categorias_200_ativas" not in m.name and "catalogo_3_niveis" not in m.name:  # ambas carregam categorias
                 b.aplicar(m)
         verifica("migrations F3.2 a F3.8 aplicadas", n(b, "select count(*) from pg_tables where schemaname='public'") > 40)
         zero = estado(b)

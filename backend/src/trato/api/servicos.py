@@ -76,6 +76,7 @@ _log = logging.getLogger(__name__)
 def garantia_minima_do_pedido(request: Any, contexto: Any, pedido_id: str) -> int | None:
     """Dias mínimos de garantia (CDC) da categoria do pedido; None se não der para saber."""
     from trato.garantias.config import garantia_minima_do_slug
+    from trato.profissional.repositorio import slugs_antigos
 
     dados = contexto.pedidos.dados_do_pedido(pedido_id)
     modulo = getattr(request.app.state, "modulo_profissional", None)
@@ -84,8 +85,15 @@ def garantia_minima_do_pedido(request: Any, contexto: Any, pedido_id: str) -> in
         return None
     for c in modulo.catalogo.categorias_publicas():
         if str(c.id) == str(dados.categoria_id):
-            return garantia_minima_do_slug(c.slug)
-    _log.warning("Piso de garantia não aplicado: categoria do pedido fora do catálogo público.")
+            antigos = slugs_antigos(modulo.catalogo).get(str(c.id), ())
+            return garantia_minima_do_slug(c.slug, antigos)
+    # Pedido que ficou numa categoria desativada: o piso continua valendo.
+    ler_slug = getattr(modulo.catalogo, "slug_de", None)
+    slug = ler_slug(str(dados.categoria_id)) if ler_slug else None
+    if slug is not None:
+        antigos = slugs_antigos(modulo.catalogo).get(str(dados.categoria_id), ())
+        return garantia_minima_do_slug(slug, antigos)
+    _log.warning("Piso de garantia não aplicado: categoria do pedido não encontrada.")
     return None
 
 

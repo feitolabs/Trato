@@ -1557,8 +1557,16 @@ class PedidoBusca {
     this.categoria,
     this.cidade,
     this.profissional,
+    this.itens = const [],
+    this.exigeRegistro = false,
   });
   final String id;
+
+  /// Nomes dos itens escolhidos no serviço. Vazio = pedido sem itens ou API que não os manda.
+  final List<String> itens;
+
+  /// O serviço ou algum item do pedido pode exigir registro profissional.
+  final bool exigeRegistro;
 
   /// Código curto ("PED-10482"); a linha mostra isto e o título, nunca só o UUID.
   final String codigo;
@@ -1726,6 +1734,35 @@ class MensagemChamado {
   final String texto;
   final DateTime criadaEm;
   final bool interna;
+}
+
+/// Catálogo em 3 níveis (só leitura): categoria (grupo) -> serviço -> item. Só vêm os ativos.
+class GrupoCatalogo {
+  const GrupoCatalogo({required this.nome, required this.servicos, this.id = ''});
+  final String id;
+  final String nome;
+  final List<ServicoCatalogo> servicos;
+}
+
+class ServicoCatalogo {
+  const ServicoCatalogo({
+    required this.nome,
+    this.itens = const [],
+    this.presencial = true,
+    this.remoto = false,
+    this.exigeRegistro = false,
+  });
+  final String nome;
+  final List<ItemCatalogo> itens;
+  final bool presencial;
+  final bool remoto;
+  final bool exigeRegistro;
+}
+
+class ItemCatalogo {
+  const ItemCatalogo(this.nome, {this.exigeRegistro = false});
+  final String nome;
+  final bool exigeRegistro;
 }
 
 class CategoriaAdmin {

@@ -83,8 +83,21 @@ class ConfigPostgres:
                 for linha in categorias
                 if linha["garantia_retrabalho_dias"] is not None
             }
+            antigos: dict[str, list[str]] = {}
+            tem = con.execute(
+                "select to_regclass('public.categoria_mapeamento') is not null as tem"
+            ).fetchone()
+            if tem and tem["tem"]:
+                for linha in con.execute(
+                    "select m.nova_id, c.slug from public.categoria_mapeamento m "
+                    "join public.categorias c on c.id = m.antiga_id"
+                ).fetchall():
+                    antigos.setdefault(str(linha["nova_id"]), []).append(linha["slug"])
             minimos = {
-                str(linha["id"]): garantia_minima_do_slug(linha["slug"]) for linha in categorias
+                str(linha["id"]): garantia_minima_do_slug(
+                    linha["slug"], antigos.get(str(linha["id"]), ())
+                )
+                for linha in categorias
             }
         padrao = ConfigGarantia()
         return ConfigApi(

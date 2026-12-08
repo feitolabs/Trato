@@ -6,15 +6,19 @@ import '../../tema/tema.dart';
 
 /// Perfil: dados reais de `GET /v1/me` e botão para sair (Supabase signOut de verdade).
 class AbaPerfil extends StatelessWidget {
-  const AbaPerfil({super.key, required this.perfil, required this.servicoAuth});
+  const AbaPerfil({super.key, required this.perfil, required this.servicoAuth, this.categorias});
 
   final PerfilTrato perfil;
   final ServicoAuthWeb servicoAuth;
 
+  /// Bloco "Minhas categorias" (só profissional).
+  final Widget? categorias;
+
   @override
   Widget build(BuildContext context) {
     return ConteudoResponsivo(
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: EspacosTrato.x4),
@@ -56,6 +60,7 @@ class AbaPerfil extends StatelessWidget {
               ],
             ),
           ),
+          ?categorias,
           const SizedBox(height: EspacosTrato.x5),
           SizedBox(
             width: double.infinity,
@@ -66,6 +71,7 @@ class AbaPerfil extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

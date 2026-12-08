@@ -25,7 +25,11 @@ class ClienteApi {
   Future<Object?> get(String caminho, {Map<String, String>? consulta}) =>
       _enviar('GET', caminho, consulta: consulta);
 
-  Future<Object?> post(String caminho, {Object? corpo}) => _enviar('POST', caminho, corpo: corpo);
+  Future<Object?> post(String caminho, {Object? corpo, String? chaveIdempotencia}) =>
+      _enviar('POST', caminho, corpo: corpo, chaveIdempotencia: chaveIdempotencia);
+
+  Future<Object?> patch(String caminho, {Object? corpo}) =>
+      _enviar('PATCH', caminho, corpo: corpo);
 
   Uri _uri(String caminho, Map<String, String>? consulta) {
     final base = urlBase.endsWith('/') ? urlBase.substring(0, urlBase.length - 1) : urlBase;
@@ -37,10 +41,12 @@ class ClienteApi {
     String caminho, {
     Map<String, String>? consulta,
     Object? corpo,
+    String? chaveIdempotencia,
   }) async {
     Future<http.Response> tentar() async {
       final pedido = http.Request(metodo, _uri(caminho, consulta))
         ..headers['Accept'] = 'application/json';
+      if (chaveIdempotencia != null) pedido.headers['Idempotency-Key'] = chaveIdempotencia;
       final token = sessao.token;
       if (token != null && token.isNotEmpty) {
         pedido.headers['Authorization'] = 'Bearer $token';
@@ -89,6 +95,7 @@ class ClienteApi {
     throw ErroTrato(
       TipoErro.recusado,
       _detalhe(resposta) ?? 'Não foi possível concluir. Confira os dados e tente de novo.',
+      codigoHttp: codigo,
     );
   }
 

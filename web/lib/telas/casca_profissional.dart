@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../auth/sessao_auth.dart';
 import '../componentes/barra_abas.dart';
 import '../componentes/barra_lateral.dart';
+import '../dados/catalogo.dart';
 import '../dados/orcamentos.dart';
 import '../dados/pedidos.dart';
 import '../dados/perfil.dart';
@@ -11,6 +12,7 @@ import 'abas/aba_em_breve.dart';
 import 'abas/aba_orcamentos.dart';
 import 'abas/aba_pedidos.dart';
 import 'abas/aba_perfil.dart';
+import 'pedido/categorias_profissional.dart';
 
 /// Casca do profissional: barra lateral fixa (Pedidos · Orçamentos · Agenda · Carteira ·
 /// Perfil público), no estilo do painel do PDF de referência (págs. 9–12).
@@ -21,12 +23,14 @@ class CascaProfissional extends StatefulWidget {
     required this.repositorioPedidos,
     required this.repositorioOrcamentos,
     required this.servicoAuth,
+    required this.repositorioCatalogo,
   });
 
   final PerfilTrato perfil;
   final RepositorioPedidos repositorioPedidos;
   final RepositorioOrcamentos repositorioOrcamentos;
   final ServicoAuthWeb servicoAuth;
+  final RepositorioCatalogo repositorioCatalogo;
 
   @override
   State<CascaProfissional> createState() => _CascaProfissionalState();
@@ -51,7 +55,11 @@ class _CascaProfissionalState extends State<CascaProfissional> {
         titulo: 'Carteira',
         explicacao: 'O extrato da carteira ainda não tem rota própria no backend.',
       ),
-      AbaPerfil(perfil: widget.perfil, servicoAuth: widget.servicoAuth),
+      AbaPerfil(
+        perfil: widget.perfil,
+        servicoAuth: widget.servicoAuth,
+        categorias: CategoriasProfissional(repositorio: widget.repositorioCatalogo),
+      ),
     ];
     return Scaffold(
       backgroundColor: CoresTrato.creme,

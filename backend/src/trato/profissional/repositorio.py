@@ -191,6 +191,7 @@ class PerfilProfissional:
     fundador: bool = False
     fundador_em: datetime | None = None
     destaque_busca_ate: datetime | None = None
+    grupos: tuple[str, ...] = ()  # categorias inteiras escolhidas (ids de grupo)
 
 
 @dataclass(frozen=True)
@@ -203,6 +204,64 @@ class CategoriaPublica:
     aceita_remoto: bool = False  # o admin liga por categoria; padrão: só presencial
     incluido: tuple[str, ...] = ()
     nao_incluido: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ItemCatalogo:
+    id: str
+    nome: str
+    exige_registro: bool = False  # o app mostra o aviso; o Trato não confere o registro
+
+
+@dataclass(frozen=True)
+class ServicoCatalogo:
+    """Uma linha de `categorias` dentro do catálogo em 3 níveis."""
+
+    id: str
+    nome: str
+    slug: str
+    remoto: bool = False
+    presencial: bool = True
+    itens: tuple[ItemCatalogo, ...] = ()
+    exige_registro: bool = False
+
+
+@dataclass(frozen=True)
+class GrupoCatalogo:
+    """A "Categoria" da tela (`categoria_grupos`)."""
+
+    id: str
+    nome: str
+    slug: str
+    ordem: int = 0
+    servicos: tuple[ServicoCatalogo, ...] = ()
+
+
+def grupos_do_catalogo(catalogo: object) -> list[GrupoCatalogo]:
+    """Vazio = catálogo ainda sem grupos (migration não aplicada)."""
+    ler = getattr(catalogo, "grupos_publicos", None)
+    return list(ler()) if ler else []
+
+
+def servico_atual(catalogo: CatalogoProfissional, categoria_id: str) -> str:
+    """App antigo: id de categoria desativada vira o serviço novo (`categoria_mapeamento`)."""
+    ler = getattr(catalogo, "mapa_antigas", None)
+    novo = ler().get(categoria_id) if ler else None
+    if novo is None or categoria_id in catalogo.categorias_ativas():
+        return categoria_id
+    return novo
+
+
+def pedido_exige_registro(
+    catalogo: object, categoria_id: str, item_ids: Sequence[str] = ()
+) -> bool:
+    """O serviço do pedido ou algum item escolhido pode exigir registro profissional."""
+    return any(
+        s.exige_registro or any(i.exige_registro for i in s.itens if i.id in item_ids)
+        for g in grupos_do_catalogo(catalogo)
+        for s in g.servicos
+        if categoria_id in (s.id, s.slug)
+    )
 
 
 @dataclass(frozen=True)
@@ -559,6 +618,24 @@ class CatalogoEmMemoria:
     ufs: dict[str, str] = field(default_factory=dict)
     incluido: dict[str, Sequence[str]] = field(default_factory=dict)
     nao_incluido: dict[str, Sequence[str]] = field(default_factory=dict)
+    grupos: list[GrupoCatalogo] = field(default_factory=list)
+    mapeamento: dict[str, str] = field(default_factory=dict)  # antiga -> serviço novo
+
+    def mapa_antigas(self) -> dict[str, str]:
+        return dict(self.mapeamento)
+
+    antigos: dict[str, tuple[str, ...]] = field(default_factory=dict)  # serviço -> slugs antigos
+
+    def slugs_antigos(self) -> dict[str, tuple[str, ...]]:
+        return dict(self.antigos)
+
+    inativas: dict[str, str] = field(default_factory=dict)  # id -> slug
+
+    def slug_de(self, categoria_id: str) -> str | None:
+        return self.categorias.get(categoria_id) or self.inativas.get(categoria_id)
+
+    def grupos_publicos(self) -> list[GrupoCatalogo]:
+        return list(self.grupos)
 
     def categorias_ativas(self) -> dict[str, str]:
         return dict(self.categorias)
@@ -588,6 +665,14 @@ class CatalogoEmMemoria:
         )
 
 
+def slugs_antigos(catalogo: object) -> dict[str, tuple[str, ...]]:
+    """Serviço novo -> slugs das categorias antigas que viraram ele."""
+    ler = getattr(catalogo, "slugs_antigos", None)
+    return ler() if ler else {}
+
+
 def slugs(catalogo: CatalogoProfissional, ids: Sequence[str]) -> list[str]:
+    """Slugs dos serviços e os antigos deles: regra por slug antigo continua valendo."""
     ativas = catalogo.categorias_ativas()
-    return [ativas[i] for i in ids if i in ativas]
+    antigos = slugs_antigos(catalogo)
+    return [s for i in ids if i in ativas for s in (ativas[i], *antigos.get(i, ()))]

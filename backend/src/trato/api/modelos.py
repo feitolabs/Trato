@@ -81,6 +81,11 @@ class AbrirPedidoIn(_Entrada):
     faixa_preco_max_centavos: int | None = Field(default=None, ge=0)
     urgente: bool = False
     respostas: list[RespostaIn] = Field(default_factory=list)
+    item_ids: list[str] = Field(
+        default_factory=list,
+        max_length=50,
+        description="Opcional: itens do serviço (`GET /v1/catalogo`).",
+    )
     endereco: EnderecoIn | None = None
     modalidade: Literal["presencial", "remoto"] = Field(
         default="presencial",
@@ -109,6 +114,7 @@ class AbrirPedidoIn(_Entrada):
             faixa_preco_max_centavos=self.faixa_preco_max_centavos,
             urgente=self.urgente,
             respostas=tuple(RespostaPedido(r.pergunta_id, r.resposta) for r in self.respostas),
+            itens=tuple((i, "") for i in dict.fromkeys(self.item_ids)),
             endereco=EnderecoPedido(**self.endereco.model_dump()) if self.endereco else None,
             modalidade=self.modalidade,
             profissional_convidado_id=(
@@ -136,6 +142,11 @@ class RespostaPedidoOut(BaseModel):
     resposta: Any
 
 
+class ItemPedidoOut(BaseModel):
+    id: str
+    nome: str
+
+
 class DadosPedidoOut(BaseModel):
     titulo: str
     descricao: str
@@ -148,6 +159,13 @@ class DadosPedidoOut(BaseModel):
     modalidade: str = "presencial"
     respostas: list[RespostaPedidoOut] = Field(
         default_factory=list, description="Respostas às perguntas da categoria."
+    )
+    itens: list[ItemPedidoOut] = Field(
+        default_factory=list, description="Itens escolhidos; vazio em pedido antigo."
+    )
+    exige_registro: bool = Field(
+        default=False,
+        description="O serviço ou um item pode exigir registro profissional (mostre o aviso).",
     )
     fotos_urls: list[str] = Field(
         default_factory=list, description="URLs assinadas curtas das fotos do pedido."

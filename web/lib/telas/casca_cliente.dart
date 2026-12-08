@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../auth/sessao_auth.dart';
 import '../componentes/barra_abas.dart';
 import '../componentes/barra_topo.dart';
+import '../dados/catalogo.dart';
 import '../dados/pedidos.dart';
 import '../dados/perfil.dart';
 import '../tema/tema.dart';
@@ -19,11 +20,13 @@ class CascaCliente extends StatefulWidget {
     required this.perfil,
     required this.repositorioPedidos,
     required this.servicoAuth,
+    required this.repositorioCatalogo,
   });
 
   final PerfilTrato perfil;
   final RepositorioPedidos repositorioPedidos;
   final ServicoAuthWeb servicoAuth;
+  final RepositorioCatalogo repositorioCatalogo;
 
   @override
   State<CascaCliente> createState() => _CascaClienteState();
@@ -42,7 +45,10 @@ class _CascaClienteState extends State<CascaCliente> {
             'A busca de profissionais ainda não tem rota própria no backend (também é assim '
             'no app mobile hoje).',
       ),
-      AbaPedidos(repositorio: widget.repositorioPedidos),
+      AbaPedidos(
+        repositorio: widget.repositorioPedidos,
+        catalogo: widget.repositorioCatalogo,
+      ),
       const AbaEmBreve(
         titulo: 'Mensagens',
         explicacao: 'As conversas de um pedido ainda não têm rota própria no backend.',

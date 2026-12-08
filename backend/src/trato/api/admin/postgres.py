@@ -894,7 +894,9 @@ class PedidosAdminPostgres:
             linhas = con.execute(
                 "select p.id, p.titulo, p.status, p.cliente_id, u.nome as cliente_nome, "
                 "c.profissional_id, c.valor_total_centavos, p.criado_em, p.numero, "
-                "cat.nome as categoria, ci.nome as cidade, up.nome as profissional_nome "
+                "cat.nome as categoria, ci.nome as cidade, up.nome as profissional_nome, "
+                "coalesce((to_jsonb(cat) ->> 'exige_registro')::boolean, false) "
+                "as exige_registro "
                 f"{juncao}join public.usuarios u on u.id = p.cliente_id "
                 "left join public.categorias cat on cat.id = p.categoria_id "
                 "left join public.cidades ci on ci.id = p.cidade_id "
@@ -902,6 +904,24 @@ class PedidosAdminPostgres:
                 "order by p.criado_em desc, p.id limit %(limite)s offset %(deslocamento)s",
                 params,
             ).fetchall()
+            itens: dict[str, list[dict[str, str]]] = {}
+            com_registro: set[str] = set()
+            tem = con.execute(
+                "select to_regclass('public.pedido_itens') is not null as tem"
+            ).fetchone()
+            if linhas and tem["tem"]:  # uma consulta para a página inteira
+                for i in con.execute(
+                    "select pi.pedido_id, i.id, i.nome, "
+                    "coalesce((to_jsonb(i) ->> 'exige_registro')::boolean, false) "
+                    "as exige_registro from public.pedido_itens pi "
+                    "join public.categoria_itens i on i.id = pi.item_id "
+                    "where pi.pedido_id = any(%s) order by i.nome, i.id",
+                    ([l["id"] for l in linhas],),  # noqa: E741
+                ).fetchall():
+                    pedido = str(i["pedido_id"])
+                    itens.setdefault(pedido, []).append({"id": str(i["id"]), "nome": i["nome"]})
+                    if i["exige_registro"]:
+                        com_registro.add(pedido)
         return (
             tuple(
                 PedidoResumoAdmin(
@@ -917,6 +937,8 @@ class PedidosAdminPostgres:
                     l["categoria"],
                     l["cidade"],
                     l["profissional_nome"],
+                    tuple(itens.get(str(l["id"]), ())),
+                    bool(l["exige_registro"]) or str(l["id"]) in com_registro,
                 )  # fmt: skip
                 for l in linhas  # noqa: E741
             ),

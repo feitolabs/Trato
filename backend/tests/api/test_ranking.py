@@ -232,8 +232,11 @@ def test_postgres_texto_manda_primeiro_e_parametros_batem_com_os_marcadores():
     a = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     b = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     # b tem nota melhor, mas a casa melhor com o texto (ordem_texto menor): a vem antes.
+    sem_tabela = [{"tem": False}]  # catálogo em 3 níveis ainda não aplicado
     banco = _Banco(
         [
+            sem_tabela,  # categoria_grupos
+            sem_tabela,  # categoria_itens
             [_cand(a, 4.0, 1, 1, ordem_texto=0), _cand(b, 5.0, 99, 99)],
             [_detalhe(a), _detalhe(b)],
         ]
@@ -241,7 +244,7 @@ def test_postgres_texto_manda_primeiro_e_parametros_batem_com_os_marcadores():
     filtro = FiltroBusca(texto="pintura", bairro="Savassi", ranking=CFG, limite=10)
     achados, _ = ProfissionaisPostgres(banco).buscar(filtro)
     assert [x.usuario_id for x in achados] == [a, b]
-    sql, params = banco.con.chamadas[0]
+    sql, params = banco.con.chamadas[2]
     assert sql.count("%s") == len(params)  # nenhum marcador sobrando nem faltando
 
 

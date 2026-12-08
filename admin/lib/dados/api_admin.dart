@@ -388,6 +388,9 @@ abstract interface class ApiAdmin {
   /// Anexos do relato de garantia. Acesso auditado; motivo de 10 a 500. Pede `sac_responder`.
   Future<List<AnexoRelato>> abrirAnexosDoRelato(String chamadoId, {required String motivo});
   Future<List<CategoriaAdmin>> listarCategorias();
+
+  /// Catálogo ativo em 3 níveis (`GET /v1/catalogo`). Vazio = ainda não disponível no servidor.
+  Future<List<GrupoCatalogo>> verCatalogo();
   Future<CategoriaAdmin> criarCategoria({
     required String nome,
     String? slug,
@@ -396,6 +399,8 @@ abstract interface class ApiAdmin {
     int ordem = 0,
     bool ativa = true,
     bool aceitaRemoto = false,
+    /// Categoria do catálogo novo. O servidor exige quando o catálogo existe.
+    String? grupoId,
     required String motivo,
   });
   Future<CategoriaAdmin> editarCategoria(

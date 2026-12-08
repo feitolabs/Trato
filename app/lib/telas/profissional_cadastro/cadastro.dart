@@ -10,7 +10,15 @@ class OpcoesCadastro {
     required this.dias,
     required this.periodos,
     this.cidades = const [],
+    this.porGrupo = false,
+    this.comRegistro = const {},
   });
+
+  /// Categorias com algum serviço regulado (mostram o aviso de registro).
+  final Set<String> comRegistro;
+
+  /// [categorias] são categorias inteiras (catálogo em níveis), não serviços avulsos.
+  final bool porGrupo;
 
   final List<String> categorias;
 

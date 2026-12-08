@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../dados/catalogo.dart';
 import '../../dados/erros.dart';
 import '../../dados/pedidos.dart';
 import '../../tema/tema.dart';
+import '../pedido/detalhe_pedido.dart';
+import '../pedido/tela_novo_pedido.dart';
 
 /// Pedidos: lista real de `GET /v1/pedidos` ("Meus pedidos" da conta logada).
 /// [cabecalho] entra acima da lista (usado pelo profissional, que não tem aba "Início" própria,
 /// igual ao painel do PDF de referência).
 class AbaPedidos extends StatefulWidget {
-  const AbaPedidos({super.key, required this.repositorio, this.cabecalho});
+  const AbaPedidos({super.key, required this.repositorio, this.cabecalho, this.catalogo});
 
   final RepositorioPedidos repositorio;
   final Widget? cabecalho;
+
+  /// Só o cliente recebe: com catálogo em níveis no servidor, aparece "Novo pedido".
+  final RepositorioCatalogo? catalogo;
 
   @override
   State<AbaPedidos> createState() => _AbaPedidosState();
@@ -20,6 +26,35 @@ class AbaPedidos extends StatefulWidget {
 
 class _AbaPedidosState extends State<AbaPedidos> {
   late Future<List<PedidoResumo>> _futuro = widget.repositorio.listar();
+
+  var _grupos = const <GrupoCatalogo>[];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.catalogo?.grupos().then((g) {
+      if (mounted) setState(() => _grupos = g);
+    });
+  }
+
+  Future<void> _novoPedido() async {
+    final criado = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TelaNovoPedido(catalogo: widget.catalogo!, grupos: _grupos),
+      ),
+    );
+    if (criado != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pedido enviado.')));
+    await _recarregar();
+  }
+
+  Widget _cartao(PedidoResumo pedido, DateFormat formatoData) => InkWell(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => DetalhePedido(carregar: () => widget.repositorio.dados(pedido.id)),
+        ),
+        child: _CartaoPedido(pedido: pedido, formatoData: formatoData),
+      );
 
   Future<void> _recarregar() async {
     setState(() => _futuro = widget.repositorio.listar());
@@ -38,6 +73,14 @@ class _AbaPedidosState extends State<AbaPedidos> {
             const SizedBox(height: EspacosTrato.x4),
             Text('Pedidos', style: TipografiaTrato.tituloGrande.copyWith(color: CoresTrato.petroleo)),
             const SizedBox(height: EspacosTrato.x3),
+          ],
+          if (_grupos.isNotEmpty) ...[
+            const SizedBox(height: EspacosTrato.x2),
+            FilledButton.icon(
+              onPressed: _novoPedido,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Novo pedido'),
+            ),
           ],
           Expanded(
             child: RefreshIndicator(
@@ -85,9 +128,9 @@ class _AbaPedidosState extends State<AbaPedidos> {
               itemBuilder: (_, indice) {
                 if (cabecalho != null) {
                   if (indice == 0) return cabecalho;
-                  return _CartaoPedido(pedido: pedidos[indice - 1], formatoData: formatoData);
+                  return _cartao(pedidos[indice - 1], formatoData);
                 }
-                return _CartaoPedido(pedido: pedidos[indice], formatoData: formatoData);
+                return _cartao(pedidos[indice], formatoData);
               },
             );
           },

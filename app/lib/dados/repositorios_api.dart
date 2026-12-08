@@ -34,6 +34,7 @@ import '../telas/profissional_inicio/modelos.dart';
 import '../telas/comuns/desconto_moedas.dart';
 import '../telas/comuns/formato_aparelho.dart';
 import '../telas/conta_bloqueada/pedidos_contratados.dart';
+import 'catalogo_grupos.dart';
 import 'cliente_api.dart';
 import 'config_publica.dart';
 import 'envio_fotos.dart';
@@ -442,6 +443,7 @@ class RepositorioPedidosApi
     // Termos 14.12: criar o pedido não lê a localização; vale o endereço digitado.
     final corpo = <String, dynamic>{
       'categoria_id': categoriaId,
+      if (rascunho.itemIds.isNotEmpty) 'item_ids': rascunho.itemIds,
       'cidade_id': cidadeId,
       if (rascunho.endereco != null && rascunho.modalidade == Modalidade.presencial)
         'bairro': rascunho.endereco!.bairro.trim()
@@ -1179,6 +1181,9 @@ class RepositorioPedidosApi
           : '${_doisDigitos(aceite.day)}/${_doisDigitos(aceite.month)}/${aceite.year}',
       visita: pedido.janelaRotulo,
       respostas: [
+        if (lerItensDoPedido(dados) case final itens when itens.isNotEmpty)
+          LinhaContrato('Subcategorias', itens.join(', ')),
+        if (lerExigeRegistro(dados)) const LinhaContrato('Atenção', avisoExigeRegistro),
         for (final r in _lista(dados['respostas'] ?? const []))
           LinhaContrato('${r['pergunta']}', textoDaResposta(r['resposta'])),
       ],
@@ -3069,6 +3074,9 @@ class RepositorioProfissionalApi implements RepositorioProfissional {
       linhas: [
         LinhaDetalhe('Modalidade', aberto.remoto ? 'Remoto' : 'Presencial'),
         if (!aberto.remoto && aberto.bairro.isNotEmpty) LinhaDetalhe('Bairro', aberto.bairro),
+        if (lerItensDoPedido(j) case final itens when itens.isNotEmpty)
+          LinhaDetalhe('Subcategorias', itens.join(', ')),
+        if (lerExigeRegistro(j)) const LinhaDetalhe('Atenção', avisoExigeRegistro),
         // O que o cliente respondeu às perguntas da categoria (evita repetir o prazo já resumido acima).
         for (final r in _lista(j['respostas'] ?? const []))
           if ('${r['pergunta']}'.toLowerCase() != 'prazo')

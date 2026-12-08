@@ -2225,6 +2225,8 @@ class ApiFake implements ApiAdmin {
             cidade: 'Belo Horizonte',
             status: 'Em andamento',
             valorCentavos: 120000,
+            itens: ['disjuntores', 'tomadas'],
+            exigeRegistro: true,
           ),
           PedidoBusca(
             id: 'p-2',
@@ -2337,6 +2339,29 @@ class ApiFake implements ApiAdmin {
 
   @override
   Future<List<CategoriaAdmin>> listarCategorias() => _ler(() => _categorias, const []);
+
+  String? ultimoGrupoId;
+
+  List<GrupoCatalogo> catalogo = const [
+    GrupoCatalogo(
+      id: 'g-casa',
+      nome: 'Casa e reparos',
+      servicos: [
+        ServicoCatalogo(
+          nome: 'Eletricista',
+          itens: [ItemCatalogo('tomadas'), ItemCatalogo('disjuntores', exigeRegistro: true)],
+        ),
+      ],
+    ),
+    GrupoCatalogo(
+      id: 'g-consultoria',
+      nome: 'Consultoria',
+      servicos: [ServicoCatalogo(nome: 'Consultoria jurídica', presencial: false, remoto: true, exigeRegistro: true)],
+    ),
+  ];
+
+  @override
+  Future<List<GrupoCatalogo>> verCatalogo() => _ler(() => catalogo, const []);
 
   @override
   Future<ResumoPedidos?> alterarStatusUsuario(String usuarioId, {required String status, required String motivo, String? motivoUsuario, List<String> clausulas = const []}) async {
@@ -2480,9 +2505,11 @@ class ApiFake implements ApiAdmin {
     int ordem = 0,
     bool ativa = true,
     bool aceitaRemoto = false,
+    String? grupoId,
     required String motivo,
   }) async {
     await Future<void>.delayed(atraso);
+    ultimoGrupoId = grupoId;
     final cat = CategoriaAdmin(
       id: 'c-${_categorias.length + 1}',
       nome: nome,

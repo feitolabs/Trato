@@ -12,6 +12,7 @@ import '../../dados/modo_salvo.dart';
 import '../../dados/servico_bloqueio_api.dart';
 import '../../dados/servico_conta_api.dart';
 import '../../dados/carregador.dart';
+import '../../dados/catalogo_grupos.dart';
 import '../auth/criar_conta_tela.dart';
 import '../pedido_novo/modelos.dart' show RascunhoPedido;
 import '../../dados/erros.dart';
@@ -1022,6 +1023,7 @@ abstract final class RotasTrato {
       Builder(
         builder: (context) => TodasCategoriasTela(
           titulo: 'Que serviço você precisa?',
+          carregarGrupos: _carregadorDeGrupos(),
           carregar: categoriasPermitidas == null
               ? repos.catalogo.categorias
               : () async => categoriasPermitidas,
@@ -1036,11 +1038,18 @@ abstract final class RotasTrato {
         ),
       );
 
+  /// Catálogo em níveis, quando o repositório sabe ler. Nulo = lista simples de sempre.
+  static Future<List<GrupoCatalogo>> Function()? _carregadorDeGrupos() {
+    final Object catalogo = repos.catalogo;
+    return catalogo is CatalogoEmNiveis ? catalogo.grupos : null;
+  }
+
   static void abrirTodasCategorias(BuildContext context) => _abrir<void>(
         context,
         Builder(
           builder: (context) => TodasCategoriasTela(
             carregar: repos.catalogo.categorias,
+            carregarGrupos: _carregadorDeGrupos(),
             aoEscolher: (c) => abrirCategoria(context, c),
           ),
         ),

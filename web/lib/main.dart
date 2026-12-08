@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import 'auth/sessao_auth.dart';
+import 'dados/catalogo.dart';
 import 'dados/cliente_api.dart';
 import 'dados/config_web.dart';
 import 'dados/erros.dart';
@@ -72,6 +73,7 @@ class _TratoWebAppState extends State<TratoWebApp> {
   late final _api = ClienteApi(urlBase: widget.config.urlApi, sessao: _sessao);
   late final _repoPerfil = RepositorioPerfil(_api);
   late final _repoPedidos = RepositorioPedidos(_api);
+  late final _repoCatalogo = RepositorioCatalogo(_api);
   late final _repoOrcamentos = RepositorioOrcamentos(_api);
   late final _repoPerfilPublico =
       widget.repositorioPerfilPublico ?? RepositorioPerfilPublico(urlBase: widget.config.urlApi);
@@ -112,6 +114,7 @@ class _TratoWebAppState extends State<TratoWebApp> {
             auth: _auth,
             repoPerfil: _repoPerfil,
             repoPedidos: _repoPedidos,
+            repoCatalogo: _repoCatalogo,
             repoOrcamentos: _repoOrcamentos,
           ),
         );
@@ -125,12 +128,14 @@ class _PortaDeEntrada extends StatefulWidget {
     required this.auth,
     required this.repoPerfil,
     required this.repoPedidos,
+    required this.repoCatalogo,
     required this.repoOrcamentos,
   });
 
   final ServicoAuthWeb auth;
   final RepositorioPerfil repoPerfil;
   final RepositorioPedidos repoPedidos;
+  final RepositorioCatalogo repoCatalogo;
   final RepositorioOrcamentos repoOrcamentos;
 
   @override
@@ -183,10 +188,12 @@ class _PortaDeEntradaState extends State<_PortaDeEntrada> {
                 perfil: perfil,
                 repositorioPedidos: widget.repoPedidos,
                 repositorioOrcamentos: widget.repoOrcamentos,
+                repositorioCatalogo: widget.repoCatalogo,
                 servicoAuth: widget.auth,
               )
             : CascaCliente(
                 perfil: perfil,
+                repositorioCatalogo: widget.repoCatalogo,
                 repositorioPedidos: widget.repoPedidos,
                 servicoAuth: widget.auth,
               );

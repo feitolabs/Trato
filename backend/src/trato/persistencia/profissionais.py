@@ -26,12 +26,15 @@ from trato.profissional.repositorio import (
     CidadePublica,
     ContaRecebimento,
     FiltroBusca,
+    GrupoCatalogo,
+    ItemCatalogo,
     ItemPortfolio,
     JanelaSemanal,
     LimiteFundadoresErro,
     PerfilProfissional,
     Regiao,
     ResultadoBusca,
+    ServicoCatalogo,
     TabelaIndisponivelErro,
     dia_semana_hoje,
     normalizar_busca,
@@ -72,6 +75,29 @@ def _lista_textos(bruto: Any) -> tuple[str, ...]:
     return tuple(str(x) for x in bruto if x is not None)
 
 
+# O nome da coluna de situação é do Banco: aceita `ativa` ou `ativo`.
+_ATIVO = (
+    "coalesce((to_jsonb({t}) ->> 'ativa')::boolean, (to_jsonb({t}) ->> 'ativo')::boolean, true)"
+)
+
+
+def _tem_tabela(con: Any, nome: str) -> bool:
+    linha = con.execute("select to_regclass(%s) is not null as tem", (f"public.{nome}",)).fetchone()
+    return bool(linha and linha.get("tem"))
+
+
+def _tem_grupos(con: Any) -> bool:
+    if not _tem_tabela(con, "categoria_grupos"):
+        return False
+    return (
+        con.execute(
+            "select 1 from pg_attribute where attrelid = to_regclass('public.categorias') "
+            "and attname = 'grupo_id' and not attisdropped"
+        ).fetchone()
+        is not None
+    )
+
+
 class CatalogoPostgres:
     def __init__(self, banco: Banco) -> None:
         self._banco = banco
@@ -102,6 +128,89 @@ class CatalogoPostgres:
 
     def categorias_ativas(self) -> dict[str, str]:
         return {c.id: c.slug for c in self.categorias_publicas()}
+
+    def mapa_antigas(self) -> dict[str, str]:
+        with self._banco.transacao() as con:
+            if not _tem_tabela(con, "categoria_mapeamento"):
+                return {}
+            linhas = con.execute(
+                "select antiga_id, nova_id from public.categoria_mapeamento"
+            ).fetchall()
+        return {str(l["antiga_id"]): str(l["nova_id"]) for l in linhas}  # noqa: E741
+
+    def slugs_antigos(self) -> dict[str, tuple[str, ...]]:
+        with self._banco.transacao() as con:
+            if not _tem_tabela(con, "categoria_mapeamento"):
+                return {}
+            linhas = con.execute(
+                "select m.nova_id, c.slug from public.categoria_mapeamento m "
+                "join public.categorias c on c.id = m.antiga_id order by c.slug"
+            ).fetchall()
+        saida: dict[str, tuple[str, ...]] = {}
+        for l in linhas:  # noqa: E741
+            saida[str(l["nova_id"])] = (*saida.get(str(l["nova_id"]), ()), l["slug"])
+        return saida
+
+    def slug_de(self, categoria_id: str) -> str | None:
+        """Slug de qualquer categoria, ativa ou não (pedido antigo continua nela)."""
+        achado = como_uuid(categoria_id)
+        if achado is None:
+            return None
+        with self._banco.transacao() as con:
+            linha = con.execute(
+                "select slug from public.categorias where id = %s", (achado,)
+            ).fetchone()
+        return linha["slug"] if linha else None
+
+    def grupos_publicos(self) -> list[GrupoCatalogo]:
+        """Só ativos, e só grupo com serviço. Sem a migration, lista vazia."""
+        with self._banco.transacao() as con:
+            if not _tem_grupos(con):
+                return []
+            servicos = con.execute(
+                "select g.id as grupo_id, g.nome as grupo_nome, g.slug as grupo_slug, "  # noqa: S608
+                "coalesce((to_jsonb(g) ->> 'ordem')::int, 0) as grupo_ordem, "
+                "c.id, c.nome, c.slug, c.aceita_remoto, "
+                "coalesce((to_jsonb(c) ->> 'aceita_presencial')::boolean, true) as presencial, "
+                "coalesce((to_jsonb(c) ->> 'exige_registro')::boolean, false) as exige_registro "
+                "from public.categoria_grupos g "
+                "join public.categorias c on c.grupo_id = g.id and c.ativa "
+                f"where {_ATIVO.format(t='g')} "
+                "order by grupo_ordem, g.nome, g.id, "
+                "coalesce((to_jsonb(c) ->> 'ordem')::int, 0), c.nome, c.id"
+            ).fetchall()
+            itens: dict[str, list[ItemCatalogo]] = {}
+            if _tem_tabela(con, "categoria_itens"):
+                for i in con.execute(
+                    "select i.id, i.categoria_id, i.nome, "  # noqa: S608
+                    "coalesce((to_jsonb(i) ->> 'exige_registro')::boolean, false) "
+                    "as exige_registro from public.categoria_itens i "
+                    f"where {_ATIVO.format(t='i')} "
+                    "order by coalesce((to_jsonb(i) ->> 'ordem')::int, 0), i.nome, i.id"
+                ).fetchall():
+                    itens.setdefault(str(i["categoria_id"]), []).append(
+                        ItemCatalogo(str(i["id"]), i["nome"], bool(i["exige_registro"]))
+                    )
+        grupos: dict[str, tuple[dict[str, Any], list[ServicoCatalogo]]] = {}
+        for s in servicos:
+            _, lista = grupos.setdefault(str(s["grupo_id"]), (s, []))
+            lista.append(
+                ServicoCatalogo(
+                    str(s["id"]),
+                    s["nome"],
+                    s["slug"],
+                    remoto=bool(s["aceita_remoto"]),
+                    presencial=bool(s["presencial"]),
+                    exige_registro=bool(s["exige_registro"]),
+                    itens=tuple(itens.get(str(s["id"]), ())),
+                )
+            )
+        return [
+            GrupoCatalogo(
+                gid, g["grupo_nome"], g["grupo_slug"], int(g["grupo_ordem"]), tuple(lista)
+            )
+            for gid, (g, lista) in grupos.items()
+        ]
 
     def cidades_publicas(self) -> list[CidadePublica]:
         with self._banco.transacao() as con:
@@ -182,6 +291,15 @@ class ProfissionaisPostgres:
                 "where profissional_id = %s order by criado_em, categoria_id",
                 (achado,),
             ).fetchall()
+            grupos = (
+                con.execute(
+                    "select grupo_id from public.profissional_grupos "
+                    "where profissional_id = %s order by grupo_id",
+                    (achado,),
+                ).fetchall()
+                if _tem_tabela(con, "profissional_grupos")
+                else []
+            )
             regioes = con.execute(
                 "select cidade_id, bairro from public.profissional_regioes "
                 "where profissional_id = %s order by criado_em, id",
@@ -209,6 +327,7 @@ class ProfissionaisPostgres:
             fundador=bool(p.get("fundador")),
             fundador_em=p.get("fundador_em"),
             destaque_busca_ate=p.get("destaque_busca_ate"),
+            grupos=tuple(str(g["grupo_id"]) for g in grupos),
         )
 
     def listar_disponiveis_agora(self) -> list[PerfilProfissional]:
@@ -356,6 +475,17 @@ class ProfissionaisPostgres:
                     "values (%s, %s) on conflict do nothing",
                     (usuario, categoria),
                 )
+            if _tem_tabela(con, "profissional_grupos"):
+                con.execute(
+                    "delete from public.profissional_grupos where profissional_id = %s",
+                    (usuario,),
+                )
+                for grupo in dict.fromkeys(perfil.grupos):
+                    con.execute(
+                        "insert into public.profissional_grupos (profissional_id, grupo_id) "
+                        "values (%s, %s)",
+                        (usuario, exigir_uuid(grupo, "categoria")),
+                    )
             con.execute(
                 "delete from public.profissional_regioes where profissional_id = %s", (usuario,)
             )
@@ -473,6 +603,31 @@ class ProfissionaisPostgres:
         sem_cid_nome = _sem_acento_sql("cid.nome")
         # a rota pede com `itens_removidos`; aqui o filtro é em SQL, sem chamar a função
         sem_removidos = self._sem_textos_removidos() if tokens and filtro.itens_removidos else ""
+        extras: list[str] = []  # catálogo em 3 níveis: nome da categoria (grupo) e do item
+        if tokens:
+            do_servico = (
+                "exists (select 1 from public.profissional_categorias pc "
+                "join public.categorias cat on cat.id = pc.categoria_id and cat.ativa "
+                "{juncao} where pc.profissional_id = p.usuario_id and pc.suspensa_em is null "
+                "and {ativo} and {nome} like %s)"
+            )
+            with self._banco.transacao() as con:
+                if _tem_grupos(con):
+                    extras.append(
+                        do_servico.format(
+                            juncao="join public.categoria_grupos g on g.id = cat.grupo_id",
+                            ativo=_ATIVO.format(t="g"),
+                            nome=_sem_acento_sql("g.nome"),
+                        )
+                    )
+                if _tem_tabela(con, "categoria_itens"):
+                    extras.append(
+                        do_servico.format(
+                            juncao="join public.categoria_itens i on i.categoria_id = cat.id",
+                            ativo=_ATIVO.format(t="i"),
+                            nome=_sem_acento_sql("i.nome"),
+                        )
+                    )
         for tok in tokens:
             like = f"%{tok}%"
             clausula_tok = (
@@ -497,11 +652,16 @@ class ProfissionaisPostgres:
                 "or exists (select 1 from public.profissional_regioes r "
                 "join public.cidades cid on cid.id = r.cidade_id and cid.ativa "
                 "where r.profissional_id = p.usuario_id "
-                "and (" + sem_cid_nome + " like %s or " + sem_bairro_co + " like %s))"
-                ")"
+                "and ("
+                + sem_cid_nome
+                + " like %s or "
+                + sem_bairro_co
+                + " like %s))"
+                + "".join(f" or {e}" for e in extras)
+                + ")"
             )
             onde.append(clausula_tok)
-            params += [like] * 8
+            params += [like] * (8 + len(extras))
         if filtro.nota_minima is not None:
             onde.append("p.nota_publica is not null and p.nota_publica >= %s")
             params.append(filtro.nota_minima)

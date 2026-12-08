@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../componentes/componentes.dart';
+import '../../dados/catalogo_grupos.dart';
 import '../../dados/config_publica.dart';
 import '../../dados/erros.dart';
 import '../../dados/paralelo.dart';
@@ -103,6 +104,9 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
   final _buscaCategoria = TextEditingController();
   String? _avisoLimite;
   String? _erroCategoriasServidor;
+
+  /// O servidor recusou a troca (409): perfil aprovado ou em verificação.
+  bool _travadasPeloServidor = false;
 
   // O cadastro salvo preenche o formulário; só entra o que ainda está entre as opções
   // (categoria ou cidade desativada não volta marcada).
@@ -210,7 +214,7 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
       return null;
     }
     if (_categorias.isEmpty) return 'Escolha pelo menos uma categoria.';
-    if (_categorias.length > _maxCategorias) {
+    if (!widget.opcoes.porGrupo && _categorias.length > _maxCategorias) {
       final sobra = _categorias.length - _maxCategorias;
       return 'Você marcou ${_categorias.length} categorias e o máximo é $_maxCategorias. '
           'Desmarque $sobra ${sobra == 1 ? 'categoria' : 'categorias'} para salvar.';
@@ -219,7 +223,9 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
   }
 
   void _alternarCategoria(String valor) {
-    if (!_categorias.contains(valor) && _categorias.length >= _maxCategorias) {
+    if (!widget.opcoes.porGrupo &&
+        !_categorias.contains(valor) &&
+        _categorias.length >= _maxCategorias) {
       const msg = 'Você já escolheu $_maxCategorias categorias, que é o máximo. '
           'Desmarque uma para escolher outra.';
       setState(() => _avisoLimite = msg);
@@ -410,11 +416,21 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
       widget.aoConcluir?.call();
     } catch (e) {
       if (!mounted) return;
-      // 422 "Categorias: ...": o texto do servidor fica junto das categorias.
-      if (e is ErroTrato && e.codigoHttp == 422 && e.mensagem.startsWith('Categorias:')) {
+      // 409 (categorias presas à verificação) e 422 de categoria: o texto fica junto delas.
+      if (e is ErroTrato &&
+          e.codigo == null &&
+          (e.codigoHttp == 409 || e.codigoHttp == 422) &&
+          e.mensagem.toLowerCase().contains('categorias')) {
         setState(() {
           _enviando = false;
           _erroCategoriasServidor = e.mensagem;
+          // No 409 a escolha salva volta e fica travada: o resto do perfil pode ser salvo.
+          if (e.codigoHttp == 409 && _modoEdicao && (_atual?.categorias.isNotEmpty ?? false)) {
+            _travadasPeloServidor = true;
+            _categorias
+              ..clear()
+              ..addAll(_atual!.categorias.where(widget.opcoes.categorias.contains));
+          }
           if (_modoEdicao) {
             _secaoAberta = _SecaoEdicao.categorias;
           } else {
@@ -520,7 +536,9 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
 
   List<Widget> _construirPassoCategorias(BuildContext context) {
     final categoriasOrdenadas = [...widget.opcoes.categorias]..sort(compararAlfabeticoPtBr);
-    final travadas = _modoEdicao && (_atual?.categoriasTravadas ?? false) && _categorias.isNotEmpty;
+    final travadas = _modoEdicao &&
+        (_travadasPeloServidor || (_atual?.categoriasTravadas ?? false)) &&
+        _categorias.isNotEmpty;
     final mostrarErro = _deveMostrarErroPasso(1);
 
     return [
@@ -528,7 +546,10 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         titulo: _modoEdicao ? 'Categorias' : 'O que você faz',
         subtitulo: travadas
             ? 'Suas áreas de atuação vinculadas à verificação.'
-            : 'Escolha as categorias em que você atende. Pode marcar mais de uma.',
+            : widget.opcoes.porGrupo
+                ? 'Marque a categoria inteira. Você recebe pedidos de todos os serviços dela '
+                    'e aceita ou não cada um.'
+                : 'Escolha as categorias em que você atende. Pode marcar mais de uma.',
       ),
       const SizedBox(height: EspacosTrato.x6),
       if (travadas) ...[
@@ -538,6 +559,7 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
           travado: true,
           aoAlternar: (_) {},
         ),
+        if (_erroCategoriasServidor != null) _erroTexto(context, _erroCategoriasServidor!),
         const SizedBox(height: EspacosTrato.x4),
         const AvisoFaixa(
           texto:
@@ -558,7 +580,9 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
           const SizedBox(height: EspacosTrato.x3),
         ],
         Text(
-          '${_categorias.length} de $_maxCategorias categorias escolhidas',
+          widget.opcoes.porGrupo
+              ? 'Categorias escolhidas: ${_categorias.length}'
+              : '${_categorias.length} de $_maxCategorias categorias escolhidas',
           key: const Key('contador-categorias'),
           style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
         ),
@@ -568,6 +592,15 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         if (mostrarErro && _erroCategorias != null) _erroTexto(context, _erroCategorias!),
         const SizedBox(height: EspacosTrato.x2),
         ..._pilulasDeCategorias(context, categoriasOrdenadas),
+      ],
+      if (_categorias.any(widget.opcoes.comRegistro.contains)) ...[
+        const SizedBox(height: EspacosTrato.x4),
+        const AvisoFaixa(
+          key: Key('aviso-registro'),
+          texto: avisoExigeRegistro,
+          tipo: TipoStatus.info,
+          icone: Icons.info_outline,
+        ),
       ],
       const SizedBox(height: EspacosTrato.x4),
       const CartaoServicosNaoCobertos(),

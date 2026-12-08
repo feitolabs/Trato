@@ -415,6 +415,10 @@ class PedidosAdminEmMemoria:
                     p.profissional_id,
                     contrato.valor_centavos if contrato else None,
                     p.aberto_em,
+                    itens=tuple(
+                        {"id": i, "nome": n}
+                        for i, n in (dados[p.id].itens if p.id in dados else ())
+                    ),
                 )  # fmt: skip
             )
         saida.sort(key=lambda r: r.criado_em or _agora(), reverse=True)

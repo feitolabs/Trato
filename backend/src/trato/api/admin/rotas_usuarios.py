@@ -16,6 +16,7 @@ from trato.api.admin.contexto import (
     obter_admin,
     proteger_conta_da_equipe,
 )
+from trato.api.admin.memoria import PedidosAdminEmMemoria
 from trato.api.admin.modelos import (
     CategoriaProfissionalOut,
     ComMotivo,
@@ -281,6 +282,7 @@ def revelar_dados_pessoais(
 
 @router.get("/pedidos", response_model=Pagina[PedidoResumoOut], summary="Buscar pedidos")
 def buscar_pedidos(
+    request: Request,
     q: str | None = Query(None, min_length=2, max_length=100, description="Título ou id."),
     estado: str | None = None,
     cliente_id: str | None = None,
@@ -289,12 +291,19 @@ def buscar_pedidos(
     deslocamento: int = Query(0, ge=0),
     _: Operador = Depends(exigir(Permissao.PEDIDOS_BUSCAR)),
     admin: AdminContexto = Depends(obter_admin),
+    contexto: Contexto = Depends(obter_contexto),
 ) -> Pagina[PedidoResumoOut]:
     itens, total = admin.pedidos.buscar(
         q, estado, cliente_id, profissional_id, limite, deslocamento
     )
+    saida = [PedidoResumoOut.model_validate(p) for p in itens]
+    if isinstance(admin.pedidos, PedidosAdminEmMemoria):  # o Postgres já traz a marca
+        from trato.api.rotas_pedidos import exige_registro_do_pedido  # evita ciclo
+
+        for pedido in saida:
+            pedido.exige_registro = exige_registro_do_pedido(contexto, request, pedido.id)
     return Pagina(
-        itens=[PedidoResumoOut.model_validate(p) for p in itens],
+        itens=saida,
         total=total,
         limite=limite,
         deslocamento=deslocamento,

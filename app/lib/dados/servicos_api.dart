@@ -28,6 +28,7 @@ import '../telas/perfil_publico/revisao_avaliacao.dart';
 import '../telas/profissional_inicio/primeiros_passos.dart';
 import '../telas/profissional_cadastro/cadastro.dart';
 import '../telas/verificacao/verificacao.dart';
+import 'catalogo_grupos.dart';
 import 'cliente_api.dart';
 import 'config_publica.dart';
 import 'envio_fotos.dart';
@@ -621,7 +622,7 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
       nome: '',
       sobre: (p['bio'] as String?) ?? '',
       categorias: {
-        for (final id in (p['categorias'] as List? ?? const []))
+        for (final id in _idsMarcados(p))
           if (nomePorIdCategoria[id] case final String nome) nome,
       },
       cidade: regioes.isEmpty ? '' : (nomePorIdCidade[regioes.first['cidade_id']] ?? ''),
@@ -682,16 +683,24 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
   }
 
   Future<OpcoesCadastro> _buscarOpcoes() async {
-    final (catsBrutas, cidsBrutas) = await emParalelo2(
-      _api.get('/v1/catalogo/categorias'),
-      _api.get('/v1/catalogo/cidades'),
+    final ((catsBrutas, cidsBrutas), grupos) = await emParalelo2(
+      emParalelo2(
+        _api.get('/v1/catalogo/categorias'),
+        _api.get('/v1/catalogo/cidades'),
+      ),
+      buscarCatalogo(_api),
     );
+    _grupos = grupos;
     final cats = _lista(catsBrutas);
     final cids = _lista(cidsBrutas);
-    _idPorNomeCategoria = {
-      for (final c in cats)
-        if (c['nome'] is String && c['id'] is String) (c['nome'] as String): (c['id'] as String),
-    };
+    // Com o catálogo em níveis, o profissional marca a categoria inteira (o grupo).
+    _idPorNomeCategoria = grupos.isNotEmpty
+        ? {for (final g in grupos) g.nome: g.id}
+        : {
+            for (final c in cats)
+              if (c['nome'] is String && c['id'] is String)
+                (c['nome'] as String): (c['id'] as String),
+          };
     _idPorNomeCidade = {
       for (final c in cids)
         if (c['nome'] is String && c['id'] is String) (c['nome'] as String): (c['id'] as String),
@@ -700,11 +709,29 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
     final cidadesOrdenadas = _idPorNomeCidade.keys.toList()..sort(compararAlfabeticoPtBr);
     return OpcoesCadastro(
       categorias: categoriasOrdenadas,
+      porGrupo: grupos.isNotEmpty,
+      comRegistro: {
+        for (final g in grupos)
+          if (g.exigeRegistro) g.nome,
+      },
       cidades: cidadesOrdenadas,
       raiosKm: const [],
       dias: opcoesCadastroPadrao.dias,
       periodos: opcoesCadastroPadrao.periodos,
     );
+  }
+
+  List<GrupoCatalogo> _grupos = const [];
+
+  /// Ids marcados no perfil. Em níveis: os `grupo_ids` e os grupos dos serviços já vinculados.
+  Iterable<Object?> _idsMarcados(Map<String, dynamic> perfil) {
+    final servicos = (perfil['categorias'] as List?) ?? const <Object?>[];
+    if (_grupos.isEmpty) return servicos;
+    final marcados = lerGrupoIds(perfil);
+    return [
+      for (final g in _grupos)
+        if (marcados.contains(g.id) || g.servicos.any((s) => servicos.contains(s.id))) g.id,
+    ];
   }
 
   String _resolverCategoriaId(String nome) {
@@ -799,7 +826,7 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
         },
     ];
     final corpo = <String, Object?>{
-      if (enviarCategorias) 'categorias': categoriasIds,
+      if (enviarCategorias) (_grupos.isEmpty ? 'categorias' : 'grupo_ids'): categoriasIds,
       if (enviarRegioes) 'regioes': regioes,
       if (enviarDisponibilidade) 'disponibilidade': disponibilidade,
       'bio': dados.sobre.trim(),

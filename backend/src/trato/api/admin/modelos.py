@@ -8,7 +8,7 @@ from typing import Annotated, Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from trato.api.modelos import EntregaRemotaOut
+from trato.api.modelos import EntregaRemotaOut, ItemPedidoOut
 
 # Toda ação sensível pede um motivo escrito (vai para a auditoria).
 Motivo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=1000)]
@@ -350,6 +350,8 @@ class PedidoResumoOut(Saida):
     categoria: str | None = None
     cidade: str | None = None
     profissional_nome: str | None = None
+    itens: list[ItemPedidoOut] = Field(default_factory=list)
+    exige_registro: bool = False
 
 
 class EventoPedidoOut(BaseModel):

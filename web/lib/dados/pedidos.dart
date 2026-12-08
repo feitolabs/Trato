@@ -1,3 +1,4 @@
+import 'catalogo.dart';
 import 'cliente_api.dart';
 
 /// Espelha os campos usados de `PedidoOut` (`GET /v1/pedidos`, "Meus pedidos").
@@ -26,10 +27,38 @@ class PedidoResumo {
       );
 }
 
+/// O que o cliente descreveu (`GET /v1/pedidos/{id}/dados`).
+class DadosPedido {
+  const DadosPedido({
+    required this.titulo,
+    required this.descricao,
+    this.itens = const [],
+    this.exigeRegistro = false,
+  });
+
+  final String titulo;
+  final String descricao;
+
+  /// Nomes das subcategorias; vazio em pedido antigo.
+  final List<String> itens;
+  final bool exigeRegistro;
+
+  factory DadosPedido.deJson(Map<String, dynamic> json) => DadosPedido(
+        titulo: '${json['titulo'] ?? ''}',
+        descricao: '${json['descricao'] ?? ''}',
+        itens: lerItensDoPedido(json),
+        exigeRegistro: lerExigeRegistro(json),
+      );
+}
+
 class RepositorioPedidos {
   RepositorioPedidos(this._api);
 
   final ClienteApi _api;
+
+  Future<DadosPedido> dados(String pedidoId) async => DadosPedido.deJson(
+        await _api.get('/v1/pedidos/$pedidoId/dados') as Map<String, dynamic>,
+      );
 
   Future<List<PedidoResumo>> listar() async {
     final json = await _api.get('/v1/pedidos');

@@ -139,6 +139,7 @@ class DadosPedido:
     endereco: EnderecoPedido | None = None
     modalidade: str = "presencial"  # presencial | remoto
     profissional_convidado_id: str | None = None
+    itens: tuple[tuple[str, str], ...] = ()  # (id, nome) dos itens do serviço
 
 
 @dataclass(frozen=True)

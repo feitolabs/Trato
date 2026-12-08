@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../componentes/componentes.dart';
+import '../../dados/catalogo_grupos.dart';
 import '../../dados/config_publica.dart';
 import '../../dados/servico_cep.dart';
 import '../../tema/tema.dart';
@@ -121,7 +122,8 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   late DateTime _dataPrazo = _agora().add(const Duration(days: 7));
   late FaixaPreco? _faixa = widget.formulario.faixas.firstOrNull;
   late final _descricao = TextEditingController(text: widget.formulario.descricaoInicial);
-  List<String> get _itensChecklist => widget.formulario.perguntas.any((q) => q.tipo == 'multipla')
+  List<String> get _itensChecklist => _temItens ||
+          widget.formulario.perguntas.any((q) => q.tipo == 'multipla')
       ? const []
       : itensChecklistCategoria(
           widget.formulario.categoria,
@@ -145,8 +147,19 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   final _fotosNovas = <String>[];
   CidadeOpcao? _cidade;
 
-  bool get _aceitaRemoto => ConfigPublica.atual.remotoLigado && widget.formulario.aceitaRemoto;
-  bool get _remoto => _aceitaRemoto && _modalidade == Modalidade.remoto;
+  bool get _aceitaRemoto =>
+      ConfigPublica.atual.remotoLigado &&
+      (widget.formulario.aceitaRemoto || widget.formulario.somenteRemoto);
+  bool get _remoto =>
+      _aceitaRemoto && (widget.formulario.somenteRemoto || _modalidade == Modalidade.remoto);
+
+  bool get _temItens => widget.formulario.itens.isNotEmpty;
+
+  /// Subcategorias marcadas; com uma só opção, ela já vem marcada.
+  late final Set<String> _itensMarcados = {
+    if (widget.formulario.itens.length == 1) widget.formulario.itens.first.id,
+  };
+  final _keyItens = GlobalKey();
 
   final _scroll = ScrollController();
   late final Map<String, GlobalKey> _keyPerguntas = {
@@ -387,7 +400,8 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
     });
 
     final faltamPerguntas = _temPerguntas && !_perguntasOk;
-    final faltamServicos = !_temPerguntas && _servicos.isEmpty;
+    final faltamServicos = !_temPerguntas && !_temItens && _servicos.isEmpty;
+    final faltamItens = _temItens && _itensMarcados.isEmpty;
     final faltaDesc = _descricaoParaEnviar.isEmpty;
     final faltaValor = _informarValorProprio && errValor != null;
     final faltaCidade = _exigeCidade && _cidade == null;
@@ -395,17 +409,20 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
 
     if (faltamPerguntas ||
         faltamServicos ||
+        faltamItens ||
         faltaDesc ||
         faltaValor ||
         faltaCidade ||
         _erroPrazo != null ||
         faltaEndereco) {
       focarPrimeiroErro([
+        if (_temItens) EntradaCampoErro(key: _keyItens, temErro: () => _itensMarcados.isEmpty),
         if (_temPerguntas)
           for (final q in _perguntasVisiveis)
             if (q.obrigatoria)
               EntradaCampoErro(key: _keyPerguntas[q.id]!, temErro: () => !_respondida(q)),
-        if (!_temPerguntas) EntradaCampoErro(key: _keyServicos, temErro: () => _servicos.isEmpty),
+        if (!_temPerguntas && !_temItens)
+          EntradaCampoErro(key: _keyServicos, temErro: () => _servicos.isEmpty),
         EntradaCampoErro(
           key: _keyDescricao,
           focusNode: _focoDescricao,
@@ -445,8 +462,12 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
     }
 
     final rascunho = RascunhoPedido(
-      // Com perguntas da categoria, o título do pedido é o nome da categoria.
-      servicos: _temPerguntas
+      // Com perguntas ou subcategorias, o título do pedido é o nome do serviço.
+      itemIds: [
+        for (final i in widget.formulario.itens)
+          if (_itensMarcados.contains(i.id)) i.id,
+      ],
+      servicos: _temPerguntas || _temItens
           ? [widget.formulario.categoria]
           : [
               for (final s in widget.formulario.servicos)
@@ -547,7 +568,46 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
           ],
         ),
         const SizedBox(height: EspacosTrato.x4),
-        if (_aceitaRemoto) ...[
+        if (_temItens) ...[
+          KeyedSubtree(
+            key: _keyItens,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const RotuloSecao('Qual subcategoria?'),
+                Text('Pode marcar mais de uma.', style: secundario),
+                const SizedBox(height: EspacosTrato.x3),
+                Wrap(
+                  spacing: EspacosTrato.x2,
+                  runSpacing: EspacosTrato.x2,
+                  children: [
+                    for (final i in f.itens)
+                      ChipOpcao(
+                        key: ValueKey('item-${i.id}'),
+                        texto: i.nome,
+                        marcado: _itensMarcados.contains(i.id),
+                        aoTocar: () => setState(() {
+                          if (!_itensMarcados.remove(i.id)) _itensMarcados.add(i.id);
+                        }),
+                      ),
+                  ],
+                ),
+                if (_tentou && _itensMarcados.isEmpty)
+                  const _MensagemErro('Escolha pelo menos uma subcategoria.'),
+              ],
+            ),
+          ),
+          const SizedBox(height: EspacosTrato.x5),
+        ],
+        if (f.exigeRegistro ||
+            f.itens.any((i) => i.exigeRegistro && _itensMarcados.contains(i.id))) ...[
+          const AvisoInfo(
+            key: Key('aviso-registro'),
+            texto: TextSpan(text: avisoExigeRegistro),
+          ),
+          const SizedBox(height: EspacosTrato.x5),
+        ],
+        if (_aceitaRemoto && !f.somenteRemoto) ...[
           const RotuloSecao('Como será o atendimento?'),
           const SizedBox(height: EspacosTrato.x2),
           Row(
@@ -596,6 +656,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
             const SizedBox(height: EspacosTrato.x5),
           ]
         else ...[
+          if (!_temItens) ...[
           KeyedSubtree(
             key: _keyServicos,
             child: Column(
@@ -622,6 +683,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
             ),
           ),
           const SizedBox(height: EspacosTrato.x5),
+          ],
           Row(
             children: [
               Expanded(

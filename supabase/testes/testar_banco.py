@@ -30,7 +30,8 @@ resultados = []
 
 # Tabelas só do backend (RLS ligada e nenhuma policy para o app), conferidas em 06/12/2026. Tabela nova só do
 # backend entra aqui de propósito; se uma tabela do app ficar sem policy, o teste acusa.
-TABELAS_SO_BACKEND = {
+TABELAS_SO_BACKEND = {"categoria_grupos", "categoria_itens", "categoria_mapeamento", "pedido_itens", "profissional_grupos",
+    
     "acessos_conta", "acessos_conta_guardas", "agendador_execucoes", "alertas_risco", "ausencias_cliente",
     "bloqueios_usuario", "destaques_indicacao_profissional",
     "avaliacao_ocultacoes", "avaliacao_revisoes", "campanhas_notificacao", "cancelamentos_pedido",
@@ -1027,6 +1028,9 @@ def main():
                      f"sobrou: {falta} | faltou: {sobra}")
         print("\n== (h) Reaplicando tudo depois do rollback ==")
         for m in reversed(desfeitas):
+            if "catalogo_3_niveis" in m.name:
+                # as categorias fictícias da suíte estão em uso e fora do mapeamento: a trava da migration barraria
+                b.exec("update categorias set ativa = false where slug ~ '^cat[0-9]-'")
             b.aplicar(m)
             novo = estado(b)
             falta, sobra = diferenca(novo, estados[pos_f3[m.name]])

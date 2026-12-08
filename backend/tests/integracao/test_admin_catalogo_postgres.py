@@ -22,6 +22,11 @@ def _auditoria(ambiente, prefixo: str) -> dict[str, str]:
     return {acao: motivo for acao, motivo in linhas}
 
 
+def _grupo(ambiente) -> str:
+    """Com o catálogo em 3 níveis, serviço novo nasce dentro de um grupo."""
+    return str(ambiente.sql("select id from public.categoria_grupos order by slug limit 1")[0][0])
+
+
 # --- Categorias ----------------------------------------------------------------------------------
 
 
@@ -29,7 +34,11 @@ def test_categoria_ciclo_completo_criar_editar_desativar_excluir(amb):  # noqa: 
     adm = amb.h("administrador")
     r = amb.cliente.post(
         f"{BASE}/categorias",
-        json={"nome": "Limpeza residencial", "motivo": "Categoria do piloto"},
+        json={
+            "nome": "Limpeza residencial",
+            "grupo_id": _grupo(amb),
+            "motivo": "Categoria do piloto",
+        },
         headers=adm,
     )
     assert r.status_code == 201, r.text
@@ -77,13 +86,21 @@ def test_categoria_duplicada_motivo_obrigatorio_e_id_ruim(amb):  # noqa: F811
     adm = amb.h("administrador")
     ok = amb.cliente.post(
         f"{BASE}/categorias",
-        json={"nome": "Montagem de móveis", "motivo": "Categoria do piloto"},
+        json={
+            "nome": "Montagem de móveis",
+            "grupo_id": _grupo(amb),
+            "motivo": "Categoria do piloto",
+        },
         headers=adm,
     )
     assert ok.status_code == 201
     repetida = amb.cliente.post(
         f"{BASE}/categorias",
-        json={"nome": "Montagem de móveis", "motivo": "Categoria do piloto"},
+        json={
+            "nome": "Montagem de móveis",
+            "grupo_id": _grupo(amb),
+            "motivo": "Categoria do piloto",
+        },
         headers=adm,
     )
     assert repetida.status_code == 409
