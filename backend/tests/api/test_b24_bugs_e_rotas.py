@@ -32,6 +32,7 @@ from trato.notificacoes.repositorio import RepositorioEmMemoria
 from trato.notificacoes.servico import ServicoNotificacoes
 from trato.pagamentos.modelos import EstadoCobranca
 from trato.pagamentos.provedor import TipoEvento
+from trato.profissional.repositorio import CatalogoEmMemoria
 
 
 @pytest.fixture(autouse=True)
@@ -280,11 +281,12 @@ def test_pedido_urgente_persiste_retorna_notifica_e_bloqueia_exclusividade(amb):
 
     # Profissional apto na categoria para receber aviso de pedido urgente
     amb.cliente.app.state.modulo_profissional = SimpleNamespace(
+        catalogo=CatalogoEmMemoria(),  # o módulo real sempre tem catálogo
         repo=SimpleNamespace(
             listar_disponiveis_agora=lambda: [
                 SimpleNamespace(usuario_id=PROFISSIONAL.id, categorias=["eletrica"])
             ]
-        )
+        ),
     )
 
     corpo = AbrirPedidoIn(
