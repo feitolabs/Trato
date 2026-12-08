@@ -247,6 +247,17 @@ def test_aprovacao_verificacao_concede_7_dias_cumulativos_e_idempotentes(e2):
     assert e2.modulo.repo.obter("pro-1").destaque_busca_ate == AGORA + timedelta(days=14)
 
 
+def test_conceder_de_novo_preserva_a_data_original(e2):
+    _salvar_pro(e2, "pro-data", "Data Original")
+    repo = e2.modulo.repo
+    assert repo.definir_fundador("pro-data", True, AGORA).fundador_em == AGORA
+    depois = AGORA + timedelta(days=5)
+    assert repo.definir_fundador("pro-data", True, depois).fundador_em == AGORA
+    # Retirar limpa; nova concessão vale a partir de agora
+    assert repo.definir_fundador("pro-data", False, depois).fundador_em is None
+    assert repo.definir_fundador("pro-data", True, depois).fundador_em == depois
+
+
 def test_postgres_degrada_com_seguranca_sem_colunas_ou_tabela():
     banco = MagicMock()
     con = MagicMock()

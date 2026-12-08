@@ -708,9 +708,11 @@ class ProfissionaisPostgres:
                 if int(outros) >= limite:
                     raise LimiteFundadoresErro(f"Limite de {limite} fundadores atingido.")
             con.execute(
-                "update public.perfis_profissional set fundador = %s, fundador_em = %s "
+                # Conceder de novo preserva a data original; retirar o selo limpa.
+                "update public.perfis_profissional set fundador = %s, "
+                "fundador_em = case when %s then coalesce(fundador_em, %s) end "
                 "where usuario_id = %s",
-                (fundador, agora if fundador else None, achado),
+                (fundador, fundador, agora, achado),
             )
         perfil = self.obter(usuario_id)
         if perfil is None:

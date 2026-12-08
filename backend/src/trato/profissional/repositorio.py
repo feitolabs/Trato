@@ -428,7 +428,9 @@ class ProfissionaisEmMemoria:
             outros = sum(1 for uid, p in self._itens.items() if p.fundador and uid != usuario_id)
             if outros >= limite:
                 raise LimiteFundadoresErro(f"Limite de {limite} fundadores atingido.")
-        novo = replace(atual, fundador=fundador, fundador_em=agora if fundador else None)
+        # Conceder de novo preserva a data original; retirar o selo limpa.
+        concedido_em = (atual.fundador_em or agora) if fundador else None
+        novo = replace(atual, fundador=fundador, fundador_em=concedido_em)
         self._itens[usuario_id] = novo
         return novo
 
