@@ -3,6 +3,10 @@
 -- João Vitor Cardoso, Emanoel Cabral e Gabriel Victor
 -- Papel: administrador (acesso irrestrito e aprovação dupla cruzada)
 -- Idempotente: pode ser executado múltiplas vezes com segurança.
+-- SENHA: nenhuma fica neste arquivo (repositório público). Conta nova nasce sem senha utilizável
+-- (encrypted_password vazio); a pessoa define a própria senha pelo painel do Supabase ou pela
+-- recuperação de senha. Conta já existente não tem a senha alterada.
+-- ATENÇÃO: este seed REATIVA os três em public.equipe como administrador.
 -- =============================================================================
 
 BEGIN;
@@ -30,7 +34,7 @@ BEGIN
         raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
       ) VALUES (
         v_joao_id, '00000000-0000-0000-0000-000000000000', 'cardosojoaovitor47@gmail.com',
-        crypt('TratoAdmin@2026', gen_salt('bf')), v_agora,
+        '', v_agora,
         '{"provider":"email","providers":["email"]}', '{"nome":"João Vitor Cardoso"}',
         v_agora, v_agora, 'authenticated', 'authenticated'
       );
@@ -49,7 +53,7 @@ BEGIN
         raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
       ) VALUES (
         v_emanoel_id, '00000000-0000-0000-0000-000000000000', 'emanoel.cabral@trato.feitolabs.com.br',
-        crypt('TratoAdmin@2026', gen_salt('bf')), v_agora,
+        '', v_agora,
         '{"provider":"email","providers":["email"]}', '{"nome":"Emanoel Cabral"}',
         v_agora, v_agora, 'authenticated', 'authenticated'
       );
@@ -68,7 +72,7 @@ BEGIN
         raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
       ) VALUES (
         v_gabriel_id, '00000000-0000-0000-0000-000000000000', 'gabriel.victor@trato.feitolabs.com.br',
-        crypt('TratoAdmin@2026', gen_salt('bf')), v_agora,
+        '', v_agora,
         '{"provider":"email","providers":["email"]}', '{"nome":"Gabriel Victor"}',
         v_agora, v_agora, 'authenticated', 'authenticated'
       );
