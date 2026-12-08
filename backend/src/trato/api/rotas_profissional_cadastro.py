@@ -1076,6 +1076,7 @@ def buscar_profissionais(
         categorias_texto=_categorias_por_tokens(modulo, tokens_texto),
         cidades_texto=_cidades_por_tokens(modulo, tokens_texto),
         excluir_usuario_id=usuario.id,
+        excluir_usuario_ids=frozenset(contexto.bloqueios_usuario.bloqueados_por(usuario.id)),
         limite=limite,
         deslocamento=(pagina - 1) * limite,
         ranking=contexto.ranking.config(),

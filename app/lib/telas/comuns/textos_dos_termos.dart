@@ -17,8 +17,11 @@ const textoPrecoComTributos =
 const textoTratinhosNoEncerramento =
     'Ao encerrar a conta por vontade própria, você perde os Tratinhos que ainda tiver.';
 
-/// Versão da Política de privacidade que o app mostra (`assets/legal/politica-de-privacidade.md`).
-const versaoDaPrivacidade = '1.1';
+/// Versão da Política de privacidade em vigor (publicada em [urlDaPolitica]).
+const versaoDaPrivacidade = '1.2';
+
+/// Página pública da Política de privacidade em vigor.
+const urlDaPolitica = 'https://trato-legal.vercel.app/privacidade';
 
 /// Termos 7.2 e 7.3, junto da caixa do pagamento (que nunca vem marcada).
 const textoExecucaoImediata = 'Opcional. Você tem 7 dias para desistir da contratação. Se '
@@ -28,8 +31,7 @@ const textoExecucaoImediata = 'Opcional. Você tem 7 dias para desistir da contr
     'do check-in.';
 
 /// Termos 25.5.
-const textoAtendimentoHumano =
-    'Você pode pedir atendimento por uma pessoa a qualquer momento.';
+const textoAtendimentoHumano = 'Você pode pedir atendimento por uma pessoa a qualquer momento.';
 
 /// Termos 5.7: check-out sem o código do cliente.
 const textoAnalistaDecide = 'Se não houver resposta em 5 dias úteis, um analista decide com '

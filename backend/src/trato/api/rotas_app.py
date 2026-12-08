@@ -772,6 +772,9 @@ def enviar_orcamento(
     if not servico_mei(request).liberado(usuario.id):
         raise HTTPException(422, MENSAGEM_BLOQUEIO)
     exigir_contato_livre(contexto, pedido, usuario.id)  # 9.6: o orçamento leva texto livre
+    from trato.api.rotas_bloqueios import exigir_sem_bloqueio
+
+    exigir_sem_bloqueio(contexto, usuario.id, pedido.cliente_id)
 
     exigir_selo_para_orcar(contexto, usuario.id)  # 10.3
     agora = contexto.agora()
@@ -1297,6 +1300,10 @@ def enviar_mensagem(
     _exigir_profissional_do_pedido(contexto, pedido, usuario)
     alvo = _profissional_da_conversa(contexto, request, pedido, usuario, profissional_id)
     exigir_contato_livre(contexto, pedido, alvo)
+    from trato.api.rotas_bloqueios import MENSAGEM_CHAT_BLOQUEADO, exigir_sem_bloqueio
+
+    outro_chat = pedido.cliente_id if usuario.id == alvo else alvo
+    exigir_sem_bloqueio(contexto, usuario.id, outro_chat, MENSAGEM_CHAT_BLOQUEADO)
     conversa = contexto.conversas.abrir(pedido.id, alvo)
     nova = contexto.conversas.enviar(conversa, usuario.id, corpo.texto)
     avisar_mensagem_nova(

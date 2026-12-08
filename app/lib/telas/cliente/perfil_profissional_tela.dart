@@ -25,10 +25,14 @@ class PerfilProfissionalTela extends StatelessWidget {
     this.favoritoAtual,
     this.aoMudarFavorito,
     this.aoDenunciar,
+    this.aoBloquear,
   }) : assert(profissional.detalhe != null);
 
   /// Denunciar o perfil. Fica de fora quando é o próprio perfil de quem está vendo.
   final VoidCallback? aoDenunciar;
+
+  /// Bloquear a pessoa (aparece junto de "Denunciar" no menu).
+  final VoidCallback? aoBloquear;
 
   final Profissional profissional;
   final ValueChanged<Profissional>? aoPedirOrcamento;
@@ -47,7 +51,7 @@ class PerfilProfissionalTela extends StatelessWidget {
         actions: [
           if (favoritoAtual != null && aoMudarFavorito != null)
             _BotaoFavorito(atual: favoritoAtual!, aoMudar: aoMudarFavorito!),
-          if (aoDenunciar != null) MenuDenunciar(aoDenunciar: aoDenunciar!),
+          if (aoDenunciar != null) MenuDenunciar(aoDenunciar: aoDenunciar!, aoBloquear: aoBloquear),
         ],
       ),
       body: SafeArea(

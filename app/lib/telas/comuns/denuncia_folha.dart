@@ -27,11 +27,12 @@ const minimoDetalhesDenuncia = 5;
 /// Mensagem ao concluir.
 const avisoDenunciaEnviada = 'Denúncia enviada para análise da nossa equipe.';
 
-/// Menu discreto (três pontos) com a ação "Denunciar". Quem usa decide se mostra.
+/// Menu discreto (três pontos) com "Denunciar" e, quando informado, "Bloquear".
 class MenuDenunciar extends StatelessWidget {
-  const MenuDenunciar({super.key, required this.aoDenunciar});
+  const MenuDenunciar({super.key, required this.aoDenunciar, this.aoBloquear});
 
   final VoidCallback aoDenunciar;
+  final VoidCallback? aoBloquear;
 
   @override
   Widget build(BuildContext context) {
@@ -39,9 +40,17 @@ class MenuDenunciar extends StatelessWidget {
       key: const ValueKey('menu-denunciar'),
       tooltip: 'Mais opções',
       icon: const Icon(Icons.more_vert, size: 20),
-      onSelected: (_) => aoDenunciar(),
-      itemBuilder: (_) => const [
-        PopupMenuItem<String>(value: 'denunciar', child: Text('Denunciar')),
+      onSelected: (valor) {
+        if (valor == 'bloquear') {
+          aoBloquear?.call();
+        } else {
+          aoDenunciar();
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem<String>(value: 'denunciar', child: Text('Denunciar')),
+        if (aoBloquear != null)
+          const PopupMenuItem<String>(value: 'bloquear', child: Text('Bloquear')),
       ],
     );
   }

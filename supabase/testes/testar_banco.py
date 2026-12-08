@@ -32,6 +32,7 @@ resultados = []
 # backend entra aqui de propósito; se uma tabela do app ficar sem policy, o teste acusa.
 TABELAS_SO_BACKEND = {
     "acessos_conta", "acessos_conta_guardas", "agendador_execucoes", "alertas_risco", "ausencias_cliente",
+    "bloqueios_usuario",
     "avaliacao_ocultacoes", "avaliacao_revisoes", "campanhas_notificacao", "cancelamentos_pedido",
     "chamado_mensagens", "chamados", "checkout_sem_codigo_casos", "codigos_indicacao",
     "compensacao_propostas_regresso", "compensacoes_aplicadas", "compensacoes_dividas", "compensacoes_reducoes",
@@ -444,6 +445,49 @@ def suite(b, rodada):
         r = checkin_pb("remoto")
         verifica("remoto: check-in sem código é aceito e grava false", r is False, str(r))
         verifica("remoto: check-out sem check-in continua recusado", tem_erro(str(checkin_pb("remoto", "check_out")), "check-in"))
+
+    bloq = [m for m in b.migrations if "bloqueios_usuario" in m.name]
+    if bloq:
+        print("\n== Bloqueio de usuários ==")
+        b.aplicar(bloq[0])  # reaplicar não pode falhar
+        A, P1 = S["A"], S["P1"]
+        ins = "insert into bloqueios_usuario(bloqueador_id, bloqueado_id, motivo) values (%s,%s,%s)"
+        def numa_tx(*cmds, papel=None):
+            """Roda numa transação desfeita; devolve as linhas do último comando ou o texto do erro."""
+            cur = b.tx.cursor()
+            try:
+                if papel:
+                    cur.execute(f"set local role {papel}")
+                for sql, params in cmds:
+                    cur.execute(sql, params)
+                return cur.fetchall() if cur.description else []
+            except psycopg2.Error as e:
+                return str(e)
+            finally:
+                b.tx.rollback()
+        conta = ("select count(*) from bloqueios_usuario", None)
+        upsert = (ins + " on conflict (bloqueador_id, bloqueado_id) do nothing", (A, P1, None))
+        verifica("service_role bloqueia, repete sem duplicar e lê",
+                 numa_tx(upsert, upsert, conta, papel="service_role") == [(1,)])
+        verifica("service_role desbloqueia (delete)",
+                 numa_tx(upsert, ("delete from bloqueios_usuario where bloqueador_id=%s", (A,)), conta, papel="service_role") == [(0,)])
+        verifica("par repetido é recusado", tem_erro(str(numa_tx((ins, (A, P1, None)), (ins, (A, P1, None)))), "bloqueios_usuario_pkey"))
+        verifica("bloquear a si mesmo é recusado", tem_erro(str(numa_tx((ins, (A, A, None)))), "check"))
+        verifica("motivo acima de 300 caracteres é recusado", tem_erro(str(numa_tx((ins, (A, P1, "x" * 301)))), "check"))
+        verifica("usuário inexistente é recusado", tem_erro(str(numa_tx((ins, (A, str(uuid.uuid4()), None)))), "foreign key"))
+        for sql in ("update bloqueios_usuario set motivo='y'", "truncate bloqueios_usuario"):
+            verifica(f"service_role não faz {sql.split()[0].upper()}", tem_erro(str(numa_tx((sql, None), papel="service_role")), "permission denied"))
+        for papel in ("anon", "authenticated"):
+            verifica(f"{papel} não lê nem grava bloqueios",
+                     all(tem_erro(str(numa_tx(c, papel=papel)), "permission denied") for c in (conta, (ins, (A, P1, None)))))
+        for quem, nome in ((A, "quem bloqueou"), (P1, "quem foi bloqueado")):
+            r = numa_tx((ins, (A, P1, "motivo")), ("select privado.anonimizar_usuario(%s)", (quem,)), conta)
+            verifica(f"anonimizar a conta de {nome} apaga o bloqueio", r == [(0,)], str(r))
+        x, y = str(uuid.uuid4()), str(uuid.uuid4())
+        novos = [(c, (u,)) for u in (x, y) for c in ("insert into auth.users (id) values (%s)",)]
+        novos += [("insert into usuarios (id, nome) values (%s,'tmp')", (u,)) for u in (x, y)]
+        r = numa_tx(*novos, (ins, (x, y, None)), ("delete from usuarios where id=%s", (y,)), conta)
+        verifica("remoção física do usuário leva o bloqueio junto (cascade)", r == [(0,)], str(r))
 
     # --- pagamentos e ledger (d) ----------------------------------------------------------------
     pg1, pg2 = str(uuid.uuid4()), str(uuid.uuid4())

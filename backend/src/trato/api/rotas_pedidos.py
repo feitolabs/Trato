@@ -343,6 +343,10 @@ def abrir_pedido(
     if dados is not None:
         if dados.profissional_convidado_id == usuario.id:
             raise HTTPException(422, "Você não pode direcionar um pedido para si mesmo.")
+        if dados.profissional_convidado_id:
+            from trato.api.rotas_bloqueios import exigir_sem_bloqueio
+
+            exigir_sem_bloqueio(contexto, usuario.id, dados.profissional_convidado_id)
         _exigir_modalidade_e_endereco(dados, contexto, request)
         if dados.modalidade == "remoto":
             dados = replace(dados, endereco=None, local_aprox_lat=None, local_aprox_lng=None)
@@ -722,6 +726,10 @@ def mudar_estado(
         contexto.limite_codigo.acertou(pedido.id)
     # 4.6 e 19.1: orçamento antigo de quem não tem MEI válido não vira contrato. O texto ao
     # cliente não revela a situação cadastral do profissional.
+    if acao is Acao.ACEITAR_ORCAMENTO and transicao.pedido.profissional_id:
+        from trato.api.rotas_bloqueios import exigir_sem_bloqueio
+
+        exigir_sem_bloqueio(contexto, pedido.cliente_id, transicao.pedido.profissional_id)
     if acao is Acao.ACEITAR_ORCAMENTO and not servico_mei(request).liberado(
         transicao.pedido.profissional_id
     ):

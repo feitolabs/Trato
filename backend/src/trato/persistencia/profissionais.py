@@ -414,6 +414,11 @@ class ProfissionaisPostgres:
             if excluir_uuid is not None:
                 onde.append("p.usuario_id <> %s")
                 params.append(excluir_uuid)
+        if filtro.excluir_usuario_ids:
+            bloqueados_uuids = [u for u in map(como_uuid, filtro.excluir_usuario_ids) if u]
+            if bloqueados_uuids:
+                onde.append("not (p.usuario_id = any(%s::uuid[]))")
+                params.append(bloqueados_uuids)
         if filtro.categoria_ids is not None:
             ids = [i for i in map(como_uuid, filtro.categoria_ids) if i]
             onde.append(

@@ -7,7 +7,7 @@ e da Apple App Store de URLs públicas de privacidade e termos de uso.
 from __future__ import annotations
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter(tags=["legal"])
 
@@ -369,9 +369,12 @@ def pagina_email_confirmado() -> HTMLResponse:
     return HTMLResponse(content=HTML_EMAIL_CONFIRMADO, status_code=200)
 
 
-@router.get("/privacidade", response_class=HTMLResponse, include_in_schema=False)
-def pagina_privacidade() -> HTMLResponse:
-    return HTMLResponse(content=HTML_PRIVACIDADE, status_code=200)
+URL_PRIVACIDADE = "https://trato-legal.vercel.app/privacidade"
+
+
+@router.get("/privacidade", include_in_schema=False)
+def pagina_privacidade() -> RedirectResponse:
+    return RedirectResponse(url=URL_PRIVACIDADE, status_code=302)
 
 
 @router.get("/termos", response_class=HTMLResponse, include_in_schema=False)

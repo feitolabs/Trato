@@ -9,6 +9,7 @@ import '../comuns/textos_dos_termos.dart';
 import '../agenda/modelos.dart' show EstadoAgendamento;
 import '../../componentes/componentes.dart';
 import '../../dados/modo_salvo.dart';
+import '../../dados/servico_bloqueio_api.dart';
 import '../../dados/servico_conta_api.dart';
 import '../../dados/carregador.dart';
 import '../auth/criar_conta_tela.dart';
@@ -16,6 +17,7 @@ import '../pedido_novo/modelos.dart' show RascunhoPedido;
 import '../../dados/erros.dart';
 import '../../dados/config_publica.dart';
 import '../../dados/relogio_de_atualizacao.dart';
+import '../../dispositivo/abrir_link.dart' as link_externo;
 import '../../dispositivo/abrir_pdf.dart';
 import '../../dispositivo/seletor_pdf.dart';
 import '../../dispositivo/mapa.dart';
@@ -98,6 +100,7 @@ import 'navegacao_casca.dart';
 import '../../dados/modelos_api.dart' show PedidoApi;
 import '../../dispositivo/abrir_email.dart';
 import '../conta/servico_fake.dart';
+import '../lgpd/bloqueios.dart';
 import '../lgpd/central_privacidade_tela.dart';
 import '../lgpd/modelos.dart' show CancelamentoExclusao;
 import '../mensagens/mensagens_tela.dart';
@@ -336,6 +339,18 @@ abstract final class RotasTrato {
     _mostrarToast(context, texto, icone: Icons.error_outline);
   }
 
+  /// Normaliza 403 de bloqueio em envios para outra pessoa (chat, orçamento, convite direto)
+  /// com mensagem neutra, preservando códigos específicos de conta.
+  static Object _erroEnvioParaPessoa(Object erro) {
+    if (erro is ErroTrato &&
+        erro.codigoHttp == 403 &&
+        erro.codigo != 'conta_bloqueada' &&
+        erro.codigo != 'conta_inativa') {
+      return const ErroTrato(TipoErro.recusado, textoErroBloqueio403, codigoHttp: 403);
+    }
+    return erro;
+  }
+
   /// Aviso de ação que só funciona com internet (pagamento, cancelamento, aceite de orçamento).
   static const avisoAcaoSemInternet = 'Sem internet. Conecte-se para concluir esta ação.';
 
@@ -480,7 +495,7 @@ abstract final class RotasTrato {
     } on Object catch (erro) {
       if (!context.mounted) return;
       _abrirCascaCliente(Navigator.of(context));
-      _aviso(context, erro);
+      _aviso(context, _erroEnvioParaPessoa(erro));
     }
   }
 
@@ -919,6 +934,9 @@ abstract final class RotasTrato {
               aoDenunciar: perfil.id == null || ehProprio
                   ? null
                   : () => denunciar(context, alvoTipo: 'perfil', denunciadoId: perfil.id!),
+              aoBloquear: perfil.id == null || ehProprio
+                  ? null
+                  : () => bloquearUsuario(context, usuarioId: perfil.id!, nome: perfil.nome),
             );
           },
         ),
@@ -1073,6 +1091,31 @@ abstract final class RotasTrato {
     if (enviou == true && context.mounted) _avisoSimples(context, avisoDenunciaEnviada);
   }
 
+  /// Bloqueia uma pessoa após confirmação explícita (`POST /v1/bloqueios`).
+  /// Não cancela serviços já contratados — só impede mensagens, novos orçamentos e convites diretos.
+  static Future<void> bloquearUsuario(
+    BuildContext context, {
+    required String usuarioId,
+    String? nome,
+  }) async {
+    final confirmou = await confirmarBloqueio(context, nome: nome);
+    if (confirmou != true || !context.mounted) return;
+    try {
+      await _bloqueios.bloquear(usuarioId);
+      pedidosMudaram.value++;
+      if (context.mounted) _avisoSimples(context, 'Pessoa bloqueada.');
+    } on ErroTrato catch (e) {
+      if (!context.mounted) return;
+      if (e.codigoHttp == 503) {
+        _avisoSimples(context, textoBloqueioIndisponivel);
+      } else {
+        _aviso(context, e);
+      }
+    } on Object catch (e) {
+      if (context.mounted) _aviso(context, e);
+    }
+  }
+
   /// Pede o motivo, confirma e cancela. Quem decide se pode e cuida de eventuais devoluções é
   /// o atendimento e processamento do app; em caso de recusa, a pessoa vê o motivo.
   static Future<void> _cancelarPedido(BuildContext context, String pedidoId) async {
@@ -1120,8 +1163,19 @@ abstract final class RotasTrato {
     );
   }
 
-  static void abrirTextoLegal(BuildContext context, TextoLegal texto) =>
-      _abrir<void>(context, TextoLegalTela.de(texto));
+  static Future<void> abrirTextoLegal(BuildContext context, TextoLegal texto) async {
+    if (texto == TextoLegal.privacidade) {
+      final abriu = await link_externo.abrirLink(Uri.parse(urlDaPolitica));
+      if (!abriu && context.mounted) {
+        _avisoSimples(
+          context,
+          'Não foi possível abrir a Política de privacidade agora. Acesse $urlDaPolitica',
+        );
+      }
+      return;
+    }
+    await _abrir<void>(context, TextoLegalTela.de(texto));
+  }
 
   /// Aba "Início" do cliente: carrega nome, categorias, pedido em andamento e serviços recentes.
   static Widget abaInicio({required VoidCallback aoBuscar}) => Carregador<DadosInicio>(
@@ -1668,11 +1722,11 @@ abstract final class RotasTrato {
       } else if (context.mounted && _faltaMei(erro)) {
         await _avisoCnpjNecessario(context, erro.mensagem);
       } else if (context.mounted) {
-        _aviso(context, erro);
+        _aviso(context, _erroEnvioParaPessoa(erro));
       }
       return false;
     } on Object catch (erro) {
-      if (context.mounted) _aviso(context, erro);
+      if (context.mounted) _aviso(context, _erroEnvioParaPessoa(erro));
       return false;
     }
   }
@@ -2871,6 +2925,10 @@ abstract final class RotasTrato {
                   })
               : null,
           aoAbrirTermos: () => abrirTermos(context),
+          aoAbrirBloqueados: () => _abrir<void>(
+            context,
+            PessoasBloqueadasTela(servico: _bloqueios),
+          ),
           aoContaExcluida: () async {
             await sair(context);
             if (context.mounted) {
@@ -3223,6 +3281,8 @@ abstract final class RotasTrato {
         IndiqueEGanheTela(servico: _indicacoes, valorMoedaCentavos: valorMoedaCentavos),
       );
   static ServicoConta get _conta => repos.conta ?? _contaDemo;
+  static final _bloqueiosDemo = ServicoBloqueioMemoria();
+  static ServicoBloqueio get _bloqueios => repos.bloqueios ?? _bloqueiosDemo;
 
   /// O que fica no Perfil do cliente: o que ele usa no dia a dia. O resto mora em Configurações.
   static const _acoesNoPerfil = {
@@ -3846,7 +3906,13 @@ abstract final class RotasTrato {
           enviandoPedido = true;
           try {
             String? id;
-            final ok = await _tentar(context, () async => id = await repos.pedidos.criar(rascunho));
+            var ok = false;
+            try {
+              id = await repos.pedidos.criar(rascunho);
+              ok = true;
+            } on Object catch (erro) {
+              if (context.mounted) _aviso(context, _erroEnvioParaPessoa(erro));
+            }
             if (ok) pedidosMudaram.value++;
             if (!ok || id == null || !context.mounted) return;
             await _abrirSucesso<void>(
@@ -4675,6 +4741,13 @@ abstract final class RotasTrato {
                     denunciadoId: conversa.usuarioId!,
                     pedidoId: pedidoId,
                   ),
+          aoBloquear: (conversa.usuarioId == null || conversa.usuarioId!.isEmpty)
+              ? null
+              : () => bloquearUsuario(
+                    context,
+                    usuarioId: conversa.usuarioId!,
+                    nome: conversa.nome,
+                  ),
           aoCapturarFoto: _fotografar,
           aoRecarregar: repos.modoApi ? carregarConversa : null,
           aoSugerirAgenda: podeCombinarAgenda
@@ -4769,11 +4842,12 @@ abstract final class RotasTrato {
                 }
               : null,
           aoEnviar: (texto) async {
-            final ok = await _tentar(
-              context,
-              () => repos.chat.enviar(pedidoId, texto, profissionalId: profissionalId),
-            );
-            if (!ok) throw StateError('Falha ao enviar mensagem');
+            try {
+              await repos.chat.enviar(pedidoId, texto, profissionalId: profissionalId);
+            } on Object catch (e) {
+              if (context.mounted) _aviso(context, _erroEnvioParaPessoa(e));
+              throw StateError('Falha ao enviar mensagem');
+            }
           },
           // Com chave: sem internet a mensagem espera e sai sozinha depois, sem duplicar.
           aoEnviarIdempotente: (texto, chave) async {
@@ -4786,20 +4860,21 @@ abstract final class RotasTrato {
               );
             } on ErroTrato catch (e) {
               if (e.tipo == TipoErro.semInternet) rethrow;
-              if (context.mounted) _aviso(context, e);
+              if (context.mounted) _aviso(context, _erroEnvioParaPessoa(e));
               throw StateError('Falha ao enviar mensagem');
             } on Object catch (e) {
               // Qualquer outra falha também avisa: a mensagem nunca some calada.
-              if (context.mounted) _aviso(context, e);
+              if (context.mounted) _aviso(context, _erroEnvioParaPessoa(e));
               rethrow;
             }
           },
           aoEnviarFoto: (ref) async {
-            final ok = await _tentar(
-              context,
-              () => repos.chat.enviarFoto(pedidoId, ref, profissionalId: profissionalId),
-            );
-            if (!ok) throw StateError('Falha ao enviar foto');
+            try {
+              await repos.chat.enviarFoto(pedidoId, ref, profissionalId: profissionalId);
+            } on Object catch (e) {
+              if (context.mounted) _aviso(context, _erroEnvioParaPessoa(e));
+              throw StateError('Falha ao enviar foto');
+            }
           },
         );
       },

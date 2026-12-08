@@ -34,6 +34,7 @@ class ChatPedidoTela extends StatefulWidget {
     this.aoSugerirAgenda,
     this.aoAbrirPerfil,
     this.aoDenunciar,
+    this.aoBloquear,
     this.intervaloAtualizacao = const Duration(seconds: 4),
     this.horaAgora = _horaPadrao,
   });
@@ -70,6 +71,9 @@ class ChatPedidoTela extends StatefulWidget {
 
   /// Denunciar a outra pessoa da conversa; sem isso, o menu não aparece.
   final VoidCallback? aoDenunciar;
+
+  /// Bloquear a outra pessoa da conversa (aparece junto de "Denunciar" no menu).
+  final VoidCallback? aoBloquear;
   final Duration intervaloAtualizacao;
 
   /// Hora mostrada na mensagem recém-enviada (injetável nos testes).
@@ -358,6 +362,7 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
               conversa: conversa,
               aoAbrirPerfil: widget.aoAbrirPerfil,
               aoDenunciar: widget.aoDenunciar,
+              aoBloquear: widget.aoBloquear,
               aoAtualizar: widget.aoRecarregar == null ? null : _sincronizar,
               aoProporNovaCondicao: conversa.pedidoAberto && widget.aoProporNovaCondicao != null
                   ? _proporNovaCondicao
@@ -380,7 +385,8 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
                   child: Text(
                     _recusaDaProposta!,
                     key: const ValueKey('recusa-da-proposta'),
-                    style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.vermelhoTexto),
+                    style:
+                        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.vermelhoTexto),
                   ),
                 ),
               ),
@@ -498,6 +504,7 @@ class _Cabecalho extends StatelessWidget {
     required this.conversa,
     this.aoAbrirPerfil,
     this.aoDenunciar,
+    this.aoBloquear,
     this.aoAtualizar,
     this.aoProporNovaCondicao,
     this.aoSugerirAgenda,
@@ -506,6 +513,7 @@ class _Cabecalho extends StatelessWidget {
   final ConversaPedido conversa;
   final VoidCallback? aoAbrirPerfil;
   final VoidCallback? aoDenunciar;
+  final VoidCallback? aoBloquear;
   final Future<void> Function()? aoAtualizar;
   final Future<void> Function()? aoProporNovaCondicao;
   final Future<void> Function()? aoSugerirAgenda;
@@ -601,7 +609,8 @@ class _Cabecalho extends StatelessWidget {
                   )
                 else if (aoDenunciar == null)
                   const SizedBox(width: EspacosTrato.x4),
-                if (aoDenunciar != null) MenuDenunciar(aoDenunciar: aoDenunciar!),
+                if (aoDenunciar != null)
+                  MenuDenunciar(aoDenunciar: aoDenunciar!, aoBloquear: aoBloquear),
               ],
             ),
           ),

@@ -1376,7 +1376,10 @@ def contraproposta(
         raise HTTPException(404, "Pedido não encontrado.")
     if pedido.estado not in (Estado.ABERTO, Estado.RESERVADO):
         raise HTTPException(409, "Este pedido já não aceita contraproposta.")
+    from trato.api.rotas_bloqueios import exigir_sem_bloqueio
+
     detalhe = _orcamento_do_pedido(contexto, pedido, orcamento_id)
+    exigir_sem_bloqueio(contexto, usuario.id, detalhe.profissional_id)
     _exigir_orcamento_completo(detalhe, corpo.prazo_execucao_dias)
     valor = corpo.valor_centavos if corpo.valor_centavos is not None else detalhe.valor_centavos
     if valor > detalhe.valor_centavos:
@@ -1452,9 +1455,12 @@ def aceitar_contraproposta(
         raise HTTPException(404, "Pedido não encontrado.")
     if pedido.estado is not Estado.ABERTO:
         raise HTTPException(409, "Este pedido já não recebe mudança no orçamento.")
+    from trato.api.rotas_bloqueios import exigir_sem_bloqueio
+
     detalhe = _orcamento_do_pedido(contexto, pedido, orcamento_id)
     if detalhe.profissional_id != usuario.id:
         raise HTTPException(404, "Orçamento não encontrado.")
+    exigir_sem_bloqueio(contexto, usuario.id, pedido.cliente_id)
     conversa = contexto.conversas.abrir(pedido.id, usuario.id)
     dias_marca = f":{corpo.prazo_execucao_dias}" if corpo.prazo_execucao_dias is not None else ""
     marca_exata = f"{MARCA_CONTRAPROPOSTA}{orcamento_id}:{corpo.valor_centavos}{dias_marca}]"
@@ -1516,9 +1522,12 @@ def propor_nova_condicao(
         raise HTTPException(404, "Pedido não encontrado.")
     if pedido.estado is not Estado.ABERTO:
         raise HTTPException(409, "Este pedido já não recebe mudança no orçamento.")
+    from trato.api.rotas_bloqueios import exigir_sem_bloqueio
+
     detalhe = _orcamento_do_pedido(contexto, pedido, orcamento_id)
     if detalhe.profissional_id != usuario.id:
         raise HTTPException(404, "Orçamento não encontrado.")
+    exigir_sem_bloqueio(contexto, usuario.id, pedido.cliente_id)
     prazo_final = (
         corpo.prazo_execucao_dias
         if corpo.prazo_execucao_dias is not None
@@ -1676,6 +1685,13 @@ def pedidos_abertos(
     itens = [p for p in contexto.pedidos.listar_abertos(usuario.id) if p.id not in recusados]
     if _profissional_atende_remoto(request, usuario.id) is False:
         itens = [p for p in itens if p.modalidade != "remoto"]
+    itens = [
+        p
+        for p in itens
+        if not (
+            p.cliente_id and contexto.bloqueios_usuario.existe_bloqueio(usuario.id, p.cliente_id)
+        )
+    ]
     if categoria_id:
         itens = [p for p in itens if p.categoria_id == categoria_id]
     if bairro:
@@ -1759,8 +1775,16 @@ def pedido_aberto(
         if pedido_id in recusados
         else pedido_visivel_ao_profissional(contexto, pedido_id, usuario.id)
     )
-    if achado is None or (
-        achado.modalidade == "remoto" and _profissional_atende_remoto(request, usuario.id) is False
+    if (
+        achado is None
+        or (
+            achado.modalidade == "remoto"
+            and _profissional_atende_remoto(request, usuario.id) is False
+        )
+        or (
+            achado.cliente_id
+            and contexto.bloqueios_usuario.existe_bloqueio(usuario.id, achado.cliente_id)
+        )
     ):
         raise HTTPException(404, "Pedido não encontrado.")
     orcamentos = contexto.orcamentos.do_pedido(achado.id)

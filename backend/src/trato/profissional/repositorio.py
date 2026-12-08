@@ -217,6 +217,7 @@ class FiltroBusca:
     categorias_texto: frozenset[str] = field(default_factory=frozenset)
     cidades_texto: frozenset[str] = field(default_factory=frozenset)
     excluir_usuario_id: str | None = None
+    excluir_usuario_ids: frozenset[str] = frozenset()
     limite: int = 20
     deslocamento: int = 0
     # Pesos do ranking (vêm da tabela `ranking_config`, lida pela rota).
@@ -407,6 +408,8 @@ class ProfissionaisEmMemoria:
             if p.status != "aprovado":
                 continue
             if filtro.excluir_usuario_id and p.usuario_id == filtro.excluir_usuario_id:
+                continue
+            if filtro.excluir_usuario_ids and p.usuario_id in filtro.excluir_usuario_ids:
                 continue
             if filtro.categoria_ids is not None and not filtro.categoria_ids & set(p.categorias):
                 continue

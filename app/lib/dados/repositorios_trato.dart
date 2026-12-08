@@ -12,6 +12,7 @@ import 'servico_cep.dart';
 import '../telas/recorrencias/modelos.dart';
 import 'servico_indicacoes_api.dart';
 import 'servico_recorrencias_api.dart';
+import 'servico_bloqueio_api.dart';
 import 'servico_conta_api.dart';
 import '../dispositivo/captura_check_in_dispositivo.dart';
 import '../dispositivo/servico_camera.dart';
@@ -22,6 +23,7 @@ import '../telas/disputa_acordo/pedidos_info.dart';
 import '../telas/pedidos/forca_maior.dart';
 import '../telas/pedidos/garantia_relato.dart';
 import '../telas/disputa_profissional/disputa.dart';
+import '../telas/lgpd/bloqueios.dart';
 import '../telas/lgpd/modelos.dart';
 import '../telas/mensagens/modelos.dart';
 import '../telas/nota_material/nota_material.dart';
@@ -66,6 +68,7 @@ class RepositoriosTrato {
     this.perfilPublico,
     this.primeirosPassos,
     this.privacidade,
+    this.bloqueios,
     this.conta,
     this.mei,
     this.indicacoes,
@@ -188,6 +191,7 @@ class RepositoriosTrato {
       perfilPublico: ServicoPerfilPublicoApi(api),
       primeirosPassos: ServicoPrimeirosPassosApi(api),
       privacidade: ServicoPrivacidadeApi(api),
+      bloqueios: ServicoBloqueioApi(api),
       conta: ServicoContaApi(api),
       mei: ServicoMeiApi(api),
       indicacoes: ServicoIndicacoesApi(api),
@@ -255,6 +259,7 @@ class RepositoriosTrato {
 
   /// Só no modo API; `null` = a rota segue com o serviço de demonstração.
   final ServicoAditivo? aditivo;
+  final ServicoBloqueio? bloqueios;
   final ServicoNotaMaterial? notaMaterial;
   final ServicoVerificacao? verificacao;
   final CapturaVerificacao? capturaVerificacao;

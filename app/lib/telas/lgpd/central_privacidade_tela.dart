@@ -18,6 +18,7 @@ class CentralPrivacidadeTela extends StatelessWidget {
     super.key,
     required this.servico,
     this.aoAbrirTermos,
+    this.aoAbrirBloqueados,
     this.aoContaExcluida,
     this.carregarExclusaoAgendada,
     this.aoCancelarExclusao,
@@ -34,6 +35,9 @@ class CentralPrivacidadeTela extends StatelessWidget {
   /// "Termos e políticas" (texto legal vem de fora).
   final VoidCallback? aoAbrirTermos;
 
+  /// Abre a lista "Pessoas bloqueadas" (nulo = não exibe o botão).
+  final VoidCallback? aoAbrirBloqueados;
+
   /// Chamado depois que o backend aceitou a exclusão: quem liga as rotas faz o logout.
   final VoidCallback? aoContaExcluida;
 
@@ -47,6 +51,7 @@ class CentralPrivacidadeTela extends StatelessWidget {
           servico: servico,
           itens: itens,
           aoAbrirTermos: aoAbrirTermos,
+          aoAbrirBloqueados: aoAbrirBloqueados,
           aoContaExcluida: aoContaExcluida,
           carregarExclusaoAgendada: carregarExclusaoAgendada,
           aoCancelarExclusao: aoCancelarExclusao,
@@ -61,6 +66,7 @@ class _Corpo extends StatefulWidget {
     required this.servico,
     required this.itens,
     this.aoAbrirTermos,
+    this.aoAbrirBloqueados,
     this.aoContaExcluida,
     this.carregarExclusaoAgendada,
     this.aoCancelarExclusao,
@@ -71,6 +77,7 @@ class _Corpo extends StatefulWidget {
   final ServicoPrivacidade servico;
   final List<Consentimento> itens;
   final VoidCallback? aoAbrirTermos;
+  final VoidCallback? aoAbrirBloqueados;
   final VoidCallback? aoContaExcluida;
 
   @override
@@ -238,7 +245,8 @@ class _CorpoState extends State<_Corpo> {
                   ),
                   subtitle: Text(
                     c.descricao,
-                    style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
+                    style:
+                        TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),
                   ),
                   value: _ativos[c.id]!,
                   onChanged: c.obrigatorio ? null : (v) => _alterar(c, v),
@@ -257,6 +265,15 @@ class _CorpoState extends State<_Corpo> {
             aoTocar: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => PedidosLgpdTela(servico: pedidos)),
             ),
+          ),
+          const SizedBox(height: EspacosTrato.x3),
+        ],
+        if (widget.aoAbrirBloqueados != null) ...[
+          BotaoSecundario(
+            key: const ValueKey('botao-pessoas-bloqueadas'),
+            texto: 'Pessoas bloqueadas',
+            icone: Icons.block_outlined,
+            aoTocar: widget.aoAbrirBloqueados,
           ),
           const SizedBox(height: EspacosTrato.x3),
         ],

@@ -48,6 +48,7 @@ from trato.config import obter_config
 from trato.pedidos.estados import Acao, Estado, Papel, Pedido
 from trato.persistencia.ausencias import AusenciasEmMemoria
 from trato.persistencia.avaliacoes_moderacao import ModeracaoAvaliacoesEmMemoria
+from trato.persistencia.bloqueios_usuario import BloqueiosUsuarioEmMemoria
 from trato.persistencia.cancelamentos import CancelamentosEmMemoria
 from trato.persistencia.chamados import ChamadosEmMemoria
 from trato.persistencia.checkout_sem_codigo import CheckoutSemCodigoEmMemoria
@@ -175,6 +176,8 @@ class Contexto:
     cancelamentos: Any = field(default_factory=lambda: CancelamentosEmMemoria())
     # Cliente ausente (`persistencia/ausencias.py`, Termos 7.6).
     ausencias: Any = field(default_factory=lambda: AusenciasEmMemoria())
+    # Bloqueio de usuários entre cliente e profissional (`persistencia/bloqueios_usuario.py`).
+    bloqueios_usuario: Any = field(default_factory=lambda: BloqueiosUsuarioEmMemoria())
     # Medidas de conta vigentes (`persistencia/medidas.py`).
     medidas: Any = field(default_factory=lambda: MedidasEmMemoria())
     # Contestações da ausência e vínculos de leitura de conversa (`persistencia/chamados.py`).

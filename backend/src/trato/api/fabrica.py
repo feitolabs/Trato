@@ -43,6 +43,7 @@ from trato.persistencia.app_extras import VerificacoesPostgres
 from trato.persistencia.auditoria import AuditoriaPostgres
 from trato.persistencia.ausencias import AusenciasPostgres
 from trato.persistencia.avaliacoes_moderacao import ModeracaoAvaliacoesPostgres
+from trato.persistencia.bloqueios_usuario import BloqueiosUsuarioPostgres
 from trato.persistencia.cancelamentos import CancelamentosPostgres
 from trato.persistencia.chamados import ChamadosPostgres
 from trato.persistencia.checkout_sem_codigo import CheckoutSemCodigoPostgres
@@ -175,6 +176,7 @@ def criar_contexto_postgres(
         recusas=RecusasPostgres(banco),
         cancelamentos=CancelamentosPostgres(banco),
         ausencias=AusenciasPostgres(banco),
+        bloqueios_usuario=BloqueiosUsuarioPostgres(banco),
         medidas=MedidasPostgres(banco),
         chamados=ChamadosPostgres(banco),
         sac=SacPostgres(banco),

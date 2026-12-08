@@ -18,6 +18,7 @@ from trato.api import (
     rotas_acessos,
     rotas_app,
     rotas_avaliacoes_moderacao,
+    rotas_bloqueios,
     rotas_cadastro,
     rotas_cep,
     rotas_config_publica,
@@ -80,6 +81,7 @@ def criar_router() -> APIRouter:
     roteador.include_router(rotas_config_publica.router_catalogo)
     roteador.include_router(rotas_app.router)
     roteador.include_router(rotas_avaliacoes_moderacao.router)
+    roteador.include_router(rotas_bloqueios.router)
     roteador.include_router(rotas_pedido_contrato.router)
     roteador.include_router(rotas_exclusividade.router)
     roteador.include_router(rotas_a_caminho.router)

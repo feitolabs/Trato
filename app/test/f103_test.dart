@@ -10,7 +10,10 @@ import 'package:http/testing.dart';
 import 'package:trato/dados/cliente_api.dart';
 import 'package:trato/dados/servicos_api.dart';
 import 'package:trato/dados/sessao.dart';
+import 'package:trato/dispositivo/abrir_link.dart';
+import 'package:trato/telas/auth/criar_conta_tela.dart';
 import 'package:trato/telas/comuns/textos_dos_termos.dart';
+import 'package:trato/telas/fluxo/rotas.dart';
 import 'package:trato/telas/legal/texto_legal_tela.dart';
 import 'package:trato/tema/tema.dart';
 
@@ -43,7 +46,9 @@ void main() {
     for (final id in ['dados_pedido', 'localizacao', 'avisos', 'politica_privacidade']) {
       await servico.alterarConsentimento(id, ativo: true);
     }
-    expect({for (final c in enviados) c['finalidade']: c['versao_texto']}, {
+    expect({
+      for (final c in enviados) c['finalidade']: c['versao_texto']
+    }, {
       'termos_de_uso': versaoDosTermos,
       'localizacao_no_servico': versaoDaPrivacidade,
       'comunicacoes_marketing': versaoDaPrivacidade,
@@ -52,14 +57,65 @@ void main() {
     expect(File('lib/dados/servicos_api.dart').readAsStringSync(), isNot(contains("'1.0'")));
   });
 
-  test('1. as versões batem com o texto de cada documento', () {
-    for (final t in TextoLegal.values) {
-      expect(File(t.arquivo).readAsStringSync(), contains('**Versão ${t.versao} —'),
-          reason: t.arquivo);
-    }
+  test('1. versão dos Termos bate com o texto local e Política 1.2 aponta para a URL pública', () {
+    expect(
+      File(TextoLegal.termos.arquivo).readAsStringSync(),
+      contains('**Versão ${TextoLegal.termos.versao} —'),
+      reason: TextoLegal.termos.arquivo,
+    );
+    expect(versaoDosTermos, '1.1');
+    expect(versaoDaPrivacidade, '1.2');
+    expect(urlDaPolitica, 'https://trato-legal.vercel.app/privacidade');
   });
 
-  for (final texto in TextoLegal.values) {
+  testWidgets('1b. Política de privacidade abre via abrirLink com aviso em caso de falha',
+      (t) async {
+    Uri? aberto;
+    var deveAbrir = true;
+    final original = abrirLink;
+    abrirLink = (uri) async {
+      aberto = uri;
+      return deveAbrir;
+    };
+    addTearDown(() => abrirLink = original);
+
+    await _janela(t, const Size(390, 844), 1.0);
+    await t.pumpWidget(MaterialApp(
+      theme: TemaTrato.claro,
+      home: Builder(
+        builder: (ctx) => Scaffold(
+          body: Column(
+            children: [
+              ElevatedButton(
+                onPressed: () => RotasTrato.abrirTextoLegal(ctx, TextoLegal.privacidade),
+                child: const Text('Abrir política'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).push(
+                  MaterialPageRoute<void>(builder: (_) => const CriarContaTela()),
+                ),
+                child: const Text('Criar conta'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+
+    // Via RotasTrato.abrirTextoLegal: sucesso abre a URL pública.
+    await t.tap(find.text('Abrir política'));
+    await t.pumpAndSettle();
+    expect(aberto, Uri.parse(urlDaPolitica));
+
+    // Via RotasTrato.abrirTextoLegal: falha mostra aviso com a URL.
+    deveAbrir = false;
+    await t.tap(find.text('Abrir política'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Não foi possível abrir a Política de privacidade'), findsOneWidget);
+  });
+
+  // Termos de uso continua local no app (Política v1.2 abre em página pública externa).
+  for (final texto in [TextoLegal.termos]) {
     for (final tamanho in _tamanhos) {
       for (final fonte in _fontes) {
         final r = '${texto.name} ${tamanho.width.toInt()}x${tamanho.height.toInt()} x$fonte';

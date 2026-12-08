@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../auth/servico_auth.dart';
 import '../../componentes/componentes.dart';
+import '../../dispositivo/abrir_link.dart';
 import '../../tema/tema.dart';
+import '../comuns/textos_dos_termos.dart';
 import '../legal/texto_legal_tela.dart';
 import '../onboarding/escolha_perfil_tela.dart';
 import '../comuns/desconto_moedas.dart';
@@ -81,9 +83,26 @@ class _CriarContaTelaState extends State<CriarContaTela> {
     super.dispose();
   }
 
-  void _abrirTexto(TextoLegal texto) => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => TextoLegalTela.de(texto)),
-      );
+  Future<void> _abrirTexto(TextoLegal texto) async {
+    if (texto == TextoLegal.privacidade) {
+      final abriu = await abrirLink(Uri.parse(urlDaPolitica));
+      if (!abriu && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não foi possível abrir a Política de privacidade agora. Acesse $urlDaPolitica',
+              ),
+            ),
+          );
+      }
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => TextoLegalTela.de(texto)),
+    );
+  }
 
   String? _erro(String? Function() validar) => _tentou ? validar() : null;
 
