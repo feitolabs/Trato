@@ -934,3 +934,97 @@ def test_entrega_remota_recusa_formatos_invalidos_acima_10mb_mais_de_10_e_posse(
         headers=cab("t-prof"),
     )
     assert r_10.status_code == 200 and r_10.json()["estado"] == "em_confirmacao", r_10.text
+
+
+# --- BE-PERGUNTAS-REMOTO: dispensar tipo de imóvel e obra/gás no remoto -----------------------
+
+
+def test_perguntas_imovel_e_obra_gas_dispensadas_no_remoto_mas_exigidas_no_presencial(
+    e2, monkeypatch
+):
+    from trato.api.repositorios import PerguntaCategoria
+
+    monkeypatch.setenv("TRATO_REMOTO_LIGADO", "true")
+    _preparar_catalogo(e2)
+    e2.amb.contexto.pedidos.perguntas["cat-aulas"] = [
+        PerguntaCategoria("q-obj", "Qual é o objetivo da aula?", "texto", (), True),
+        PerguntaCategoria(
+            "q-imovel",
+            "Qual é o tipo de imóvel?",
+            "escolha_unica",
+            ("Apartamento", "Casa", "Comércio pequeno"),
+            True,
+        ),
+        PerguntaCategoria(
+            "q-obra",
+            "O serviço envolve obra estrutural ou instalação de gás?",
+            "sim_nao",
+            (),
+            True,
+        ),
+    ]
+
+    # 1. Remoto respondendo só a pergunta geral (sem imóvel nem obra/gás) -> 201
+    r_rem_ok = e2.amb.cliente.post(
+        "/v1/pedidos",
+        json=_corpo_remoto(respostas=[{"pergunta_id": "q-obj", "resposta": "Aprender acordes"}]),
+        headers=cab("t-cliente"),
+    )
+    assert r_rem_ok.status_code == 201, r_rem_ok.text
+
+    # 2. Remoto sem responder a outra pergunta obrigatória -> 422
+    r_rem_falta = e2.amb.cliente.post(
+        "/v1/pedidos",
+        json=_corpo_remoto(respostas=[]),
+        headers=cab("t-cliente"),
+    )
+    assert r_rem_falta.status_code == 422 and "objetivo" in r_rem_falta.json()["detail"].lower()
+
+    # 3. Presencial sem tipo de imóvel -> 422
+    r_pres_sem_imovel = e2.amb.cliente.post(
+        "/v1/pedidos",
+        json=_corpo_remoto(
+            modalidade="presencial",
+            endereco=ENDERECO,
+            respostas=[
+                {"pergunta_id": "q-obj", "resposta": "Aula em casa"},
+                {"pergunta_id": "q-obra", "resposta": "nao"},
+            ],
+        ),
+        headers=cab("t-cliente"),
+    )
+    assert (
+        r_pres_sem_imovel.status_code == 422
+        and "imóvel" in r_pres_sem_imovel.json()["detail"].lower()
+    )
+
+    # 4. Presencial sem obra/gás -> 422
+    r_pres_sem_obra = e2.amb.cliente.post(
+        "/v1/pedidos",
+        json=_corpo_remoto(
+            modalidade="presencial",
+            endereco=ENDERECO,
+            respostas=[
+                {"pergunta_id": "q-obj", "resposta": "Aula em casa"},
+                {"pergunta_id": "q-imovel", "resposta": "Casa"},
+            ],
+        ),
+        headers=cab("t-cliente"),
+    )
+    assert r_pres_sem_obra.status_code == 422 and "obra" in r_pres_sem_obra.json()["detail"].lower()
+
+    # 5. Presencial respondendo todas -> 201
+    r_pres_ok = e2.amb.cliente.post(
+        "/v1/pedidos",
+        json=_corpo_remoto(
+            modalidade="presencial",
+            endereco=ENDERECO,
+            respostas=[
+                {"pergunta_id": "q-obj", "resposta": "Aula em casa"},
+                {"pergunta_id": "q-imovel", "resposta": "Casa"},
+                {"pergunta_id": "q-obra", "resposta": "nao"},
+            ],
+        ),
+        headers=cab("t-cliente"),
+    )
+    assert r_pres_ok.status_code == 201, r_pres_ok.text

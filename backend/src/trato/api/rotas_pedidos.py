@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import unicodedata
 import uuid
 from dataclasses import asdict, replace
 from datetime import timedelta
@@ -238,17 +239,32 @@ def _vazia(resposta: Any) -> bool:
     return False
 
 
+def _normalizar_pergunta(texto: str) -> str:
+    sem_acento = "".join(
+        c for c in unicodedata.normalize("NFD", texto or "") if unicodedata.category(c) != "Mn"
+    )
+    return " ".join(sem_acento.casefold().split())
+
+
+def pergunta_so_presencial(texto: str) -> bool:
+    """Perguntas da migration 20261206130000 que só fazem sentido no presencial:
+    'Qual é o tipo de imóvel?' e 'O serviço envolve obra estrutural ou instalação de gás?'."""
+    norm = _normalizar_pergunta(texto)
+    return "tipo de imovel" in norm or "obra estrutural" in norm or "instalacao de gas" in norm
+
+
 def _exigir_respostas(dados: Any, contexto: Contexto) -> None:
     """Perguntas obrigatórias da categoria respondidas, e escolhas dentro das opções."""
     ler = getattr(contexto.pedidos, "perguntas_da_categoria", None)
     perguntas = ler(dados.categoria_id) if ler else []
     if not perguntas:
         return
+    remoto = getattr(dados, "modalidade", "presencial") == "remoto"
     respostas = {r.pergunta_id: r.resposta for r in dados.respostas}
     for q in perguntas:
         r = respostas.get(q.id)
         if _vazia(r):
-            if q.obrigatoria:
+            if q.obrigatoria and not (remoto and pergunta_so_presencial(q.texto)):
                 raise HTTPException(422, f"Responda: {q.texto}")
             continue
         if q.tipo == "escolha_unica" and q.opcoes and r not in q.opcoes:

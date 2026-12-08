@@ -92,11 +92,25 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
   String? _erroPergunta(PerguntaPedido q) =>
       _tentou && q.obrigatoria && !_respondida(q) ? 'Responda esta pergunta.' : null;
 
-  bool get _perguntasOk =>
-      widget.formulario.perguntas.every((q) => !q.obrigatoria || _respondida(q));
+  /// Perguntas que só fazem sentido no presencial (tipo de imóvel e obra estrutural/gás).
+  static bool _somentePresencial(PerguntaPedido q) {
+    final t = normalizarTextoBusca(q.texto);
+    if (t.contains('tipo de imovel')) return true;
+    if (t.contains('obra estrutural') || t.contains('instalacao de gas')) return true;
+    return false;
+  }
+
+  List<PerguntaPedido> get _perguntasVisiveis => _remoto
+      ? [
+          for (final q in widget.formulario.perguntas)
+            if (!_somentePresencial(q)) q,
+        ]
+      : widget.formulario.perguntas;
+
+  bool get _perguntasOk => _perguntasVisiveis.every((q) => !q.obrigatoria || _respondida(q));
 
   Map<String, Object> get _respostasParaEnviar => {
-        for (final q in widget.formulario.perguntas)
+        for (final q in _perguntasVisiveis)
           if (_respondida(q))
             q.id: q.tipo == 'texto' ? _textos[q.id]!.text.trim() : _respostas[q.id]!,
       };
@@ -388,7 +402,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
         faltaEndereco) {
       focarPrimeiroErro([
         if (_temPerguntas)
-          for (final q in widget.formulario.perguntas)
+          for (final q in _perguntasVisiveis)
             if (q.obrigatoria)
               EntradaCampoErro(key: _keyPerguntas[q.id]!, temErro: () => !_respondida(q)),
         if (!_temPerguntas) EntradaCampoErro(key: _keyServicos, temErro: () => _servicos.isEmpty),
@@ -560,7 +574,7 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
           const SizedBox(height: EspacosTrato.x4),
         ],
         if (_temPerguntas)
-          for (final q in f.perguntas) ...[
+          for (final q in _perguntasVisiveis) ...[
             KeyedSubtree(
               key: _keyPerguntas[q.id],
               child: _PerguntaCategoria(

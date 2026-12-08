@@ -165,6 +165,94 @@ void main() {
       expect(enviado!.endereco, isNull);
       expect(enviado!.cidadeId, 'cid-div');
     });
+
+    testWidgets(
+        'remoto esconde e não exige perguntas de tipo de imóvel e obra/gás; presencial mantém',
+        (t) async {
+      ConfigPublica.atual = const ConfigPublica(remotoLigado: true);
+      RascunhoPedido? enviado;
+      const perguntas = [
+        PerguntaPedido(
+          id: 'p-desc',
+          texto: 'Descreva o que precisa ser feito.',
+          tipo: 'texto',
+          obrigatoria: true,
+        ),
+        PerguntaPedido(
+          id: 'p-imovel',
+          texto: 'Qual é o tipo de imóvel?',
+          tipo: 'escolha_unica',
+          opcoes: ['Apartamento', 'Casa', 'Comércio pequeno'],
+          obrigatoria: true,
+        ),
+        PerguntaPedido(
+          id: 'p-urgente',
+          texto: 'O serviço é urgente (hoje ou amanhã)?',
+          tipo: 'sim_nao',
+          obrigatoria: false,
+        ),
+        PerguntaPedido(
+          id: 'p-gas',
+          texto: 'O serviço envolve obra estrutural ou instalação de gás?',
+          tipo: 'sim_nao',
+          obrigatoria: true,
+        ),
+      ];
+      const form = FormularioPedido(
+        categoria: 'Consultoria',
+        categoriaId: 'cat-1',
+        icone: Icons.support_agent_outlined,
+        servicos: [],
+        servicosIniciais: {},
+        perguntaQuantidade: '',
+        dicaQuantidade: '',
+        quantidadeInicial: 1,
+        perguntaVoltagem: '',
+        voltagens: [],
+        voltagemInicial: '',
+        descricaoInicial: 'Ajuda com planilha',
+        fotos: [],
+        prazos: [],
+        faixas: [FaixaPreco(minimoCentavos: 10000, maximoCentavos: 20000)],
+        endereco: 'Belo Horizonte',
+        avisoEndereco: 'Apenas cidade',
+        avisoPrazo: 'Prazo',
+        cidades: [CidadeOpcao(id: 'cid-bh', nome: 'Belo Horizonte', uf: 'MG')],
+        aceitaRemoto: true,
+        perguntas: perguntas,
+      );
+
+      await _abrir(
+        t,
+        NovoPedidoTela(formulario: form, aoEnviar: (r) => enviado = r),
+      );
+
+      // No presencial, as duas perguntas aparecem normalmente.
+      expect(find.byKey(const ValueKey('pergunta-p-imovel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pergunta-p-gas')), findsOneWidget);
+
+      // Ao trocar para Remoto, as duas somem e não bloqueiam o envio.
+      await _tocar(t, find.byKey(const ValueKey('modalidade-remoto')));
+      expect(find.byKey(const ValueKey('pergunta-p-imovel')), findsNothing);
+      expect(find.byKey(const ValueKey('pergunta-p-gas')), findsNothing);
+      expect(find.byKey(const ValueKey('pergunta-p-desc')), findsOneWidget);
+
+      await t.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('pergunta-p-desc')),
+          matching: find.byType(TextField),
+        ),
+        'Revisar relatório mensal',
+      );
+      await t.pumpAndSettle();
+
+      await _tocar(t, find.text('Enviar pedido'));
+      expect(enviado, isNotNull);
+      expect(enviado!.modalidade, Modalidade.remoto);
+      expect(enviado!.respostas.containsKey('p-desc'), isTrue);
+      expect(enviado!.respostas.containsKey('p-imovel'), isFalse);
+      expect(enviado!.respostas.containsKey('p-gas'), isFalse);
+    });
   });
 
   group('2. Profissional — Atendo remoto', () {
