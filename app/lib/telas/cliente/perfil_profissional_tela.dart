@@ -6,7 +6,9 @@ import '../../componentes/componentes.dart';
 import '../../tema/tema.dart';
 import '../comuns/denuncia_folha.dart' show MenuDenunciar;
 import '../pedido_novo/pecas_pedido.dart' show AvisoInfo;
+import '../../dados/catalogo_grupos.dart';
 import 'avatar_de_usuario.dart';
+import 'servicos_agrupados.dart';
 import 'chips_categorias.dart';
 import 'avatar_iniciais.dart' show SeloVerificacao;
 import 'cartao_avaliacao.dart';
@@ -30,6 +32,7 @@ class PerfilProfissionalTela extends StatelessWidget {
     this.aoBloquear,
     this.bloqueado,
     this.aoDesbloquear,
+    this.carregarGrupos,
   }) : assert(profissional.detalhe != null);
 
   /// Denunciar o perfil. Fica de fora quando é o próprio perfil de quem está vendo.
@@ -41,6 +44,9 @@ class PerfilProfissionalTela extends StatelessWidget {
   /// Verdadeiro quando quem vê já bloqueou esta pessoa (vem de GET /v1/bloqueios).
   final ValueListenable<bool>? bloqueado;
   final VoidCallback? aoDesbloquear;
+
+  /// Catálogo em níveis, para agrupar os serviços por categoria. Nulo = lista simples.
+  final Future<List<GrupoCatalogo>> Function()? carregarGrupos;
 
   final Profissional profissional;
   final ValueChanged<Profissional>? aoPedirOrcamento;
@@ -190,18 +196,7 @@ class PerfilProfissionalTela extends StatelessWidget {
                   const SizedBox(height: EspacosTrato.x6),
                   Text('Serviços', style: TipografiaTrato.titulo),
                   const SizedBox(height: EspacosTrato.x3),
-                  Wrap(
-                    spacing: EspacosTrato.x2,
-                    runSpacing: EspacosTrato.x2,
-                    children: [
-                      for (final servico in d.servicos)
-                        Chip(
-                          label: Text(servico, style: TipografiaTrato.corpoPequeno),
-                          backgroundColor: context.cores.superficie,
-                          side: BorderSide(color: context.cores.borda),
-                        ),
-                    ],
-                  ),
+                  ServicosAgrupados(servicos: d.servicos, carregarGrupos: carregarGrupos),
                 ],
                 const SizedBox(height: EspacosTrato.x6),
                 Text('Verificações', style: TipografiaTrato.titulo),

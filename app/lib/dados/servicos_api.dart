@@ -710,6 +710,7 @@ class ServicoCadastroProfissionalApi implements ServicoCadastroProfissional {
     return OpcoesCadastro(
       categorias: categoriasOrdenadas,
       porGrupo: grupos.isNotEmpty,
+      servicosPorCategoria: {for (final g in grupos) g.nome: g.servicos.length},
       comRegistro: {
         for (final g in grupos)
           if (g.exigeRegistro) g.nome,

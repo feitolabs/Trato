@@ -100,6 +100,15 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
 
   /// Só ajuda a pessoa: quem decide o limite de categorias é o servidor.
   static const _maxCategorias = 10;
+
+  /// Categorias (nível 1) marcadas e, junto, quantos serviços (nível 2) elas reúnem.
+  String _contadorPorGrupo() {
+    final servicos = [
+      for (final c in _categorias) widget.opcoes.servicosPorCategoria[c] ?? 0,
+    ].fold<int>(0, (a, b) => a + b);
+    final base = 'Categorias escolhidas: ${_categorias.length}';
+    return servicos == 0 ? base : '$base · $servicos ${servicos == 1 ? 'serviço' : 'serviços'}';
+  }
   static const _limiteSemBusca = 30;
   final _buscaCategoria = TextEditingController();
   String? _avisoLimite;
@@ -581,7 +590,7 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         ],
         Text(
           widget.opcoes.porGrupo
-              ? 'Categorias escolhidas: ${_categorias.length}'
+              ? _contadorPorGrupo()
               : '${_categorias.length} de $_maxCategorias categorias escolhidas',
           key: const Key('contador-categorias'),
           style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.textoSecundario),

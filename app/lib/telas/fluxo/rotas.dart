@@ -923,6 +923,7 @@ abstract final class RotasTrato {
             final bloq = perfil.id == null || ehProprio ? null : _estadoDoBloqueio(perfil.id!);
             return PerfilProfissionalTela(
               profissional: perfil,
+              carregarGrupos: _carregadorDeGrupos(),
               bloqueado: bloq,
               aoDesbloquear: bloq == null
                   ? null

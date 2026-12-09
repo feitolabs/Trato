@@ -12,10 +12,14 @@ class OpcoesCadastro {
     this.cidades = const [],
     this.porGrupo = false,
     this.comRegistro = const {},
+    this.servicosPorCategoria = const {},
   });
 
   /// Categorias com algum serviço regulado (mostram o aviso de registro).
   final Set<String> comRegistro;
+
+  /// Quantos serviços tem cada categoria (nome -> total), só com o catálogo em níveis.
+  final Map<String, int> servicosPorCategoria;
 
   /// [categorias] são categorias inteiras (catálogo em níveis), não serviços avulsos.
   final bool porGrupo;
