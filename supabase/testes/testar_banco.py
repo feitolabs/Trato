@@ -915,6 +915,19 @@ def seguranca_global(b):
     verifica("somente tabelas de uso exclusivo do backend ficam sem policy de leitura (lista conferida em 06/12/2026)",
              set(sem_pol) == TABELAS_SO_BACKEND, str(sorted(set(sem_pol) ^ TABELAS_SO_BACKEND)))
     # (as 2 primeiras são do agendador/push, só do backend; verificacao_documentos virou só-backend no fix de acesso, A8)
+    # privado.confirmacao_auth (20261208040000): só booleanos, só service_role
+    um_so, sem = str(uuid.uuid4()), str(uuid.uuid4())
+    b.exec("insert into auth.users(id, email_confirmed_at) values (%s, now()), (%s, null)", (um_so, sem))
+    sql_conf = "select email_confirmado, telefone_confirmado from privado.confirmacao_auth(%s)"
+    for uid_conf, esperado in ((um_so, (True, False)), (sem, (False, False))):
+        r = b.tenta(None, sql_conf, (uid_conf,), papel="service_role")
+        verifica(f"confirmacao_auth: service_role recebe {esperado}", r[0] != "erro" and [tuple(x) for x in r[1]] == [esperado], str(r))
+    r = b.tenta(None, sql_conf, (str(uuid.uuid4()),), papel="service_role")
+    verifica("confirmacao_auth: conta inexistente não devolve linha", r[0] != "erro" and not r[1], str(r))
+    for papel_conf in ("anon", "authenticated"):
+        verifica(f"confirmacao_auth: {papel_conf} não executa",
+                 b.tenta(None, sql_conf, (um_so,), papel=papel_conf)[0] == "erro")
+    b.exec("delete from auth.users where id in (%s, %s)", (um_so, sem))
     sd = b.exec("""select n.nspname||'.'||p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
                     where n.nspname in ('public','privado') and p.prosecdef
                       and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c

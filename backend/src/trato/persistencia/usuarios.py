@@ -6,12 +6,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from trato.api.auth import PapelUsuario
 from trato.api.repositorios_app import PerfilDetalhe
+from trato.persistencia.auditoria import registrar_na_transacao
 from trato.persistencia.comum import como_uuid
 from trato.persistencia.conexao import Banco
-from trato.persistencia.erros import DadosInvalidos
+from trato.persistencia.erros import DadosInvalidos, Duplicado
 from trato.profissional.nota import SQL_PUBLICADA
 
 STATUS_QUE_ENTRAM = ("ativo", "restrito")
@@ -34,6 +36,89 @@ class PerfilUsuario:
     status: str
     papel: PapelUsuario
     criado_em: datetime | None = None
+
+
+CPF_EM_USO = "Este CPF já está cadastrado em outra conta."
+CELULAR_EM_USO = (
+    "Este celular já está em uso em outra conta. Entre nessa conta ou informe outro número."
+)
+
+
+def _conta_abandonada(con: Any, usuario_id: str) -> bool:
+    """Cadastro que ficou pela metade (ex.: e-mail digitado errado): nunca entrou, e-mail e
+    celular não confirmados no auth, ativa, sem perfil profissional, equipe ou cadastro no
+    pagamento. Na dúvida (inclusive sem as funções no banco), não é."""
+    tem = con.execute(
+        "select to_regprocedure('privado.contas_auth(uuid[])') is not null "
+        "and to_regprocedure('privado.confirmacao_auth(uuid)') is not null as tem"
+    ).fetchone()
+    if not tem["tem"]:
+        return False
+    confirmou = con.execute(
+        "select email_confirmado, telefone_confirmado from privado.confirmacao_auth(%s::uuid)",
+        (usuario_id,),
+    ).fetchone()
+    if (
+        confirmou is None
+        or confirmou["email_confirmado"] is not False
+        or confirmou["telefone_confirmado"] is not False
+    ):
+        return False
+    conta = con.execute(
+        "select ultimo_acesso from privado.contas_auth(%s::uuid[])", ([usuario_id],)
+    ).fetchone()
+    if conta is None or conta["ultimo_acesso"] is not None:
+        return False
+    livre = con.execute(
+        "select 1 from public.usuarios u join public.usuarios_privados p on p.usuario_id = u.id "
+        "where u.id = %s and u.status = 'ativo' "
+        "and p.telefone_confirmado_em is null and p.email_confirmado_em is null "
+        "and p.stripe_customer_id is null and p.stripe_account_id is null "
+        "and not exists (select 1 from public.equipe e where e.usuario_id = u.id) "
+        "and not exists (select 1 from public.perfis_profissional f where f.usuario_id = u.id)",
+        (usuario_id,),
+    ).fetchone()
+    return livre is not None
+
+
+def _tomar_de_conta_abandonada(
+    con: Any, usuario_id: str, cpf: str | None, telefone: str | None
+) -> None:
+    """CPF e celular que a pessoa ainda não tem: se estão numa conta abandonada, saem dela
+    (a conta fica); numa conta de verdade, `Duplicado` sem dizer de quem. Mesma transação da
+    gravação: se algo falhar depois, nada é retirado."""
+    proprio = con.execute(
+        "select cpf, telefone from public.usuarios_privados where usuario_id = %s", (usuario_id,)
+    ).fetchone()
+    campos = (("cpf", cpf, CPF_EM_USO), ("telefone", telefone, CELULAR_EM_USO))
+    for coluna, valor, recusa in campos:
+        if not valor or (proprio and proprio[coluna]):
+            continue
+        dono = con.execute(
+            f"select usuario_id from public.usuarios_privados "  # noqa: S608 - coluna fixa
+            f"where {coluna} = %s and usuario_id <> %s for update",
+            (valor, usuario_id),
+        ).fetchone()
+        if dono is None:
+            continue
+        antigo = str(dono["usuario_id"])
+        if not _conta_abandonada(con, antigo):
+            raise Duplicado(recusa)
+        con.execute(
+            f"update public.usuarios_privados set {coluna} = null "  # noqa: S608 - coluna fixa
+            "where usuario_id = %s",
+            (antigo,),
+        )
+        registrar_na_transacao(  # mesma transação; o valor retirado nunca vai para a trilha
+            con,
+            ator_id=None,
+            ator_tipo="sistema",
+            acao="cadastro.dado_retirado_de_conta_abandonada",
+            entidade="usuarios",
+            entidade_id=antigo,
+            depois={"campo": coluna, "novo_usuario_id": usuario_id},
+            motivo="Conta nunca confirmada nem usada; dado informado em novo cadastro.",
+        )
 
 
 class UsuariosPostgres:
@@ -59,12 +144,12 @@ class UsuariosPostgres:
         return self.perfil(usuario_id)
 
     def cpf_disponivel(self, cpf: str) -> bool:
-        """Verdadeiro se nenhuma conta tem esse CPF (comparação com os 11 dígitos)."""
+        """Verdadeiro se nenhuma conta em uso tem esse CPF (comparação com os 11 dígitos)."""
         with self._banco.transacao() as con:
             achado = con.execute(
-                "select 1 from public.usuarios_privados where cpf = %s limit 1", (cpf,)
+                "select usuario_id from public.usuarios_privados where cpf = %s limit 1", (cpf,)
             ).fetchone()
-        return achado is None
+            return achado is None or _conta_abandonada(con, str(achado["usuario_id"]))
 
     def cpf_do_usuario(self, usuario_id: str) -> str | None:
         """CPF (11 dígitos) da própria conta, só para documento emitido ao dono (extrato)."""
@@ -104,6 +189,7 @@ class UsuariosPostgres:
         if achado is None:
             raise DadosInvalidos("Usuário inválido.")
         with self._banco.transacao() as con:
+            _tomar_de_conta_abandonada(con, achado, cpf, telefone)
             criada = con.execute(
                 "insert into public.usuarios_privados "
                 "(usuario_id, cpf, telefone, data_nascimento) "

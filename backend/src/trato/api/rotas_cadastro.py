@@ -141,10 +141,16 @@ def vincular_cadastro(
         corpo.usuario_id, corpo.email, contexto.agora(), janela
     ):
         return Response(status_code=204)
-    try:
-        contexto.usuarios.vincular_cadastro(*dados, cpf, corpo.telefone, corpo.data_nascimento)
-    except Duplicado:  # CPF de outra conta: sem login a resposta não conta isso
-        contexto.usuarios.vincular_cadastro(*dados, None, corpo.telefone, corpo.data_nascimento)
+    # Sem login a resposta não conta que CPF ou celular é de outra conta: grava o que der.
+    tel = corpo.telefone
+    for tentativa_cpf, tentativa_tel in ((cpf, tel), (None, tel), (cpf, None), (None, None)):
+        try:
+            contexto.usuarios.vincular_cadastro(
+                *dados, tentativa_cpf, tentativa_tel, corpo.data_nascimento
+            )
+            break
+        except Duplicado:
+            continue
     return Response(status_code=204)
 
 

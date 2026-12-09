@@ -128,6 +128,8 @@ def test_dados_privados_so_uma_vez_e_cpf_de_outro_e_recusado(cenario):
     cpf = f"9{uuid.uuid4().int % 10**10:010d}"
     assert c.contexto.usuarios.cpf_disponivel(cpf) is True
     assert c.contexto.usuarios.registrar_dados_privados(a, cpf, None) is True
+    with c.local.admin() as con:  # conta em uso (quem nunca entrou não segura o CPF)
+        con.execute("update auth.users set last_sign_in_at = now() where id = %s", (a,))
     assert c.contexto.usuarios.cpf_disponivel(cpf) is False
     assert c.contexto.usuarios.registrar_dados_privados(a, cpf, None) is False  # idempotente
     with pytest.raises(Duplicado):

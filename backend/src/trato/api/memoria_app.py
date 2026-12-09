@@ -129,6 +129,7 @@ class UsuariosEmMemoria:
         self.status_perfis: dict[str, str] = {}  # testes: recusado/suspenso (padrão em_analise)
         self.nascimentos: dict[str, date] = {}
         self.acessos: set[str] = set()  # contas que já entraram (`last_sign_in_at`)
+        self.confirmados: set[str] = set()  # e-mail ou celular confirmado no auth
         self.criadas_em: dict[str, datetime] = {}
 
     def adicionar(self, perfil: PerfilDetalhe) -> None:
@@ -173,8 +174,17 @@ class UsuariosEmMemoria:
             return None
         return self.status_perfis.get(usuario_id, "em_analise")
 
+    def _abandonada(self, usuario_id: str) -> bool:
+        """Cadastro que nunca confirmou nem entrou (mesma regra do Postgres)."""
+        return (
+            usuario_id in self.emails
+            and usuario_id not in self.acessos
+            and usuario_id not in self.confirmados
+            and usuario_id not in self.profissionais
+        )
+
     def cpf_disponivel(self, cpf: str) -> bool:
-        return cpf not in self._cpfs
+        return cpf not in self._cpfs or self._abandonada(self._cpfs[cpf])
 
     def tem_cpf(self, usuario_id: str) -> bool:
         return usuario_id in self._cpfs.values()
@@ -195,7 +205,10 @@ class UsuariosEmMemoria:
         if cpf is not None:
             dono = self._cpfs.get(cpf)
             if dono is not None and dono != usuario_id:
-                raise Duplicado("Este CPF já está cadastrado em outra conta.")
+                if not self._abandonada(dono) or self.tem_cpf(usuario_id):
+                    raise Duplicado("Este CPF já está cadastrado em outra conta.")
+                del self._cpfs[cpf]
+                dono = None
             if dono != usuario_id and usuario_id not in self._cpfs.values():
                 self._cpfs[cpf] = usuario_id
                 novo = True
@@ -203,7 +216,13 @@ class UsuariosEmMemoria:
             digitos_tel = "".join(c for c in telefone if c.isdigit())
             if digitos_tel.startswith("55") and len(digitos_tel) in (12, 13):
                 digitos_tel = digitos_tel[2:]
-            if digitos_tel:
+            if digitos_tel and usuario_id not in self._telefones.values():
+                dono = self._telefones.get(digitos_tel)
+                if dono is not None and not self._abandonada(dono):
+                    raise Duplicado(
+                        "Este celular já está em uso em outra conta. "
+                        "Entre nessa conta ou informe outro número."
+                    )
                 self._telefones[digitos_tel] = usuario_id
         return novo
 

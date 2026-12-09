@@ -77,6 +77,8 @@ class BancoLocal:
             con.execute(
                 "alter table auth.users add column if not exists last_sign_in_at timestamptz"
             )
+            for coluna in ("email_confirmed_at", "phone_confirmed_at"):
+                con.execute(f"alter table auth.users add column if not exists {coluna} timestamptz")
             con.execute(ref["PADROES"]["real"])
             for arquivo in sorted((RAIZ / "supabase" / "migrations").glob("*.sql")):
                 if not any(chave in arquivo.name for chave in MIGRATIONS):
@@ -166,6 +168,7 @@ class BancoLocal:
                 "*presencas_checkin_exige_codigo.sql",
                 "*fundadores_e_destaque.sql",
                 "*catalogo_3_niveis.sql",
+                "*confirmacao_auth.sql",
             ):
                 if padrao in self.pular:
                     continue
