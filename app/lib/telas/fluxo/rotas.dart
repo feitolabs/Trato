@@ -920,8 +920,17 @@ abstract final class RotasTrato {
           construir: (context, perfil) {
             final meuId = ServicoAuthPadrao.atual.sessaoAtual?.id;
             final ehProprio = meuId != null && perfil.id == meuId;
+            final bloq = perfil.id == null || ehProprio ? null : _estadoDoBloqueio(perfil.id!);
             return PerfilProfissionalTela(
               profissional: perfil,
+              bloqueado: bloq,
+              aoDesbloquear: bloq == null
+                  ? null
+                  : () async {
+                      if (await desbloquearUsuario(context, usuarioId: perfil.id!)) {
+                        bloq.value = false;
+                      }
+                    },
               aoPedirOrcamento: ehProprio ? null : (x) => _pedirOrcamentoA(context, x),
               aoVerAvaliacoes: (x) => _abrir<void>(
                 context,
@@ -939,7 +948,11 @@ abstract final class RotasTrato {
                   : () => denunciar(context, alvoTipo: 'perfil', denunciadoId: perfil.id!),
               aoBloquear: perfil.id == null || ehProprio
                   ? null
-                  : () => bloquearUsuario(context, usuarioId: perfil.id!, nome: perfil.nome),
+                  : () async {
+                      if (await bloquearUsuario(context, usuarioId: perfil.id!, nome: perfil.nome)) {
+                        bloq?.value = true;
+                      }
+                    },
             );
           },
         ),
@@ -1104,19 +1117,21 @@ abstract final class RotasTrato {
 
   /// Bloqueia uma pessoa após confirmação explícita (`POST /v1/bloqueios`).
   /// Não cancela serviços já contratados — só impede mensagens, novos orçamentos e convites diretos.
-  static Future<void> bloquearUsuario(
+  /// Devolve `true` se bloqueou.
+  static Future<bool> bloquearUsuario(
     BuildContext context, {
     required String usuarioId,
     String? nome,
   }) async {
     final confirmou = await confirmarBloqueio(context, nome: nome);
-    if (confirmou != true || !context.mounted) return;
+    if (confirmou != true || !context.mounted) return false;
     try {
       await _bloqueios.bloquear(usuarioId);
       pedidosMudaram.value++;
       if (context.mounted) _avisoSimples(context, 'Pessoa bloqueada.');
+      return true;
     } on ErroTrato catch (e) {
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       if (e.codigoHttp == 503) {
         _avisoSimples(context, textoBloqueioIndisponivel);
       } else {
@@ -1125,6 +1140,38 @@ abstract final class RotasTrato {
     } on Object catch (e) {
       if (context.mounted) _aviso(context, e);
     }
+    return false;
+  }
+
+  /// Desbloqueia direto (`DELETE /v1/bloqueios/{id}`). Devolve `true` se desbloqueou.
+  static Future<bool> desbloquearUsuario(
+    BuildContext context, {
+    required String usuarioId,
+  }) async {
+    try {
+      await _bloqueios.desbloquear(usuarioId);
+      pedidosMudaram.value++;
+      if (context.mounted) _avisoSimples(context, 'Pessoa desbloqueada.');
+      return true;
+    } on Object catch (e) {
+      if (context.mounted) _aviso(context, e);
+      return false;
+    }
+  }
+
+  /// Se quem vê já bloqueou [usuarioId], conforme `GET /v1/bloqueios`. Começa em falso e muda
+  /// quando a lista chega; sem a lista (erro ou servidor antigo), segue como não bloqueado.
+  static ValueNotifier<bool> _estadoDoBloqueio(String usuarioId) {
+    final estado = ValueNotifier<bool>(false);
+    () async {
+      try {
+        final lista = await _bloqueios.listar();
+        estado.value = lista.any((b) => b.usuarioId == usuarioId);
+      } on Object {
+        // sem a lista: o menu segue com "Bloquear"
+      }
+    }();
+    return estado;
   }
 
   /// Pede o motivo, confirma e cancela. Quem decide se pode e cuida de eventuais devoluções é
@@ -4800,8 +4847,19 @@ abstract final class RotasTrato {
                       ),
                     )
                 : null);
+        final bloqChat = (conversa.usuarioId == null || conversa.usuarioId!.isEmpty)
+            ? null
+            : _estadoDoBloqueio(conversa.usuarioId!);
         return ChatPedidoTela(
           conversa: conversa,
+          bloqueado: bloqChat,
+          aoDesbloquear: bloqChat == null
+              ? null
+              : () async {
+                  if (await desbloquearUsuario(context, usuarioId: conversa.usuarioId!)) {
+                    bloqChat.value = false;
+                  }
+                },
           aoAbrirPerfil: aoAbrirPerfilChat,
           aoDenunciar: (conversa.usuarioId == null || conversa.usuarioId!.isEmpty)
               ? null
@@ -4813,11 +4871,15 @@ abstract final class RotasTrato {
                   ),
           aoBloquear: (conversa.usuarioId == null || conversa.usuarioId!.isEmpty)
               ? null
-              : () => bloquearUsuario(
+              : () async {
+                  if (await bloquearUsuario(
                     context,
                     usuarioId: conversa.usuarioId!,
                     nome: conversa.nome,
-                  ),
+                  )) {
+                    bloqChat?.value = true;
+                  }
+                },
           aoCapturarFoto: _fotografar,
           aoRecarregar: repos.modoApi ? carregarConversa : null,
           aoSugerirAgenda: podeCombinarAgenda

@@ -1,9 +1,11 @@
 import '../comuns/contagem_avaliacoes.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../componentes/componentes.dart';
 import '../../tema/tema.dart';
 import '../comuns/denuncia_folha.dart' show MenuDenunciar;
+import '../pedido_novo/pecas_pedido.dart' show AvisoInfo;
 import 'avatar_de_usuario.dart';
 import 'chips_categorias.dart';
 import 'avatar_iniciais.dart' show SeloVerificacao;
@@ -26,6 +28,8 @@ class PerfilProfissionalTela extends StatelessWidget {
     this.aoMudarFavorito,
     this.aoDenunciar,
     this.aoBloquear,
+    this.bloqueado,
+    this.aoDesbloquear,
   }) : assert(profissional.detalhe != null);
 
   /// Denunciar o perfil. Fica de fora quando é o próprio perfil de quem está vendo.
@@ -33,6 +37,10 @@ class PerfilProfissionalTela extends StatelessWidget {
 
   /// Bloquear a pessoa (aparece junto de "Denunciar" no menu).
   final VoidCallback? aoBloquear;
+
+  /// Verdadeiro quando quem vê já bloqueou esta pessoa (vem de GET /v1/bloqueios).
+  final ValueListenable<bool>? bloqueado;
+  final VoidCallback? aoDesbloquear;
 
   final Profissional profissional;
   final ValueChanged<Profissional>? aoPedirOrcamento;
@@ -42,8 +50,15 @@ class PerfilProfissionalTela extends StatelessWidget {
   final Future<bool> Function()? favoritoAtual;
   final Future<void> Function(bool favorito)? aoMudarFavorito;
 
+  static final ValueListenable<bool> _naoBloqueado = ValueNotifier<bool>(false);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: bloqueado ?? _naoBloqueado,
+        builder: (context, bloqueou, _) => _tela(context, bloqueou),
+      );
+
+  Widget _tela(BuildContext context, bool bloqueou) {
     final p = profissional;
     final d = p.detalhe!;
     return Scaffold(
@@ -51,7 +66,13 @@ class PerfilProfissionalTela extends StatelessWidget {
         actions: [
           if (favoritoAtual != null && aoMudarFavorito != null)
             _BotaoFavorito(atual: favoritoAtual!, aoMudar: aoMudarFavorito!),
-          if (aoDenunciar != null) MenuDenunciar(aoDenunciar: aoDenunciar!, aoBloquear: aoBloquear),
+          if (aoDenunciar != null)
+            MenuDenunciar(
+              aoDenunciar: aoDenunciar!,
+              aoBloquear: aoBloquear,
+              bloqueado: bloqueou,
+              aoDesbloquear: aoDesbloquear,
+            ),
         ],
       ),
       body: SafeArea(
@@ -61,6 +82,16 @@ class PerfilProfissionalTela extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (bloqueou) ...[
+                  const AvisoInfo(
+                    key: Key('aviso-bloqueado'),
+                    texto: TextSpan(
+                      text: 'Você bloqueou esta pessoa. Para pedir orçamento ou trocar mensagens, '
+                          'desbloqueie no menu (três pontos).',
+                    ),
+                  ),
+                  const SizedBox(height: EspacosTrato.x4),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -259,7 +290,7 @@ class PerfilProfissionalTela extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: Responsivo.larguraMaximaConteudo),
                 child: BotaoPrimario(
                   texto: 'Pedir orçamento ao ${p.primeiroNome}',
-                  aoTocar: aoPedirOrcamento == null ? null : () => aoPedirOrcamento!(p),
+                  aoTocar: aoPedirOrcamento == null || bloqueou ? null : () => aoPedirOrcamento!(p),
                 ),
               ),
             ),

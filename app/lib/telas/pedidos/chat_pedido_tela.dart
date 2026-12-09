@@ -1,6 +1,7 @@
 import '../cliente/avatar_de_usuario.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../dados/erros.dart';
@@ -8,6 +9,7 @@ import '../../dados/estado_conexao.dart';
 import '../../dados/repositorios.dart' show ResumoPerfilCliente;
 import '../../tema/tema.dart';
 import '../comuns/orcamento_vencido.dart';
+import '../../componentes/componentes.dart' show BotaoLink;
 import '../comuns/denuncia_folha.dart' show MenuDenunciar;
 import '../comuns/formato_aparelho.dart';
 import 'modelos.dart';
@@ -35,6 +37,8 @@ class ChatPedidoTela extends StatefulWidget {
     this.aoAbrirPerfil,
     this.aoDenunciar,
     this.aoBloquear,
+    this.bloqueado,
+    this.aoDesbloquear,
     this.intervaloAtualizacao = const Duration(seconds: 4),
     this.horaAgora = _horaPadrao,
   });
@@ -74,6 +78,10 @@ class ChatPedidoTela extends StatefulWidget {
 
   /// Bloquear a outra pessoa da conversa (aparece junto de "Denunciar" no menu).
   final VoidCallback? aoBloquear;
+
+  /// Verdadeiro quando quem vê já bloqueou a outra pessoa: o envio fica desativado.
+  final ValueListenable<bool>? bloqueado;
+  final VoidCallback? aoDesbloquear;
   final Duration intervaloAtualizacao;
 
   /// Hora mostrada na mensagem recém-enviada (injetável nos testes).
@@ -130,6 +138,7 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
   void initState() {
     super.initState();
     _garantirPreferenciaSugestoes();
+    widget.bloqueado?.addListener(_aoMudarBloqueio);
     EstadoConexao.online.addListener(_aoMudarConexao);
     if (widget.aoRecarregar != null) {
       unawaited(_sincronizar());
@@ -171,6 +180,7 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
 
   @override
   void dispose() {
+    widget.bloqueado?.removeListener(_aoMudarBloqueio);
     EstadoConexao.online.removeListener(_aoMudarConexao);
     _relogio?.cancel();
     _controlador.dispose();
@@ -345,8 +355,13 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
     }
   }
 
+  void _aoMudarBloqueio() {
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bloqueou = widget.bloqueado?.value ?? false;
     final conversa = _conversa;
     final ultimaPorOrcamento = <String, int>{};
     for (var i = 0; i < _mensagens.length; i++) {
@@ -363,6 +378,8 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
               aoAbrirPerfil: widget.aoAbrirPerfil,
               aoDenunciar: widget.aoDenunciar,
               aoBloquear: widget.aoBloquear,
+              bloqueado: bloqueou,
+              aoDesbloquear: widget.aoDesbloquear,
               aoAtualizar: widget.aoRecarregar == null ? null : _sincronizar,
               aoProporNovaCondicao: conversa.pedidoAberto && widget.aoProporNovaCondicao != null
                   ? _proporNovaCondicao
@@ -406,7 +423,7 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
                 ),
               ),
             ),
-            if (_mostrarSugestoes(conversa))
+            if (!bloqueou && _mostrarSugestoes(conversa))
               SugestoesChat(
                 sugestoes: [
                   for (final s in sugestoesDoChat(
@@ -418,12 +435,16 @@ class _ChatPedidoTelaState extends State<ChatPedidoTela> {
                 aoTocar: _usarSugestao,
                 aoEsconder: _esconderSugestoes,
               ),
-            _RespostasRapidas(respostas: conversa.respostasRapidas, aoTocar: _enviar),
-            _CampoEnvio(
-              controlador: _controlador,
-              aoEnviar: _enviar,
-              aoTocarCamera: _tocarCamera,
-            ),
+            if (!bloqueou)
+              _RespostasRapidas(respostas: conversa.respostasRapidas, aoTocar: _enviar),
+            if (bloqueou)
+              _AvisoBloqueado(aoDesbloquear: widget.aoDesbloquear)
+            else
+              _CampoEnvio(
+                controlador: _controlador,
+                aoEnviar: _enviar,
+                aoTocarCamera: _tocarCamera,
+              ),
           ],
         ),
       ),
@@ -505,6 +526,8 @@ class _Cabecalho extends StatelessWidget {
     this.aoAbrirPerfil,
     this.aoDenunciar,
     this.aoBloquear,
+    this.bloqueado = false,
+    this.aoDesbloquear,
     this.aoAtualizar,
     this.aoProporNovaCondicao,
     this.aoSugerirAgenda,
@@ -514,6 +537,8 @@ class _Cabecalho extends StatelessWidget {
   final VoidCallback? aoAbrirPerfil;
   final VoidCallback? aoDenunciar;
   final VoidCallback? aoBloquear;
+  final bool bloqueado;
+  final VoidCallback? aoDesbloquear;
   final Future<void> Function()? aoAtualizar;
   final Future<void> Function()? aoProporNovaCondicao;
   final Future<void> Function()? aoSugerirAgenda;
@@ -610,7 +635,12 @@ class _Cabecalho extends StatelessWidget {
                 else if (aoDenunciar == null)
                   const SizedBox(width: EspacosTrato.x4),
                 if (aoDenunciar != null)
-                  MenuDenunciar(aoDenunciar: aoDenunciar!, aoBloquear: aoBloquear),
+                  MenuDenunciar(
+                    aoDenunciar: aoDenunciar!,
+                    aoBloquear: aoBloquear,
+                    bloqueado: bloqueado,
+                    aoDesbloquear: aoDesbloquear,
+                  ),
               ],
             ),
           ),
@@ -949,6 +979,41 @@ class _RespostasRapidas extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: EspacosTrato.x4),
               child: Center(child: Text(respostas[i], style: TipografiaTrato.corpoPequeno)),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// No lugar da caixa de mensagem, quando quem vê bloqueou a outra pessoa.
+class _AvisoBloqueado extends StatelessWidget {
+  const _AvisoBloqueado({this.aoDesbloquear});
+
+  final VoidCallback? aoDesbloquear;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      key: const Key('aviso-bloqueado'),
+      decoration: BoxDecoration(
+        color: context.cores.superficie,
+        border: Border(top: BorderSide(color: context.cores.borda)),
+      ),
+      child: ConteudoResponsivo(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: EspacosTrato.x3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Você bloqueou esta pessoa. Desbloqueie para voltar a trocar mensagens.',
+                  style: TipografiaTrato.corpoPequeno,
+                ),
+              ),
+              if (aoDesbloquear != null)
+                BotaoLink(texto: 'Desbloquear', aoTocar: aoDesbloquear),
+            ],
           ),
         ),
       ),

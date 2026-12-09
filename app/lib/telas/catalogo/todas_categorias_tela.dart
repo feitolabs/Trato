@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../dados/carregador.dart';
 import '../../dados/catalogo_grupos.dart';
+import '../../dados/repositorios_catalogo_api.dart' show iconeDoGrupo;
 import '../cliente/modelos.dart';
 import '../comuns/estados.dart';
 import '../comuns/foco_rolagem.dart';
@@ -124,7 +125,7 @@ class _NiveisState extends State<_Niveis> {
             for (final n in widget.niveis)
               CartaoCatalogo(
                 key: ValueKey('categoria-${n.grupo.id}'),
-                icone: n.servicos.first.categoria.icone,
+                icone: iconeDoGrupo(n.grupo.slug) ?? n.servicos.first.categoria.icone,
                 titulo: n.grupo.nome,
                 descricao: n.servicos.map((s) => s.categoria.nome).join(', '),
                 rotuloAcessivel: 'Categoria ${n.grupo.nome}',

@@ -8,12 +8,12 @@ List<String> nomesDeCategorias(String texto) => [
         if (n.trim().isNotEmpty) n.trim(),
     ];
 
-/// Para leitor de tela: "Elétrica, Hidráulica, Pintura e mais 4 categorias".
+/// Para leitor de tela: "Elétrica, Hidráulica, Pintura e mais 4 serviços".
 String descricaoDeCategorias(String texto, {int max = 3}) {
   final todos = nomesDeCategorias(texto);
   if (todos.length <= max) return todos.join(', ');
   final resto = todos.length - max;
-  return '${todos.take(max).join(', ')} e mais $resto ${resto == 1 ? 'categoria' : 'categorias'}';
+  return '${todos.take(max).join(', ')} e mais $resto ${resto == 1 ? 'serviço' : 'serviços'}';
 }
 
 /// Até [max] categorias em chips e um "+N" com o resto: a lista inteira não toma o cartão.
@@ -45,7 +45,7 @@ class ChipsCategorias extends StatelessWidget {
           ),
         );
     return Semantics(
-      label: 'Categorias: ${descricaoDeCategorias(categorias, max: max)}',
+      label: 'Serviços: ${descricaoDeCategorias(categorias, max: max)}',
       excludeSemantics: true,
       child: Wrap(
         spacing: EspacosTrato.x1,

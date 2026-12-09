@@ -64,8 +64,8 @@ class CartaoCatalogo extends StatelessWidget {
                     children: [
                       Icon(
                         marcado
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
                         size: 24,
                         color: marcado ? c.petroleo : c.textoSecundario,
                       ),

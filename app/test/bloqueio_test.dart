@@ -235,6 +235,91 @@ void main() {
     });
   });
 
+  group('Pessoa já bloqueada', () {
+    const conversa = ConversaPedido(
+      nome: 'Carlos',
+      iniciais: 'CA',
+      numeroPedido: '#1001',
+      situacao: 'Aberto',
+      usuarioId: 'u-carlos',
+      mensagens: [],
+      respostasRapidas: [],
+    );
+
+    testWidgets('chat: avisa, desativa o envio e o menu vira Desbloquear', (tester) async {
+      final estado = ValueNotifier<bool>(true);
+      var desbloqueou = false;
+      await tester.pumpWidget(_envolver(ChatPedidoTela(
+        conversa: conversa,
+        aoDenunciar: () {},
+        aoBloquear: () {},
+        bloqueado: estado,
+        aoDesbloquear: () {
+          desbloqueou = true;
+          estado.value = false;
+        },
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('aviso-bloqueado')), findsOneWidget);
+      expect(find.text('Escreva uma mensagem'), findsNothing);
+      await tester.tap(find.byTooltip('Mais opções'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bloquear'), findsNothing);
+      await tester.tap(find.text('Desbloquear').last);
+      await tester.pumpAndSettle();
+      expect(desbloqueou, isTrue);
+      expect(find.byKey(const Key('aviso-bloqueado')), findsNothing);
+      expect(find.text('Escreva uma mensagem'), findsOneWidget);
+    });
+
+    testWidgets('perfil: avisa, desativa o pedido e o menu vira Desbloquear', (tester) async {
+      final estado = ValueNotifier<bool>(true);
+      var desbloqueou = false;
+      const perfil = Profissional(
+        id: 'u-pro',
+        nome: 'Marcos Lima',
+        iniciais: 'ML',
+        verificacao: 'Verificado',
+        especialidade: 'Eletricista',
+        servicosConcluidos: 12,
+        nota: 4.9,
+        distanciaKm: 2.0,
+        detalhe: DetalhePerfil(
+          noTratoDesde: 2025,
+          totalAvaliacoes: 10,
+          taxaConclusao: 98,
+          verificacoes: ['Identidade verificada'],
+          avaliacoes: [],
+          bio: 'Eletricista residencial.',
+        ),
+      );
+      var pediu = false;
+      await tester.pumpWidget(_envolver(PerfilProfissionalTela(
+        profissional: perfil,
+        aoPedirOrcamento: (_) => pediu = true,
+        aoDenunciar: () {},
+        aoBloquear: () {},
+        bloqueado: estado,
+        aoDesbloquear: () {
+          desbloqueou = true;
+          estado.value = false;
+        },
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('Você bloqueou esta pessoa. Para pedir orçamento ou trocar mensagens, '
+          'desbloqueie no menu (três pontos).'), findsOneWidget);
+      await tester.tap(find.textContaining('Pedir orçamento ao'), warnIfMissed: false);
+      expect(pediu, isFalse);
+      await tester.tap(find.byTooltip('Mais opções'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bloquear'), findsNothing);
+      await tester.tap(find.text('Desbloquear'));
+      await tester.pumpAndSettle();
+      expect(desbloqueou, isTrue);
+      expect(find.byKey(const Key('aviso-bloqueado')), findsNothing);
+    });
+  });
+
   group('confirmarBloqueio', () {
     testWidgets('explica que serviços contratados não são cancelados e confirma/cancela',
         (tester) async {
