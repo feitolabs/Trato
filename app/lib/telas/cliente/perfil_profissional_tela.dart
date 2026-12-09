@@ -91,6 +91,7 @@ class PerfilProfissionalTela extends StatelessWidget {
                 if (bloqueou) ...[
                   const AvisoInfo(
                     key: Key('aviso-bloqueado'),
+                    icone: Icons.block,
                     texto: TextSpan(
                       text: 'Você bloqueou esta pessoa. Para pedir orçamento ou trocar mensagens, '
                           'desbloqueie no menu (três pontos).',

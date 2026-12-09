@@ -1005,6 +1005,8 @@ class _AvisoBloqueado extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: EspacosTrato.x3),
           child: Row(
             children: [
+              Icon(Icons.block, size: 22, color: context.cores.textoSecundario),
+              const SizedBox(width: EspacosTrato.x3),
               Expanded(
                 child: Text(
                   'Você bloqueou esta pessoa. Desbloqueie para voltar a trocar mensagens.',
