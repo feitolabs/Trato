@@ -24,10 +24,10 @@ Future<void> _abrir(WidgetTester tester, Widget tela, {Size tamanho = const Size
 
 void main() {
   group('C01: categorias em chips (até 3 + "+N")', () {
-    test('descrição para leitor de tela: 3 nomes e "e mais N categorias"', () {
+    test('descrição para leitor de tela: 3 nomes e "e mais N serviços"', () {
       expect(descricaoDeCategorias('Elétrica, Hidráulica'), 'Elétrica, Hidráulica');
-      expect(descricaoDeCategorias('A, B, C, D'), 'A, B, C e mais 1 categoria');
-      expect(descricaoDeCategorias(_muitas), endsWith('e mais 4 categorias'));
+      expect(descricaoDeCategorias('A, B, C, D'), 'A, B, C e mais 1 serviço');
+      expect(descricaoDeCategorias(_muitas), endsWith('e mais 4 serviços'));
       expect(nomesDeCategorias(' A ,, B '), ['A', 'B']);
     });
 
@@ -59,7 +59,7 @@ void main() {
       expect(find.text('+4'), findsOneWidget);
       expect(find.text('Mudança e frete'), findsNothing);
       expect(
-        find.bySemanticsLabel(RegExp(r'Tester P\., .*e mais 4 categorias, nota 4,8')),
+        find.bySemanticsLabel(RegExp(r'Tester P\., .*e mais 4 serviços, nota 4,8')),
         findsOneWidget,
       );
       expect(find.bySemanticsLabel(RegExp(r'nota 4\.8')), findsNothing);
