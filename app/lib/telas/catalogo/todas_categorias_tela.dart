@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../dados/carregador.dart';
 import '../../dados/catalogo_grupos.dart';
-import '../../tema/tema.dart';
 import '../cliente/modelos.dart';
 import '../comuns/estados.dart';
 import '../comuns/foco_rolagem.dart';
+import 'grade_catalogo.dart';
 
 /// Todas as categorias ativas do catálogo, com busca por nome. Serve para explorar e também
 /// para escolher a categoria do pedido ([titulo] muda). Só mostra o que o catálogo devolveu.
@@ -31,6 +31,7 @@ class TodasCategoriasTela extends StatelessWidget {
       titulo: titulo,
       child: CarregadorTela<(List<CategoriaServico>, List<GrupoCatalogo>)>(
         carregar: _carregarTudo,
+        esqueleto: (_) => const EsqueletoGradeCatalogo(),
         construir: (context, dados, _) {
           final (itens, grupos) = dados;
           final ordenadas = [...itens]
@@ -95,23 +96,17 @@ class _Niveis extends StatefulWidget {
 }
 
 class _NiveisState extends State<_Niveis> {
-  final _campo = TextEditingController();
-
-  @override
-  void dispose() {
-    _campo.dispose();
-    super.dispose();
-  }
-
   void _abrir(_Nivel nivel) => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => MolduraTelaComum(
             titulo: nivel.grupo.nome,
-            child: ListView(
-              children: [
+            child: PainelCatalogo(
+              descricao: 'Escolha o serviço que você precisa.',
+              dica: 'Buscar serviço',
+              cartoes: (termo) => _cartoesDeServicos([
                 for (final s in nivel.servicos)
-                  _LinhaServico(item: s, aoTocar: () => widget.aoEscolher(s.categoria)),
-              ],
+                  if (termo.isEmpty || _servicoCombina(s, termo)) s,
+              ], widget.aoEscolher),
             ),
           ),
         ),
@@ -119,233 +114,78 @@ class _NiveisState extends State<_Niveis> {
 
   @override
   Widget build(BuildContext context) {
-    final termo = normalizarTextoBusca(_campo.text);
-    bool combina(String texto) => normalizarTextoBusca(texto).contains(termo);
-    final escala = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
-    final Widget resultado;
-    if (termo.isEmpty) {
-      resultado = GridView.builder(
-        padding: const EdgeInsets.only(bottom: EspacosTrato.x6),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 200,
-          mainAxisExtent: 116 * escala,
-          mainAxisSpacing: EspacosTrato.x3,
-          crossAxisSpacing: EspacosTrato.x3,
-        ),
-        itemCount: widget.niveis.length,
-        itemBuilder: (_, i) {
-          final n = widget.niveis[i];
-          return _Bloco(
-            categoria: CategoriaServico(n.grupo.nome, n.servicos.first.categoria.icone),
-            aoTocar: () => _abrir(n),
-          );
-        },
-      );
-    } else {
-      final achados = [
-        for (final n in widget.niveis)
-          for (final s in n.servicos)
-            if (combina(n.grupo.nome) ||
-                combina(s.categoria.nome) ||
-                s.servico.itens.any((i) => combina(i.nome)))
-              s,
-      ];
-      resultado = achados.isEmpty
-          ? EstadoVazio(
-              icone: Icons.search_off,
-              titulo: 'Nenhum serviço encontrado',
-              texto: 'Não achamos "${_campo.text.trim()}". Tente outro nome.',
-            )
-          : ListView(
-              children: [
-                for (final s in achados)
-                  _LinhaServico(item: s, aoTocar: () => widget.aoEscolher(s.categoria)),
-              ],
-            );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _campo,
-          style: TipografiaTrato.corpo,
-          textInputAction: TextInputAction.search,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            hintText: 'Buscar serviço',
-            prefixIcon: Icon(Icons.search),
-          ),
-        ),
-        const SizedBox(height: EspacosTrato.x4),
-        Expanded(child: resultado),
-      ],
-    );
-  }
-}
-
-/// Passo 2: um serviço, com uma amostra das subcategorias.
-class _LinhaServico extends StatelessWidget {
-  const _LinhaServico({required this.item, required this.aoTocar});
-
-  final _Servico item;
-  final VoidCallback aoTocar;
-
-  @override
-  Widget build(BuildContext context) {
-    final itens = item.servico.itens;
-    return Material(
-      type: MaterialType.transparency,
-      child: ListTile(
-        key: ValueKey('servico-${item.servico.id}'),
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(item.categoria.icone, color: context.cores.petroleo),
-        title: Text(item.categoria.nome, style: TipografiaTrato.corpoForte),
-        subtitle: itens.isEmpty
-            ? null
-            : Text(
-                itens.map((i) => i.nome).join(', '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TipografiaTrato.corpoPequeno
-                    .copyWith(color: context.cores.textoSecundario),
+    return PainelCatalogo(
+      descricao: 'Escolha uma categoria para ver os serviços.',
+      dica: 'Buscar serviço',
+      tituloSemResultado: 'Nenhum serviço encontrado',
+      cartoes: (termo) {
+        if (termo.isEmpty) {
+          return [
+            for (final n in widget.niveis)
+              CartaoCatalogo(
+                key: ValueKey('categoria-${n.grupo.id}'),
+                icone: n.servicos.first.categoria.icone,
+                titulo: n.grupo.nome,
+                descricao: n.servicos.map((s) => s.categoria.nome).join(', '),
+                rotuloAcessivel: 'Categoria ${n.grupo.nome}',
+                aoTocar: () => _abrir(n),
               ),
-        trailing: Icon(Icons.chevron_right, color: context.cores.petroleo),
-        onTap: aoTocar,
-      ),
+          ];
+        }
+        return _cartoesDeServicos([
+          for (final n in widget.niveis)
+            for (final s in n.servicos)
+              if (normalizarTextoBusca(n.grupo.nome).contains(termo) ||
+                  _servicoCombina(s, termo))
+                s,
+        ], widget.aoEscolher);
+      },
     );
   }
 }
 
-class _Grade extends StatefulWidget {
+bool _servicoCombina(_Servico s, String termo) =>
+    normalizarTextoBusca(s.categoria.nome).contains(termo) ||
+    s.servico.itens.any((i) => normalizarTextoBusca(i.nome).contains(termo));
+
+List<Widget> _cartoesDeServicos(List<_Servico> servicos, ValueChanged<CategoriaServico> aoEscolher) => [
+      for (final s in servicos)
+        CartaoCatalogo(
+          key: ValueKey('servico-${s.servico.id}'),
+          icone: s.categoria.icone,
+          titulo: s.categoria.nome,
+          descricao: s.servico.itens.map((i) => i.nome).join(', '),
+          rotuloAcessivel: 'Serviço ${s.categoria.nome}',
+          aoTocar: () => aoEscolher(s.categoria),
+        ),
+    ];
+
+/// Servidor sem o catálogo em níveis: a lista simples de categorias, na mesma grade.
+class _Grade extends StatelessWidget {
   const _Grade({required this.itens, required this.aoEscolher});
 
   final List<CategoriaServico> itens;
   final ValueChanged<CategoriaServico> aoEscolher;
 
   @override
-  State<_Grade> createState() => _GradeState();
-}
-
-class _GradeState extends State<_Grade> {
-  final _campo = TextEditingController();
-
-  @override
-  void dispose() {
-    _campo.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final termo = normalizarTextoBusca(_campo.text);
-    final lista = [
-      for (final c in widget.itens)
-        if (termo.isEmpty ||
-            normalizarTextoBusca(c.nome).contains(termo) ||
-            normalizarTextoBusca(c.descricao).contains(termo))
-          c,
-    ];
-    final escala = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
-    final recarregar = AtualizadorTela.de(context);
-    final Widget resultado = lista.isEmpty
-        ? EstadoVazio(
-            icone: Icons.search_off,
-            titulo: 'Nenhuma categoria encontrada',
-            texto: 'Não achamos "${_campo.text.trim()}". Tente outro nome.',
-          )
-        : GridView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: EspacosTrato.x6),
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 200,
-              mainAxisExtent: 116 * escala,
-              mainAxisSpacing: EspacosTrato.x3,
-              crossAxisSpacing: EspacosTrato.x3,
+    return PainelCatalogo(
+      descricao: 'Escolha uma categoria.',
+      dica: 'Buscar categoria',
+      tituloSemResultado: 'Nenhuma categoria encontrada',
+      altura: 124,
+      cartoes: (termo) => [
+        for (final c in itens)
+          if (termo.isEmpty ||
+              normalizarTextoBusca(c.nome).contains(termo) ||
+              normalizarTextoBusca(c.descricao).contains(termo))
+            CartaoCatalogo(
+              icone: c.icone,
+              titulo: c.nome,
+              rotuloAcessivel: 'Categoria ${c.nome}',
+              aoTocar: () => aoEscolher(c),
             ),
-            itemCount: lista.length,
-            itemBuilder: (_, i) => _Bloco(
-              categoria: lista[i],
-              aoTocar: () => widget.aoEscolher(lista[i]),
-            ),
-          );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _campo,
-          style: TipografiaTrato.corpo,
-          textInputAction: TextInputAction.search,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: 'Buscar categoria',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _campo.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Limpar',
-                    icon: const Icon(Icons.close, size: 20),
-                    onPressed: () {
-                      _campo.clear();
-                      setState(() {});
-                    },
-                  ),
-          ),
-        ),
-        const SizedBox(height: EspacosTrato.x4),
-        Expanded(
-          child: recarregar == null
-              ? resultado
-              : RefreshIndicator(onRefresh: recarregar, child: resultado),
-        ),
       ],
-    );
-  }
-}
-
-class _Bloco extends StatelessWidget {
-  const _Bloco({required this.categoria, required this.aoTocar});
-
-  final CategoriaServico categoria;
-  final VoidCallback aoTocar;
-
-  @override
-  Widget build(BuildContext context) {
-    final raio = BorderRadius.circular(EspacosTrato.raioGrande);
-    return Semantics(
-      button: true,
-      label: 'Categoria ${categoria.nome}',
-      excludeSemantics: true,
-      child: Material(
-        color: context.cores.superficie,
-        shape: RoundedRectangleBorder(
-          borderRadius: raio,
-          side: BorderSide(color: context.cores.borda),
-        ),
-        child: InkWell(
-          borderRadius: raio,
-          onTap: aoTocar,
-          child: Padding(
-            padding: const EdgeInsets.all(EspacosTrato.x3),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(categoria.icone, size: 28, color: context.cores.petroleo),
-                const SizedBox(height: EspacosTrato.x2),
-                Flexible(
-                  child: Text(
-                    categoria.nome,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TipografiaTrato.corpoForte,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

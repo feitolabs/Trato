@@ -6,6 +6,7 @@ import '../../dados/catalogo_grupos.dart';
 import '../../dados/config_publica.dart';
 import '../../dados/servico_cep.dart';
 import '../../tema/tema.dart';
+import '../catalogo/grade_catalogo.dart';
 import '../comuns/foco_rolagem.dart';
 import '../comuns/servicos_nao_cobertos.dart';
 import '../conclusao/apoio_conclusao.dart' show formatarReais;
@@ -577,15 +578,16 @@ class _NovoPedidoTelaState extends State<NovoPedidoTela> {
                 const RotuloSecao('Qual subcategoria?'),
                 Text('Pode marcar mais de uma.', style: secundario),
                 const SizedBox(height: EspacosTrato.x3),
-                Wrap(
-                  spacing: EspacosTrato.x2,
-                  runSpacing: EspacosTrato.x2,
-                  children: [
+                GradeCatalogo(
+                  encolher: true,
+                  altura: 76,
+                  cartoes: [
                     for (final i in f.itens)
-                      ChipOpcao(
+                      CartaoCatalogo(
                         key: ValueKey('item-${i.id}'),
-                        texto: i.nome,
-                        marcado: _itensMarcados.contains(i.id),
+                        icone: Icons.label_outline,
+                        titulo: i.nome,
+                        selecionado: _itensMarcados.contains(i.id),
                         aoTocar: () => setState(() {
                           if (!_itensMarcados.remove(i.id)) _itensMarcados.add(i.id);
                         }),
