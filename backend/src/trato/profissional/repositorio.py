@@ -20,6 +20,13 @@ from zoneinfo import ZoneInfo
 
 from trato.profissional.nota import MINIMO_PADRAO, nota_visivel
 from trato.profissional.ranking import ConfigRanking, pontuacao
+from trato.profissional.relevancia import (
+    DESTAQUE_MAXIMO_DIAS,
+    FAIXA_RESTO,
+    faixa,
+    nome_casa,
+    palavras_uteis,
+)
 
 _FUSO_BRASILIA = ZoneInfo("America/Sao_Paulo")
 _SEPARADOR_BUSCA = re.compile(r"[^0-9a-zA-Z]+")
@@ -286,6 +293,9 @@ class FiltroBusca:
     # Preenchidos pela rota quando há `texto` para permitir casar categoria/cidade em memória.
     categorias_texto: frozenset[str] = field(default_factory=frozenset)
     cidades_texto: frozenset[str] = field(default_factory=frozenset)
+    # Faixas de relevância do `texto` (a rota calcula pelo catálogo).
+    categorias_diretas: frozenset[str] = field(default_factory=frozenset)
+    categorias_proximas: frozenset[str] = field(default_factory=frozenset)
     excluir_usuario_id: str | None = None
     excluir_usuario_ids: frozenset[str] = frozenset()
     limite: int = 20
@@ -316,7 +326,7 @@ class ResultadoBusca:
     atende_remoto: bool = False
     disponivel_agora: bool = False
     fundador: bool = False
-    destaque_ativo: bool = False
+    destaque_indicacao: bool = False  # o destaque valeu NESTE resultado
     _regioes_ids: tuple[Regiao, ...] = ()
     _portfolio_texto: str = ""
     avaliacoes_total: int = 0
@@ -364,7 +374,7 @@ def _correspondencia_texto(
     filtro: FiltroBusca,
 ) -> int:
     """Devolve 0 se não há busca textual, >0 para relevância ou -1 se não casa."""
-    tokens = [t for t in normalizar_busca(filtro.texto or "").split() if t]
+    tokens = palavras_uteis(normalizar_busca(filtro.texto or ""))
     if not tokens:
         return 0
     nome_pub = normalizar_busca(nome_publico_busca(nome))
@@ -500,6 +510,7 @@ class ProfissionaisEmMemoria:
         agora: datetime,
         *,
         dias: int = 7,
+        maximo_dias: int = DESTAQUE_MAXIMO_DIAS,
     ) -> datetime | None:
         if indicado_usuario_id in self._destaques_indicacao:
             return None
@@ -511,7 +522,7 @@ class ProfissionaisEmMemoria:
             if atual.destaque_busca_ate is not None and atual.destaque_busca_ate > agora
             else agora
         )
-        novo_ate = base_dt + timedelta(days=dias)
+        novo_ate = min(base_dt + timedelta(days=dias), agora + timedelta(days=maximo_dias))
         self._itens[indicador_usuario_id] = replace(atual, destaque_busca_ate=novo_ate)
         self._destaques_indicacao[indicado_usuario_id] = (indicador_usuario_id, novo_ate)
         return novo_ate
@@ -535,7 +546,8 @@ class ProfissionaisEmMemoria:
                 continue
             if filtro.disponivel_agora and not p.disponivel_agora:
                 continue
-            if not _atende(p, filtro):
+            sem_regiao = not _atende(p, filtro)
+            if sem_regiao and p.regioes:  # sem região cadastrada não é excluído
                 continue
             if hoje is not None and not any(j.dia_semana == hoje for j in p.disponibilidade):
                 continue
@@ -555,6 +567,16 @@ class ProfissionaisEmMemoria:
                 dict.fromkeys(r.bairro.strip() for r in p.regioes if r.bairro and r.bairro.strip())
             )
             destaque_ativo = bool(p.destaque_busca_ate and p.destaque_busca_ate > agora)
+            palavras = palavras_uteis(normalizar_busca(filtro.texto or ""))
+            nome_pub = normalizar_busca(nome_publico_busca(nome))
+            relevancia = faixa(
+                palavras,
+                nome_pub,
+                p.categorias,
+                filtro.categorias_diretas,
+                filtro.categorias_proximas,
+            )
+            destacado = destaque_ativo and relevancia < FAIXA_RESTO and not sem_regiao
             resultado = ResultadoBusca(
                 p.usuario_id,
                 nome,
@@ -567,7 +589,7 @@ class ProfissionaisEmMemoria:
                 atende_remoto=p.atende_remoto,
                 disponivel_agora=p.disponivel_agora,
                 fundador=p.fundador,
-                destaque_ativo=destaque_ativo,
+                destaque_indicacao=destacado,
                 _regioes_ids=p.regioes,
                 avaliacoes_total=d.avaliacoes_total if d else 0,
             )
@@ -581,7 +603,10 @@ class ProfissionaisEmMemoria:
                 cfg=filtro.ranking,
             )
             chave = (
-                0 if destaque_ativo else 1,
+                relevancia,
+                sem_regiao,
+                not destacado,
+                not nome_casa(palavras, nome_pub),
                 -pontos_texto,
                 -nota_composta,
                 -concluidos,

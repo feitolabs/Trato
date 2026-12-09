@@ -271,6 +271,10 @@ class ServicoAuthSupabase implements ServicoAuth {
           ? const ErroAuth(TipoErroAuth.semInternet)
           : ErroAuth(TipoErroAuth.dadosInvalidos, e.mensagem);
     }
+    // A biblioteca usa a mesma exceção para erro 5xx (tem status) e falha de conexão (não tem).
+    if (e is sb.AuthRetryableFetchException && e.statusCode != null) {
+      return const ErroAuth(TipoErroAuth.falhaNoServidor);
+    }
     if (e is SocketException || e is sb.AuthRetryableFetchException) {
       return const ErroAuth(TipoErroAuth.semInternet);
     }

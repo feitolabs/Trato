@@ -110,6 +110,7 @@ Registro de todas as alterações aplicadas sobre `docs/juridico/politica-de-pri
 - **Depois:**
   - Todos os direitos e garantias acima incorporados na Seção 6.
   - Contato atualizado para `privacidadetratofeito@gmail.com` e `suporte@tratofeitolabs.com.br` (`[PREENCHER: HORÁRIO DE ATENDIMENTO]`).
+  - Atualização (08/12/2026): o e-mail de suporte passou a ser `suporte.tratofeito@gmail.com` (decisão do João); os endereços de suporte citados acima são antigos.
 
 ### Mudança 14 — Aviso prévio de 30 dias no app e por e-mail em mudanças relevantes (Seção 7)
 - **Cláusula(s):** `15.2`, `23.2` e `Anexo II`.

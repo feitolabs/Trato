@@ -28,7 +28,7 @@ class ServicoAjudaLocal implements ServicoAjuda {
     PerguntaFrequente(
       pergunta: 'Posso falar com uma pessoa?',
       resposta:
-          'Sim. $textoAtendimentoHumano Use "Falar com o suporte" ou escreva para suporte@tratofeitolabs.com.br.',
+          'Sim. $textoAtendimentoHumano Use "Falar com o suporte" ou escreva para suporte.tratofeito@gmail.com.',
     ),
     PerguntaFrequente(
       pergunta: 'O que são Tratinhos?',

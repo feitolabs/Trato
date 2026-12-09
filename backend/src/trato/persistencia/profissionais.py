@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -19,6 +19,13 @@ from trato.persistencia.comum import como_uuid, exigir_uuid, para_json
 from trato.persistencia.conexao import Banco
 from trato.profissional.nota import MINIMO_PADRAO, SQL_PUBLICADA, nota_visivel
 from trato.profissional.ranking import pontuacao
+from trato.profissional.relevancia import (
+    DESTAQUE_MAXIMO_DIAS,
+    FAIXA_RESTO,
+    faixa,
+    nome_casa,
+    palavras_uteis,
+)
 from trato.profissional.repositorio import (
     ID_DA_BIO_SQL,
     ID_DO_ITEM_SQL,
@@ -37,6 +44,7 @@ from trato.profissional.repositorio import (
     ServicoCatalogo,
     TabelaIndisponivelErro,
     dia_semana_hoje,
+    nome_publico_busca,
     normalizar_busca,
 )
 
@@ -573,7 +581,7 @@ class ProfissionaisPostgres:
             params.append(filtro.atende_remoto)
         if filtro.disponivel_agora:
             onde.append("p.disponivel_agora = true")
-        tokens = [t for t in normalizar_busca(filtro.texto or "").split() if t]
+        tokens = palavras_uteis(normalizar_busca(filtro.texto or ""))
         coluna_bio = "coalesce(p.bio, '')"
         if tokens and filtro.itens_removidos:
             coluna_bio = self._bio_visivel(coluna_bio)
@@ -585,6 +593,7 @@ class ProfissionaisPostgres:
         sem_bairro_co = _sem_acento_sql("coalesce(r.bairro, '')")
         sem_nome_pub = _sem_acento_sql(_NOME_PUBLICO_SQL)
         sem_bairro = _sem_acento_sql("r.bairro")
+        sel_regiao, params_regiao = "0", []
         if filtro.cidade_id is not None or filtro.bairro is not None:
             cidade = como_uuid(filtro.cidade_id) if filtro.cidade_id else None
             if filtro.cidade_id is not None and cidade is None:
@@ -598,8 +607,14 @@ class ProfissionaisPostgres:
                 + sem_bairro
                 + ") = %s::text))"
             )
-            onde.append(clausula_regiao)
+            # Quem não tem região cadastrada não é excluído, só fica atrás de quem atende.
+            onde.append(
+                "(" + clausula_regiao + " or not exists (select 1 from "  # noqa: S608
+                "public.profissional_regioes sr where sr.profissional_id = p.usuario_id))"
+            )
             params += [cidade, cidade, bairro_norm, bairro_norm]
+            sel_regiao = "case when " + clausula_regiao + " then 0 else 1 end"
+            params_regiao = [cidade, cidade, bairro_norm, bairro_norm]
         sem_cid_nome = _sem_acento_sql("cid.nome")
         # a rota pede com `itens_removidos`; aqui o filtro é em SQL, sem chamar a função
         sem_removidos = self._sem_textos_removidos() if tokens and filtro.itens_removidos else ""
@@ -678,21 +693,7 @@ class ProfissionaisPostgres:
             "from public.perfis_profissional p join public.usuarios u on u.id = p.usuario_id "
             "where " + " and ".join(onde)
         )
-        ordem_topo: list[str] = []
         ordem_params: list[Any] = []
-        if tokens:
-            like_primeiro = f"%{tokens[0]}%"
-            sql_ordem_tok = (
-                "case when "  # noqa: S608
-                + sem_nome_pub
-                + " like %s then 0 "
-                "when exists (select 1 from public.profissional_categorias pc "
-                "join public.categorias cat on cat.id = pc.categoria_id "
-                "where pc.profissional_id = p.usuario_id and pc.suspensa_em is null "
-                "and " + sem_cat_nome + " like %s) then 1 else 2 end"
-            )
-            ordem_topo.append(sql_ordem_tok)
-            ordem_params += [like_primeiro, like_primeiro]
         ordem_desempate: list[str] = []
         bairro_ord = normalizar_busca(filtro.bairro or "")
         if bairro_ord:
@@ -707,23 +708,26 @@ class ProfissionaisPostgres:
         # Fase 1: só o que o ranking precisa, para TODOS os que casam com os filtros. A nota
         # composta é calculada em Python (`profissional/ranking.py`): uma única fonte da regra.
         # Os parâmetros do SELECT (ordem_params) vêm antes dos do WHERE.
-        sel_texto = ordem_topo[0] if ordem_topo else "0"
         sel_bairro = ordem_desempate[0] if ordem_desempate else "1"
         with self._banco.transacao() as con:
             candidatos = con.execute(
                 "select p.usuario_id, p.nota_publica, p.servicos_concluidos, "  # noqa: S608
-                "p.nivel_verificacao, p.disponivel_agora, "
-                "coalesce(nullif(to_jsonb(p) ->> 'destaque_busca_ate', '')"
-                "::timestamptz > now(), false) "
-                "as destaque_ativo, "
+                "p.nivel_verificacao, p.disponivel_agora, u.nome, "
+                "nullif(to_jsonb(p) ->> 'destaque_busca_ate', '')::timestamptz "
+                "as destaque_busca_ate, "
+                "coalesce((select array_agg(pc.categoria_id::text) "
+                "from public.profissional_categorias pc where pc.profissional_id = p.usuario_id "
+                "and pc.suspensa_em is null), '{}') as categorias, "
                 f"{_TOTAL_PUBLICADAS} as n_avaliacoes, "
                 "case when btrim(coalesce(p.bio, '')) <> '' then 0 else 1 end as sem_bio, "
-                f"{sel_texto} as ordem_texto, {sel_bairro} as ordem_bairro "
+                f"{sel_regiao} as sem_regiao, {sel_bairro} as ordem_bairro "
                 f"{base}",
-                [*ordem_params, *params],
+                [*params_regiao, *ordem_params, *params],
             ).fetchall()
         peso_nivel = {"verificado_plus": 0, "verificado": 1}
         ordenados: list[tuple[tuple[Any, ...], str]] = []
+        destacados: set[str] = set()
+        agora = filtro.agora or datetime.now(UTC)
         for c in candidatos:
             nota = nota_visivel(
                 float(c["nota_publica"]) if c["nota_publica"] is not None else None,
@@ -740,9 +744,23 @@ class ProfissionaisPostgres:
                 cfg=filtro.ranking,
             )
             uid = str(c["usuario_id"])
+            nome_pub = normalizar_busca(nome_publico_busca(c["nome"]))
+            relevancia = faixa(
+                tokens,
+                nome_pub,
+                c["categorias"],
+                filtro.categorias_diretas,
+                filtro.categorias_proximas,
+            )
+            sem_regiao = int(c["sem_regiao"])
+            ate = c["destaque_busca_ate"]
+            if ate is not None and ate > agora and relevancia < FAIXA_RESTO and not sem_regiao:
+                destacados.add(uid)
             chave = (
-                0 if c.get("destaque_ativo") else 1,
-                int(c["ordem_texto"]),
+                relevancia,
+                sem_regiao,
+                uid not in destacados,
+                not nome_casa(tokens, nome_pub),
                 -nota_composta,
                 -concluidos,
                 int(c["ordem_bairro"]),
@@ -765,9 +783,6 @@ class ProfissionaisPostgres:
                 "select p.usuario_id, u.nome, p.bio, p.nivel_verificacao, p.nota_publica, "  # noqa: S608
                 "p.servicos_concluidos, p.atende_remoto, p.disponivel_agora, "
                 "coalesce((to_jsonb(p) ->> 'fundador')::boolean, false) as fundador, "
-                "coalesce(nullif(to_jsonb(p) ->> 'destaque_busca_ate', '')"
-                "::timestamptz > now(), false) "
-                "as destaque_ativo, "
                 f"{_TOTAL_PUBLICADAS} as n_avaliacoes, "
                 "coalesce((select array_agg(pc.categoria_id::text "
                 "order by pc.categoria_id) from public.profissional_categorias pc "
@@ -806,7 +821,7 @@ class ProfissionaisPostgres:
                 atende_remoto=bool(por_id[uid]["atende_remoto"]),
                 disponivel_agora=bool(por_id[uid]["disponivel_agora"]),
                 fundador=bool(por_id[uid].get("fundador")),
-                destaque_ativo=bool(por_id[uid].get("destaque_ativo")),
+                destaque_indicacao=uid in destacados,
                 avaliacoes_total=int(por_id[uid]["n_avaliacoes"]),
             )
             for uid in pagina
@@ -886,6 +901,7 @@ class ProfissionaisPostgres:
         agora: datetime,
         *,
         dias: int = 7,
+        maximo_dias: int = DESTAQUE_MAXIMO_DIAS,
     ) -> datetime | None:
         ind_a = como_uuid(indicador_usuario_id)
         ind_b = como_uuid(indicado_usuario_id)
@@ -905,7 +921,7 @@ class ProfissionaisPostgres:
                 return None
             prev = atual["destaque_busca_ate"]
             base_dt = prev if prev is not None and prev > agora else agora
-            novo_ate = base_dt + timedelta(days=dias)
+            novo_ate = min(base_dt + timedelta(days=dias), agora + timedelta(days=maximo_dias))
             inserido = con.execute(
                 "insert into public.destaques_indicacao_profissional "
                 "(indicador_usuario_id, indicado_usuario_id, dias, concedido_em, destaque_ate) "

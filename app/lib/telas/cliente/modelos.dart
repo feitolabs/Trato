@@ -209,6 +209,7 @@ class Profissional {
     this.precoAPartirCentavos,
     this.contagem,
     this.fundador = false,
+    this.destaqueIndicacao = false,
   });
 
   /// Id do profissional na API (nulo nos dados do protótipo).
@@ -229,6 +230,9 @@ class Profissional {
 
   /// Profissional fundador (`fundador == true` na API); padrão `false`.
   final bool fundador;
+
+  /// `destaque_indicacao` na busca; ausente = `false`.
+  final bool destaqueIndicacao;
 
   final String nome;
   final String iniciais;

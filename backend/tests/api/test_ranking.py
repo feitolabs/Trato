@@ -175,7 +175,7 @@ class _Banco:
         yield self.con
 
 
-def _cand(uid, nota, concluidos, avaliacoes, nivel="verificado", ordem_texto=2, ordem_bairro=1):
+def _cand(uid, nota, concluidos, avaliacoes, nivel="verificado", categorias=(), ordem_bairro=1):
     return {
         "usuario_id": uid,
         "nota_publica": nota,
@@ -184,7 +184,10 @@ def _cand(uid, nota, concluidos, avaliacoes, nivel="verificado", ordem_texto=2, 
         "disponivel_agora": False,
         "n_avaliacoes": avaliacoes,
         "sem_bio": 0,
-        "ordem_texto": ordem_texto,
+        "nome": "Fulano Teste",
+        "categorias": list(categorias),
+        "destaque_busca_ate": None,
+        "sem_regiao": 0,
         "ordem_bairro": ordem_bairro,
     }
 
@@ -231,17 +234,23 @@ def test_postgres_ordena_pela_nota_composta_e_pagina_depois_de_ordenar():
 def test_postgres_texto_manda_primeiro_e_parametros_batem_com_os_marcadores():
     a = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     b = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-    # b tem nota melhor, mas a casa melhor com o texto (ordem_texto menor): a vem antes.
+    # b tem nota melhor, mas a faz o serviço buscado (faixa 0): a vem antes.
     sem_tabela = [{"tem": False}]  # catálogo em 3 níveis ainda não aplicado
     banco = _Banco(
         [
             sem_tabela,  # categoria_grupos
             sem_tabela,  # categoria_itens
-            [_cand(a, 4.0, 1, 1, ordem_texto=0), _cand(b, 5.0, 99, 99)],
+            [_cand(a, 4.0, 1, 1, categorias=["c-pin"]), _cand(b, 5.0, 99, 99)],
             [_detalhe(a), _detalhe(b)],
         ]
     )
-    filtro = FiltroBusca(texto="pintura", bairro="Savassi", ranking=CFG, limite=10)
+    filtro = FiltroBusca(
+        texto="pintura",
+        bairro="Savassi",
+        ranking=CFG,
+        limite=10,
+        categorias_diretas=frozenset({"c-pin"}),
+    )
     achados, _ = ProfissionaisPostgres(banco).buscar(filtro)
     assert [x.usuario_id for x in achados] == [a, b]
     sql, params = banco.con.chamadas[2]

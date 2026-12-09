@@ -310,7 +310,7 @@ void main() {
           aoAbrirProfissional: (p) => aberto = p,
         ),
       );
-      expect(find.text('CATEGORIAS'), findsOneWidget);
+      expect(find.text('SERVIÇOS'), findsOneWidget);
       await tester.tap(find.text('Elétrica'));
       await tester.pump();
       await tester.pump();

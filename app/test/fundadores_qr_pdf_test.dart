@@ -361,7 +361,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('7 dias de destaque na busca'), findsOneWidget);
+      expect(find.textContaining('7 dias de prioridade'), findsOneWidget);
     });
 
     testWidgets('mantém copy do cliente quando ehProfissional=false', (tester) async {
@@ -374,7 +374,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('7 dias de destaque na busca'), findsNothing);
+      expect(find.textContaining('7 dias de prioridade'), findsNothing);
       expect(find.textContaining('Convide amigos para o Trato'), findsOneWidget);
     });
   });

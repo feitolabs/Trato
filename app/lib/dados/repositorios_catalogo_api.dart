@@ -215,6 +215,7 @@ class RepositorioCatalogoApi implements RepositorioCatalogo, CatalogoEmNiveis {
       categoriaId: categorias.isEmpty ? null : '${categorias.first}',
       categoriasIds: [for (final c in categorias) '$c'],
       fundador: j['fundador'] == true,
+      destaqueIndicacao: j['destaque_indicacao'] == true,
     );
   }
 

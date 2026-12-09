@@ -2,7 +2,7 @@
 
 # Termos do Profissional — Prestador Independente (Rascunho)
 
-**Projeto:** Trato (Feito Labs Tecnologia Ltda., Belo Horizonte/MG — `suporte@tratofeito.com.br`)  
+**Projeto:** Trato (Feito Labs Tecnologia Ltda., Belo Horizonte/MG — `suporte.tratofeito@gmail.com`)  
 **Alinhado com:** `docs/spec-mei-carencia.md` (decisão de 24/11/2026: CNPJ ativo obrigatório para enviar orçamento e receber, sem carência) e `app/assets/legal/termos-de-uso.md` (v1.1).  
 **Objetivo:** servir de base em português simples para revisão jurídica antes de entrar no aplicativo. Onde houver detalhe legal ou obrigação específica que dependa de confirmação do advogado, o trecho está marcado com `[a confirmar]`.
 

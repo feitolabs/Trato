@@ -177,6 +177,7 @@ def test_cobranca_webhook_ledger_e_idempotencia(pg):
     # repetir devolve a MESMA cobrança pendente, com a instrução
     outra = cobrar(c, pedido_id).json()
     assert outra["id"] == cob["id"] and outra["instrucao"] == cob["instrucao"]
+    assert outra["pedido_id"] == cob["pedido_id"] == pedido_id  # mesmo formato nas duas
 
     (linha,) = linhas(
         c,
@@ -261,6 +262,7 @@ def test_cobranca_webhook_ledger_e_idempotencia(pg):
     # listagem do pedido vem do banco
     lista = http.get(f"/v1/pedidos/{pedido_id}/cobrancas", headers=c.token("cliente")).json()
     assert [x["status"] for x in lista] == ["paga"]
+    assert [x["pedido_id"] for x in lista] == [pedido_id]
 
 
 def test_valor_divergente_nao_paga_e_fica_para_revisao(pg):

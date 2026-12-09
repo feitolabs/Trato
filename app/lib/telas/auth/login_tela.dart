@@ -128,7 +128,7 @@ class _LoginTelaState extends State<LoginTela> {
       _carregando = false;
       _erroServico = erro;
       _precisaConfirmar = erro != null;
-      if (erro == null) _aviso = 'Enviamos um e-mail novo. Abra o link e entre.';
+      if (erro == null) _aviso = 'Enviamos um e-mail novo. Abra o link e entre. $textoOlheOSpam';
     });
   }
 

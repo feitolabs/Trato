@@ -42,6 +42,7 @@ from trato.garantias.config import garantia_minima_do_slug
 from trato.profissional.config import ConfigProfissional, obter_config_profissional
 from trato.profissional.mei import cnpj_valido, normalizar_cnpj
 from trato.profissional.nota import minimo_de_avaliacoes, nota_visivel
+from trato.profissional.relevancia import categorias_por_faixa, palavras_uteis
 from trato.profissional.repositorio import (
     CatalogoEmMemoria,
     CatalogoProfissional,
@@ -994,6 +995,9 @@ class ProfissionalBuscaOut(BaseModel):
     atende_remoto: bool = False
     disponivel_agora: bool = False
     fundador: bool = False
+    destaque_indicacao: bool = Field(
+        False, description="O destaque por indicação está valendo neste resultado."
+    )
 
 
 class BuscaProfissionaisOut(BaseModel):
@@ -1129,6 +1133,21 @@ def _categorias_por_tokens(modulo: Modulo, tokens: list[str]) -> frozenset[str]:
     return frozenset(achadas | {c.id for c in todas if c.pai_id in achadas})
 
 
+def _faixas_de_categorias(
+    modulo: Modulo, palavras: list[str]
+) -> tuple[frozenset[str], frozenset[str]]:
+    """(diretas, próximas). Próximas: mesma categoria do catálogo ou mãe/filha."""
+    todas = modulo.catalogo.categorias_publicas()
+    textos = {c.id: f"{_normalizar(c.nome)} {_normalizar(c.slug)}" for c in todas}
+    parentes = [{c.id, c.pai_id} for c in todas if c.pai_id]
+    for g in grupos_do_catalogo(modulo.catalogo):
+        parentes.append({s.id for s in g.servicos})
+        for s in g.servicos:
+            nomes = [g.nome, *(i.nome for i in s.itens)]
+            textos[s.id] = " ".join([textos.get(s.id, ""), *map(_normalizar, nomes)])
+    return categorias_por_faixa(palavras, textos, parentes)
+
+
 def _cidades_por_tokens(modulo: Modulo, tokens: list[str]) -> frozenset[str]:
     if not tokens:
         return frozenset()
@@ -1176,8 +1195,11 @@ def buscar_profissionais(
     vazio = BuscaProfissionaisOut(itens=[], pagina=pagina, limite=limite, total=0, tem_mais=False)
     if categorias is not None and not categorias:
         return vazio
-    tokens_texto = [t for t in _normalizar(q or "").split() if t]
+    tokens_texto = palavras_uteis(_normalizar(q or ""))
+    diretas, proximas = _faixas_de_categorias(modulo, tokens_texto)
     filtro = FiltroBusca(
+        categorias_diretas=diretas,
+        categorias_proximas=proximas,
         itens_removidos=partial(ids_de_textos_removidos, contexto),
         categoria_ids=frozenset(categorias) if categorias is not None else None,
         cidade_id=cidade_id,
@@ -1225,6 +1247,7 @@ def buscar_profissionais(
                 atende_remoto=r.atende_remoto,
                 disponivel_agora=r.disponivel_agora,
                 fundador=r.fundador,
+                destaque_indicacao=r.destaque_indicacao,
             )
             for r in achados
         ],

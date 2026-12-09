@@ -103,7 +103,7 @@ A tela mostra o **extrato** do que o parceiro confirmou: pagamentos, repasses, r
 
 ## 15. Dúvidas e problemas
 
-Atendimento (SAC) das **08:00 às 20:00**, por equipe própria de suporte, pela Central de ajuda do aplicativo ou pelo e-mail `suporte@trato.app.br`. Ver Política de Cancelamento, Disputa e Liberação `[A VALIDAR PELO ADVOGADO: enquadramento no Decreto 13.135/2026 (SAC)]`.
+Atendimento (SAC) das **08:00 às 20:00**, por equipe própria de suporte, pela Central de ajuda do aplicativo ou pelo e-mail `suporte.tratofeito@gmail.com`. Ver Política de Cancelamento, Disputa e Liberação `[A VALIDAR PELO ADVOGADO: enquadramento no Decreto 13.135/2026 (SAC)]`.
 
 ---
 

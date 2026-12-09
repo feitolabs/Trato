@@ -31,7 +31,7 @@ class IndiqueEGanheTela extends StatelessWidget {
   /// Valor de 1 Tratinho em centavos, só para mostrar em reais ao lado. Nulo = só Tratinhos.
   final int? valorMoedaCentavos;
 
-  /// Quando verdadeiro, destaca o benefício para profissionais (7 dias de destaque na busca).
+  /// Quando verdadeiro, destaca o benefício para profissionais (7 dias de prioridade na busca).
   final bool ehProfissional;
   final CompartilharTexto compartilhar;
 
@@ -44,9 +44,10 @@ class IndiqueEGanheTela extends StatelessWidget {
         children: [
           Text(
             ehProfissional
-                ? 'Convide colegas profissionais para o Trato. Cada colega indicado que for '
-                    'verificado gera 7 dias de destaque na busca para você — além de Tratinhos '
-                    'no primeiro serviço.'
+                ? 'Convide colegas profissionais para o Trato. Cada indicado por você que tiver '
+                    'a verificação de profissional aprovada dá 7 dias de prioridade entre '
+                    'resultados compatíveis com a busca e a região, até 30 dias acumulados. '
+                    'Você também ganha Tratinhos no primeiro serviço.'
                 : 'Convide amigos para o Trato. Quando eles fizerem o primeiro serviço, '
                     'você ganha Tratinhos.',
             key: const ValueKey('indicacao-texto-explicativo'),

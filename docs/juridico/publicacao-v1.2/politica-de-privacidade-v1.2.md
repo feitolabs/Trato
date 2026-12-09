@@ -101,7 +101,7 @@ Você pode, a qualquer momento e sem custo:
 
 Vá em **Perfil → Meus dados (LGPD)**. Nessa tela você consulta e altera seus consentimentos, solicita a **exportação dos seus dados** e pode pedir a **exclusão da sua conta** com confirmação em duas etapas.
 
-Se preferir, fale diretamente com nosso Encarregado de Dados (DPO) pelo e-mail `privacidadetratofeito@gmail.com` ou com nossa equipe de atendimento em `suporte@tratofeitolabs.com.br` ([PREENCHER: HORÁRIO DE ATENDIMENTO]). Respondemos às solicitações dentro dos prazos previstos na LGPD (até 15 dias para relatórios completos, conforme o art. 19, II). Além do Encarregado, você pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD) e aos órgãos de defesa do consumidor.
+Se preferir, fale diretamente com nosso Encarregado de Dados (DPO) pelo e-mail `privacidadetratofeito@gmail.com` ou com nossa equipe de atendimento em `suporte.tratofeito@gmail.com` ([PREENCHER: HORÁRIO DE ATENDIMENTO]). Respondemos às solicitações dentro dos prazos previstos na LGPD (até 15 dias para relatórios completos, conforme o art. 19, II). Além do Encarregado, você pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD) e aos órgãos de defesa do consumidor.
 
 ---
 

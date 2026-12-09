@@ -208,7 +208,7 @@ class _ConfirmarEmailTelaState extends State<ConfirmarEmailTela> {
               const SizedBox(width: EspacosTrato.x3),
               Expanded(
                 child: Text(
-                  'Não achou? Olhe a caixa de spam ou lixo eletrônico.',
+                  textoOlheOSpam,
                   style: TipografiaTrato.corpoPequeno.copyWith(color: context.cores.azulTexto),
                 ),
               ),

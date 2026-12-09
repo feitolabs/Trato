@@ -32,7 +32,7 @@ def test_paginas_legais_usam_os_enderecos_novos():
     fonte = Path(rotas_legal.__file__).read_text(encoding="utf-8")
     enderecos = set(re.findall(r"[\w.-]+@(?:trato[\w.-]*\.br|gmail\.com)", fonte))
     assert enderecos == {
-        "suporte@tratofeitolabs.com.br",
+        "suporte.tratofeito@gmail.com",
         "privacidadetratofeito@gmail.com",
     }
 

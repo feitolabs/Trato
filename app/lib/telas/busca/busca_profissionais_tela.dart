@@ -487,7 +487,9 @@ class _CartaoResultado extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          '${p.nome}${p.fundador ? ', Fundador' : ''}, ${descricaoDeCategorias(p.especialidade)}, '
+          '${p.nome}${p.fundador ? ', Fundador' : ''}'
+          '${p.destaqueIndicacao ? ', ${SeloDestaqueIndicacao.texto}' : ''}, '
+          '${descricaoDeCategorias(p.especialidade)}, '
           '${p.contagem?.novoNoTrato ?? false ? 'Novo no Trato' : 'nota ${formatarNota(p.nota)}'}'
           '${p.contagem == null ? '' : ', ${textoServicosConcluidos(p.servicosConcluidos)}, ${p.contagem!.textoAvaliacoes}'}',
       excludeSemantics: true,
@@ -526,6 +528,10 @@ class _CartaoResultado extends StatelessWidget {
                         )
                       else
                         Text(p.nome, style: TipografiaTrato.tituloCartao),
+                      if (p.destaqueIndicacao) ...[
+                        const SizedBox(height: EspacosTrato.x1),
+                        const SeloDestaqueIndicacao(),
+                      ],
                       const SizedBox(height: EspacosTrato.x1),
                       ChipsCategorias(categorias: p.especialidade),
                       const SizedBox(height: EspacosTrato.x1),

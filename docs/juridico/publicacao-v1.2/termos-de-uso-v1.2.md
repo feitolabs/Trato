@@ -2,7 +2,7 @@
 
 Versão 1.2. Vigência a partir de 12/12/2026. Substitui a versão 1.1, de 22/11/2026. O histórico de versões está no Anexo III.
 
-Responsável pelo Trato: Feito Labs Tecnologia Ltda., CNPJ [PREENCHER: CNPJ da Feito Labs], com sede na Rua Araripe, [PREENCHER: Nº], apto 1001, bairro Floresta, CEP 31015-260, Belo Horizonte/MG. Contato: suporte@tratofeitolabs.com.br.
+Responsável pelo Trato: Feito Labs Tecnologia Ltda., CNPJ [PREENCHER: CNPJ da Feito Labs], com sede na Rua Araripe, [PREENCHER: Nº], apto 1001, bairro Floresta, CEP 31015-260, Belo Horizonte/MG. Contato: suporte.tratofeito@gmail.com.
 
 Estes Termos têm linguagem direta de propósito. Leia a seção "Resumo antes de aceitar" e, se tiver dúvida, fale com o suporte antes de contratar. Ao criar uma conta ou usar o Trato, você declara que leu e aceita estes Termos. Estes Termos podem ser atualizados, e você será avisado antes de qualquer mudança relevante passar a valer (seção 23).
 
@@ -30,7 +30,7 @@ Cláusulas que limitam direitos, em destaque (CDC art. 54, §4º): confirmação
 
 ## 1. Quem somos e como ler estes Termos
 
-**1.1 Identificação.** O Trato é um aplicativo operado pela Feito Labs Tecnologia Ltda., pessoa jurídica de direito privado, CNPJ [PREENCHER: CNPJ da Feito Labs], com sede na Rua Araripe, [PREENCHER: Nº], apto 1001, bairro Floresta, CEP 31015-260, Belo Horizonte/MG. Endereço eletrônico: suporte@tratofeitolabs.com.br. Nestes Termos, "Trato", "nós" e "Feito Labs" significam essa empresa.
+**1.1 Identificação.** O Trato é um aplicativo operado pela Feito Labs Tecnologia Ltda., pessoa jurídica de direito privado, CNPJ [PREENCHER: CNPJ da Feito Labs], com sede na Rua Araripe, [PREENCHER: Nº], apto 1001, bairro Floresta, CEP 31015-260, Belo Horizonte/MG. Endereço eletrônico: suporte.tratofeito@gmail.com. Nestes Termos, "Trato", "nós" e "Feito Labs" significam essa empresa.
 
 **1.2 Documentos que formam o contrato.** O uso do Trato é regido por:
 
@@ -124,7 +124,7 @@ valores que estejam retidos.
 
 **4.4 Uma conta por pessoa.** Cada pessoa mantém uma única conta. A conta é pessoal e intransferível: não pode ser vendida, emprestada ou usada por outra pessoa. Se o aplicativo permitir os perfis de Cliente e de Profissional na mesma conta, o Usuário não pode contratar a si mesmo.
 
-**4.5 Segurança da conta.** Você é responsável pelo uso da sua conta e por guardar suas credenciais e os códigos que receber. Se notar acesso estranho, avise o suporte pelo aplicativo ou em suporte@tratofeitolabs.com.br o quanto antes. O Trato nunca pede por mensagem, telefone ou e-mail a sua senha, o seu Código de Início ou Final, o número ou a senha do seu cartão.
+**4.5 Segurança da conta.** Você é responsável pelo uso da sua conta e por guardar suas credenciais e os códigos que receber. Se notar acesso estranho, avise o suporte pelo aplicativo ou em suporte.tratofeito@gmail.com o quanto antes. O Trato nunca pede por mensagem, telefone ou e-mail a sua senha, o seu Código de Início ou Final, o número ou a senha do seu cartão.
 
 **4.6 Cadastro de Profissional.** Quem se cadastra como Profissional também informa CNPJ ativo de MEI (de qualquer tipo de atividade; outras empresas como ME e LTDA não entram), envia documento de identidade com foto, uma selfie e os dados de recebimento exigidos pelo Parceiro de Pagamento, e aceita os Termos do Profissional. Os Profissionais só recebem Pedidos depois de concluir a verificação descrita na seção 10.
 
@@ -292,7 +292,7 @@ Essa lista não transfere ao Cliente o ônus de provar o que o Trato pode verifi
 
 **9.2 Emergência.** Em risco imediato, ligue primeiro para 190 (polícia militar), 192 (SAMU) ou 193 (bombeiros). Depois, avise o Trato.
 
-**9.3 Canal de Segurança.** O Cliente e o Profissional podem relatar incidentes pelo botão de segurança do aplicativo, pelo telefone ou WhatsApp [PREENCHER: NÚMERO DO CANAL DE SEGURANÇA], disponível [PREENCHER: HORÁRIO DE FUNCIONAMENTO DO CANAL DE SEGURANÇA], e por suporte@tratofeitolabs.com.br. O Trato confirma o recebimento imediatamente.
+**9.3 Canal de Segurança.** O Cliente e o Profissional podem relatar incidentes pelo botão de segurança do aplicativo, pelo telefone ou WhatsApp [PREENCHER: NÚMERO DO CANAL DE SEGURANÇA], disponível [PREENCHER: HORÁRIO DE FUNCIONAMENTO DO CANAL DE SEGURANÇA], e por suporte.tratofeito@gmail.com. O Trato confirma o recebimento imediatamente.
 
 **9.4 Quais incidentes devem ser relatados.**
 
@@ -751,7 +751,7 @@ esclarecem texto ou beneficiam o Usuário podem valer na publicação.
 | Canal | Dados | Para quê |
 |---|---|---|
 | Aplicativo (Ajuda) | Menu Ajuda > Falar com o Trato | Canal principal, com protocolo e histórico |
-| E-mail do SAC | suporte@tratofeitolabs.com.br | Dúvidas, reclamações e contestações |
+| E-mail do SAC | suporte.tratofeito@gmail.com | Dúvidas, reclamações e contestações |
 | Telefone / WhatsApp | [PREENCHER: TELEFONE DO SAC], [PREENCHER: HORÁRIO DE ATENDIMENTO] | Atendimento em horário comercial |
 | Canal de segurança | [PREENCHER: NÚMERO OU LINK DO CANAL DE SEGURANÇA], [PREENCHER: HORÁRIO] | Emergências e incidentes durante o serviço (cláusula 9.3) |
 | Encarregado de dados | privacidadetratofeito@gmail.com | Direitos sobre dados pessoais (cláusula 14.2) |

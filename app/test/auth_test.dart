@@ -259,6 +259,7 @@ void main() {
       await _tocar(tester, 'Reenviar e-mail de confirmação');
       expect(servico.emailsReenviados, 1);
       expect(find.textContaining('Enviamos um e-mail novo'), findsOneWidget);
+      expect(find.textContaining(textoOlheOSpam), findsOneWidget);
     });
 
     testWidgets('Esqueci minha senha e Criar conta levam às telas certas', (tester) async {
@@ -430,6 +431,7 @@ void main() {
 
       expect(servico.emailsReenviados, 1);
       expect(find.text('Enviamos um e-mail novo.'), findsOneWidget);
+      expect(find.text(textoOlheOSpam), findsOneWidget);
       expect(find.text('Reenviar e-mail em 1:00'), findsOneWidget);
       await tester.pump(const Duration(seconds: 60));
     });
@@ -552,6 +554,7 @@ void main() {
       await _digitar(tester, 'E-mail', 'mariana@email.com');
       await _tocar(tester, 'Enviar link');
       expect(find.textContaining('você vai receber as instruções'), findsOneWidget);
+      expect(find.textContaining(textoOlheOSpam), findsOneWidget);
       expect(
         find.text('E-mail inválido. Ex.: nome@exemplo.com.'),
         findsNothing,

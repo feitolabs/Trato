@@ -18,6 +18,16 @@ import pytest
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "backend"))
 
+import os  # noqa: E402
+
+import tests.conftest  # noqa: E402, F401  isola do .env da raiz e do shell; antes de criar o app
+
+os.environ["TRATO_MEI_OBRIGATORIO"] = "true"  # o conftest desliga; aqui vale a regra do produto
+from trato.config import obter_config  # noqa: E402
+
+_cfg = obter_config()
+assert not (_cfg.database_url or getattr(_cfg, "supabase_url", None)), "config real carregada"
+
 from tests.integracao.test_admin_postgres import BASE, _novo_usuario, amb  # noqa: E402, F401
 
 MIGRATION = RAIZ / "supabase" / "migrations" / "20261208020000_fundadores_e_destaque.sql"
@@ -245,7 +255,11 @@ def test_3_busca_prioriza_ativo_e_ignora_vencido(banco):
             f"/v1/profissionais?categoria_id={cat}{extra}", headers=a.h("Maria Cliente")
         )
         assert r.status_code == 200, r.text
-        assert "destaque" not in r.text
+        # Só o booleano é público; datas e dias internos do destaque continuam proibidos.
+        for item in r.json()["itens"]:
+            assert isinstance(item["destaque_indicacao"], bool)
+            assert not {"dias", "concedido_em"} & item.keys()
+        assert "destaque" not in r.text.replace('"destaque_indicacao":', "")
         return [nomes[i["id"]] for i in r.json()["itens"]]
 
     base = buscar()

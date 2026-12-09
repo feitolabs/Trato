@@ -80,10 +80,16 @@ class CadastroAguardandoEmail extends ResultadoCadastro {
 /// e do serviço continua no app; a tela só entra no fluxo se isto for `true`.
 const kConfirmarCelularPorSms = false;
 
+/// Mostrado junto de todo aviso de e-mail enviado.
+const textoOlheOSpam = 'Não chegou? Olhe a caixa de spam.';
+
 enum TipoErroAuth {
   credenciaisInvalidas,
   emailJaUsado,
   semInternet,
+
+  /// O servidor respondeu com erro (há conexão).
+  falhaNoServidor,
   senhaFraca,
   codigoInvalido,
   tentativasEsgotadas,
@@ -114,6 +120,8 @@ class ErroAuth implements Exception {
     TipoErroAuth.credenciaisInvalidas: 'E-mail, CPF, celular ou senha incorretos.',
     TipoErroAuth.emailJaUsado: 'Este e-mail já tem uma conta. Tente entrar.',
     TipoErroAuth.semInternet: 'Sem internet. Confira sua conexão e tente de novo.',
+    TipoErroAuth.falhaNoServidor:
+        'Não foi possível concluir agora. Tente de novo em alguns minutos.',
     TipoErroAuth.senhaFraca: 'Senha fraca. Use 8 ou mais caracteres, com letra e número.',
     TipoErroAuth.codigoInvalido: 'Código incorreto. Confira e tente de novo.',
     TipoErroAuth.tentativasEsgotadas: 'Muitas tentativas. Peça um código novo.',

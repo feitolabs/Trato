@@ -355,6 +355,20 @@ void main() {
       await m.cliente.dispose();
     });
 
+    test('erro 500 do servidor não vira "sem internet"', () {
+      final erro =
+          ServicoAuthSupabase.traduzirErro(sb.AuthRetryableFetchException(statusCode: '500'));
+      expect(erro.tipo, TipoErroAuth.falhaNoServidor);
+      expect(erro.mensagem, 'Não foi possível concluir agora. Tente de novo em alguns minutos.');
+    });
+
+    test('falha de conexão (sem status) continua "sem internet"', () {
+      expect(
+        ServicoAuthSupabase.traduzirErro(sb.AuthRetryableFetchException()).tipo,
+        TipoErroAuth.semInternet,
+      );
+    });
+
     test('código desconhecido vira desconhecido', () {
       expect(
         ServicoAuthSupabase.traduzirErro(

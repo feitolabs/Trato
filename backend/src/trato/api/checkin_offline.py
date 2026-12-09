@@ -21,7 +21,7 @@ from trato.persistencia.sac import ENCERRADO, Chamado, Filtro, MensagemChamado
 # Assunto reservado: a pessoa não abre chamado com este começo (`rotas_sac`).
 PREFIXO_ASSUNTO = "Check-in sem internet em análise"
 CODIGO = "checkin_offline_em_analise"
-SUPORTE = "suporte@tratofeitolabs.com.br"
+SUPORTE = "suporte.tratofeito@gmail.com"
 _PRAZO_ANALISE = timedelta(days=1)
 # Configuráveis na tabela de parâmetros; sem valor, o padrão.
 CHAVE_ENVIO_MAX = "checkin_offline_envio_max_horas"  # depois do fim da visita

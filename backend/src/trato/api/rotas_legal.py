@@ -229,7 +229,7 @@ HTML_PRIVACIDADE = f"""<!DOCTYPE html>
     <p><strong>Como exercer no próprio aplicativo:</strong> Vá em <strong>Perfil → Meus dados (LGPD)</strong>. Nessa tela você consulta e altera seus consentimentos, solicita a <strong>exportação dos seus dados</strong> e pode pedir a <strong>exclusão da sua conta</strong> com confirmação imediata. Se preferir, envie um e-mail para <code>privacidadetratofeito@gmail.com</code>.</p>
   </main>
   <footer>
-    © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte@tratofeitolabs.com.br
+    © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte.tratofeito@gmail.com
   </footer>
 </body>
 </html>
@@ -297,10 +297,10 @@ HTML_TERMOS = f"""<!DOCTYPE html>
     </ul>
 
     <h2>7. Contato e Foro</h2>
-    <p>Dúvidas ou solicitações: Central de ajuda no aplicativo ou pelo e-mail <code>suporte@tratofeitolabs.com.br</code>. Foro eleito: domicílio do consumidor ou Comarca de <strong>Belo Horizonte/MG</strong>.</p>
+    <p>Dúvidas ou solicitações: Central de ajuda no aplicativo ou pelo e-mail <code>suporte.tratofeito@gmail.com</code>. Foro eleito: domicílio do consumidor ou Comarca de <strong>Belo Horizonte/MG</strong>.</p>
   </main>
   <footer>
-    © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte@tratofeitolabs.com.br
+    © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte.tratofeito@gmail.com
   </footer>
 </body>
 </html>
@@ -356,7 +356,7 @@ HTML_EMAIL_CONFIRMADO = f"""<!DOCTYPE html>
     <a class="botao-app" href="br.com.feitolabs.trato://login-callback">Abrir o aplicativo Trato</a>
   </main>
   <footer>
-    © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte@tratofeitolabs.com.br
+    © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte.tratofeito@gmail.com
   </footer>
 </body>
 </html>

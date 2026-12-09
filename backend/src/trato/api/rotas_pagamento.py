@@ -37,6 +37,7 @@ from trato.pagamentos.modelos import Aditivo, CobrancaLocal
 from trato.pagamentos.orquestrador import ErroFluxo, ServicoPagamento
 from trato.pagamentos.prazos import dados_estorno, dados_pix_cobranca
 from trato.pedidos.estados import Estado, ResultadoDisputa
+from trato.persistencia.comum import como_uuid
 
 router = APIRouter(prefix="/v1/pedidos", tags=["pagamento"])
 
@@ -164,7 +165,8 @@ def _cobranca_out(
         estorno_solicitado_em=min((o.criada_em for o in desta), default=None),
         estorno_enviado_em=max(enviados) if desta and len(enviados) == len(desta) else None,
         id=c.id,
-        pedido_id=c.pedido_id,
+        # o banco devolve o id sem hífens; a resposta repetida sai igual à primeira
+        pedido_id=como_uuid(c.pedido_id) or c.pedido_id,
         aditivo_id=c.aditivo_id,
         valor_centavos=c.valor_centavos,
         parcelas=c.parcelas,

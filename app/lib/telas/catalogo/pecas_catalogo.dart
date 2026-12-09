@@ -65,6 +65,7 @@ class CartaoProfissional extends StatelessWidget {
           Semantics(
             button: true,
             label: 'Perfil de ${p.nome}, '
+                '${p.destaqueIndicacao ? '${SeloDestaqueIndicacao.texto}, ' : ''}'
                 '${p.contagem?.novoNoTrato ?? false ? 'Novo no Trato' : 'nota ${formatarNota(p.nota)}'}, '
                 '${p.servicosConcluidos} ${p.servicosConcluidos == 1 ? 'serviço concluído' : 'serviços concluídos'}'
                 '${p.contagem == null ? '' : ', ${p.contagem!.textoAvaliacoes}'}',
@@ -84,6 +85,10 @@ class CartaoProfissional extends StatelessWidget {
                         children: [
                           Text(p.nome, style: TipografiaTrato.tituloCartao),
                           const SizedBox(height: EspacosTrato.x1),
+                          if (p.destaqueIndicacao) ...[
+                            const SeloDestaqueIndicacao(),
+                            const SizedBox(height: EspacosTrato.x1),
+                          ],
                           if (p.verificacao.isNotEmpty) ...[
                             SeloVerificacao(p.verificacao, conferidoEm: p.seloConferidoEm),
                             const SizedBox(height: EspacosTrato.x1),

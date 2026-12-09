@@ -22,6 +22,7 @@ from trato.api.contexto import Contexto, obter_contexto
 from trato.api.rotas_mei import servico_mei
 from trato.api.selo import APROVACAO_BLOQUEADA, SeloRetiradoErro, selo_retirado
 from trato.profissional.mei import RegistroMei, StatusMei
+from trato.profissional.relevancia import maximo_de_destaque
 
 router = APIRouter(prefix="/v1/admin/verificacoes", tags=["admin: verificação"])
 
@@ -239,7 +240,11 @@ def _conceder_destaque_indicador(
         if modulo.repo.obter(ind.indicador_id) is None:
             return
         modulo.repo.conceder_destaque_indicacao(
-            ind.indicador_id, indicado_usuario_id, contexto.agora(), dias=7
+            ind.indicador_id,
+            indicado_usuario_id,
+            contexto.agora(),
+            dias=7,
+            maximo_dias=maximo_de_destaque(contexto.config),
         )
     except Exception:  # noqa: BLE001 - ausência de tabela/coluna não derruba a aprovação
         import logging

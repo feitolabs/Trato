@@ -114,7 +114,8 @@ class _RecuperarSenhaTelaState extends State<RecuperarSenhaTela> {
           Padding(
             padding: const EdgeInsets.only(bottom: EspacosTrato.x3),
             child: Text(
-              'Pronto! Se este e-mail tem conta, você vai receber as instruções em instantes.',
+              'Pronto! Se este e-mail tem conta, você vai receber as instruções em instantes. '
+              '$textoOlheOSpam',
               style: TipografiaTrato.corpo.copyWith(color: context.cores.azulTexto),
             ),
           ),

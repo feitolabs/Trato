@@ -89,7 +89,7 @@
 
 ## 5. Atendimento (SAC) e pendências para revisão jurídica
 
-- **Atendimento do piloto:** equipe própria de suporte das **08:00 às 20:00**, pela Central de ajuda no app e `suporte@trato.app.br`.
+- **Atendimento do piloto:** equipe própria de suporte das **08:00 às 20:00**, pela Central de ajuda no app e `suporte.tratofeito@gmail.com`.
 - `[A VALIDAR PELO ADVOGADO: o Trato se enquadra no Decreto 13.135/2026 (SAC), citado no checklist sem reconferência do texto? Quais obrigações de protocolo, canais, prazo de resposta e envio de dados à Senacon se aplicam?]`
 
 | Tema a validar | Especialidade |
