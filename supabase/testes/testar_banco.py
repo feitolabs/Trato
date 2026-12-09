@@ -1071,6 +1071,8 @@ def main():
                 break
             nome = sigla(m)
             desfeitas.append(m)
+            if "contrato_versao_termos" in m.name:
+                conferir_trava_dos_termos(b, f"{nome}_rollback.sql")
             b.rollback(f"{nome}_rollback.sql")
             novo = estado(b)
             esperado = estados[pos_f3[m.name] - 1]
@@ -1095,6 +1097,42 @@ def main():
     finally:
         pass
     finalizar(b)
+
+
+def conferir_trava_dos_termos(b, arquivo):
+    """O rollback da versão dos Termos TEM de recusar enquanto houver contrato carimbado ou versão
+    cadastrada. Prova as duas recusas e só então apaga os dados fictícios (banco descartável, como
+    superusuário, sem os gatilhos) para a cadeia de rollback continuar. O rollback não muda."""
+    def retrato():
+        return (b.um("select count(*) from contratos where termos_versao is not null"),
+                b.um("select count(*) from termos_versoes"))
+
+    def recusa(motivo):
+        antes = retrato()
+        try:
+            b.rollback(arquivo)
+        except psycopg2.Error as e:
+            b.cur.execute("rollback")
+            verifica(f"trava dos Termos: rollback recusa ({motivo}) e nada se perde",
+                     motivo in str(e) and retrato() == antes, f"{str(e).splitlines()[0]} | {antes} -> {retrato()}")
+            return
+        verifica(f"trava dos Termos: rollback recusa ({motivo}) e nada se perde", False, "o rollback passou")
+        raise SystemExit("a trava dos Termos não disparou; cadeia interrompida")
+
+    def limpar(sql):
+        b.exec("set session_replication_role = replica")
+        try:
+            b.exec(sql)
+        finally:
+            b.exec("set session_replication_role = origin")
+
+    carimbados, versoes = retrato()
+    if carimbados:
+        recusa("há contratos com a versão dos Termos gravada")
+        limpar("update contratos set termos_versao = null, termos_registrada_em = null where termos_versao is not null")
+    if versoes:
+        recusa("há versões dos Termos cadastradas")
+        limpar("delete from termos_versoes")
 
 
 def finalizar(b):
