@@ -25,7 +25,7 @@ import 'apoio/exemplos/demo.dart';
 import 'apoio/fontes.dart';
 
 Map<String, Object?> _situacao({
-  String versao = '1.1',
+  String versao = versaoDosTermos,
   bool pendente = true,
   bool registro = true,
 }) =>
@@ -69,7 +69,7 @@ void _janela(WidgetTester t, [Size tamanho = const Size(320, 640), double fonte 
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
-Future<void> _tela(WidgetTester t, _Servidor s, {String versao = '1.1', double fonte = 1}) async {
+Future<void> _tela(WidgetTester t, _Servidor s, {String versao = versaoDosTermos, double fonte = 1}) async {
   _janela(t, const Size(320, 640), fonte);
   await t.pumpWidget(MaterialApp(
     theme: TemaTrato.claro,
@@ -96,7 +96,7 @@ void main() {
   testWidgets('caixa desmarcada; só envia depois de marcar e tocar, só com a versão', (t) async {
     final s = _Servidor();
     await _tela(t, s);
-    expect(versaoDosTermos, '1.1');
+    expect(versaoDosTermos, '1.1.1');
     // Abaixo do aviso da 23.5: em tela pequena, aparece ao rolar o texto.
     await t.scrollUntilVisible(find.text('Texto dos termos para ler.'), 100,
         scrollable: find
@@ -112,7 +112,7 @@ void main() {
     expect(s.chamadas, isEmpty);
     await _tocar(t, 'termos-aceitar');
     expect(s.envios.single.url.path, '/v1/me/termos/aceite');
-    expect(jsonDecode(s.envios.single.body), {'versao': '1.1'});
+    expect(jsonDecode(s.envios.single.body), {'versao': '1.1.1'});
     expect(t.takeException(), isNull);
   });
 
@@ -134,6 +134,14 @@ void main() {
     });
   }
 
+  testWidgets('app novo com servidor ainda na 1.1: pede para atualizar, não aceita', (t) async {
+    final s = _Servidor();
+    await _tela(t, s, versao: '1.1');
+    expect(find.textContaining('Atualize o app'), findsOneWidget);
+    expect(find.byKey(const ValueKey('termos-aceitar')), findsNothing);
+    expect(s.chamadas, isEmpty);
+  });
+
   testWidgets('versão diferente da do app: não deixa aceitar e pede para atualizar', (t) async {
     final s = _Servidor();
     await _tela(t, s, versao: '1.2');
@@ -149,7 +157,7 @@ void main() {
     await t.pumpWidget(MaterialApp(
       theme: TemaTrato.claro,
       home: AceiteDosTermosTela(
-          servico: _Servidor().servico, pendente: const AceitePendente(versaoVigente: '1.1')),
+          servico: _Servidor().servico, pendente: const AceitePendente(versaoVigente: versaoDosTermos)),
     ));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await t.pumpAndSettle();
@@ -158,7 +166,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  for (final versao in ['1.1', '1.2']) {
+  for (final versao in [versaoDosTermos, '1.2']) {
     testWidgets('23.5: informa quem não concorda e abre a Ajuda sem aceitar (versão $versao)',
         (t) async {
       _janela(t, const Size(320, 568), 1.3);

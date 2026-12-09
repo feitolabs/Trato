@@ -25,7 +25,10 @@ class VersaoDosTermos:
 
 
 # Em ordem de vigência.
-VERSOES: tuple[VersaoDosTermos, ...] = (VersaoDosTermos("1.1", date(2026, 11, 22)),)
+VERSOES: tuple[VersaoDosTermos, ...] = (
+    VersaoDosTermos("1.1", date(2026, 11, 22)),
+    VersaoDosTermos("1.1.1", date(2026, 12, 9)),  # só o e-mail de suporte
+)
 
 
 def vigente_em(instante: datetime) -> VersaoDosTermos | None:

@@ -153,3 +153,13 @@ def test_versao_gravada_ausente_no_servidor_nao_cai_em_outra_versao(adm):
     assert corpo["termos_url"] is None
     assert _get(adm, pid, "/termos.pdf").status_code == 404
     assert b"0.9" in _get(adm, pid, "/comprovante.pdf").content
+
+
+def test_111_so_troca_o_cabecalho_da_versao_e_o_email_de_suporte():
+    antes, depois = legal.por_versao("1.1"), legal.por_versao("1.1.1")
+    esperado = (
+        antes.texto()
+        .replace("**Versão 1.1 — 22/11/2026**", "**Versão 1.1.1 — 09/12/2026**")
+        .replace("suporte@tratofeitolabs.com.br", "suporte.tratofeito@gmail.com")
+    )
+    assert depois.texto() == esperado

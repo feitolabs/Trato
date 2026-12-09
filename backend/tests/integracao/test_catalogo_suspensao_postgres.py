@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -13,6 +14,7 @@ pytest.importorskip("psycopg")
 
 from trato.api.admin.rotas_catalogo import CriarCategoriaIn, criar_categoria  # noqa: E402
 from trato.persistencia.bloqueio_nivel import liberar_bloqueios_por_nivel  # noqa: E402
+from trato.persistencia.profissionais import ProfissionaisPostgres  # noqa: E402
 from trato.profissional.config import obter_config_profissional  # noqa: E402
 
 from .conftest import Cenario, montar_cenario  # noqa: E402
@@ -167,6 +169,42 @@ def test_servico_criado_no_painel_ja_sai_liberado_para_quem_tem_nivel(cenario):
     operador = MagicMock(id=c.ids["equipe1"])
     novo = criar_categoria(corpo, operador=operador, admin=MagicMock(), contexto=c.contexto)
     assert _vinculo(c, pro, novo.id) == (False, None)
+
+
+@pytest.mark.parametrize("bloqueio", [None, "nivel"])
+def test_tirar_e_remarcar_a_categoria_nao_limpa_a_suspensao(cenario, bloqueio):
+    c = cenario
+    pro = c.ids["profissional"]
+    grupo = _marcar_grupo(c, pro, "basico")
+    repo = ProfissionaisPostgres(c.banco)
+    perfil = repo.obter(pro)
+    alvo = perfil.categorias[0]
+    _sql(
+        c,
+        "update public.profissional_categorias set suspensa_em = now(), bloqueio = null "
+        "where profissional_id = %s and categoria_id = %s",
+        pro,
+        alvo,
+    )
+    _sql(
+        c,
+        "update public.profissional_categorias set bloqueio = %s "
+        "where profissional_id = %s and categoria_id = %s",
+        bloqueio,
+        pro,
+        alvo,
+    )
+    ((outra,),) = _sql(
+        c,
+        "select id from public.categorias where ativa and grupo_id <> %s order by nome limit 1",
+        grupo,
+    )
+    repo.salvar(replace(perfil, categorias=(str(outra),), grupos=()))  # tirou
+    assert _vinculo(c, pro, alvo) == (True, bloqueio)
+    assert set(repo.obter(pro).categorias) >= {str(outra), alvo}
+    assert _liberar(c, profissional_id=pro) == 0  # desmarcada não volta sozinha
+    repo.salvar(replace(perfil, grupos=(grupo,)))  # remarcou
+    assert _vinculo(c, pro, alvo) == (True, bloqueio)
 
 
 def test_rollback_volta_ao_gatilho_anterior(cenario):  # por último

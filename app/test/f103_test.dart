@@ -63,7 +63,7 @@ void main() {
       contains('**Versão ${TextoLegal.termos.versao} —'),
       reason: TextoLegal.termos.arquivo,
     );
-    expect(versaoDosTermos, '1.1');
+    expect(versaoDosTermos, '1.1.1');
     expect(versaoDaPrivacidade, '1.2');
     expect(urlDaPolitica, 'https://trato-legal.vercel.app/privacidade');
   });

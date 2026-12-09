@@ -4,7 +4,7 @@ library;
 
 /// Versão dos Termos que o app mostra (`assets/legal/termos-de-uso.md`). É a que o cadastro
 /// grava como aceita (Termos 1.4). Ao trocar o texto do app, troque aqui: um teste confere.
-const versaoDosTermos = '1.1';
+const versaoDosTermos = '1.1.1';
 
 /// Termos 6.1, junto dos preços mostrados ao cliente.
 const textoPrecoComTributos =

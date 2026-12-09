@@ -15,6 +15,7 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
+from trato.persistencia.bloqueio_nivel import liberar_bloqueios_por_nivel
 from trato.persistencia.comum import como_uuid, exigir_uuid, para_json
 from trato.persistencia.conexao import Banco
 from trato.profissional.nota import MINIMO_PADRAO, SQL_PUBLICADA, nota_visivel
@@ -472,9 +473,11 @@ class ProfissionaisPostgres:
                  perfil.atende_presencial, perfil.atende_remoto,
                  perfil.disponivel_agora, _conta_para_json(perfil.conta_recebimento)),
             )  # fmt: skip
+            # Vínculo suspenso ou bloqueado não é apagado: senão, tirar e remarcar a
+            # categoria o recriaria limpo.
             con.execute(
-                "delete from public.profissional_categorias "
-                "where profissional_id = %s and not (categoria_id = any(%s::uuid[]))",
+                "delete from public.profissional_categorias where profissional_id = %s "
+                "and suspensa_em is null and not (categoria_id = any(%s::uuid[]))",
                 (usuario, categorias),
             )
             for categoria in categorias:
@@ -494,6 +497,8 @@ class ProfissionaisPostgres:
                         "values (%s, %s)",
                         (usuario, exigir_uuid(grupo, "categoria")),
                     )
+                if perfil.grupos:  # remarcou: o bloqueado só por nível sai se já tiver o nível
+                    liberar_bloqueios_por_nivel(con, profissional_id=usuario)
             con.execute(
                 "delete from public.profissional_regioes where profissional_id = %s", (usuario,)
             )

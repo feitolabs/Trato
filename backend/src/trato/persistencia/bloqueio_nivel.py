@@ -36,6 +36,9 @@ def liberar_bloqueios_por_nivel(
         "join public.categorias c on c.id = pc.categoria_id and c.ativa "
         "join public.perfis_profissional p on p.usuario_id = pc.profissional_id "
         "where pc.bloqueio = 'nivel' "
+        # quem desmarcou a categoria não recebe o serviço de volta sozinho
+        "and exists (select 1 from public.profissional_grupos g "
+        "where g.profissional_id = pc.profissional_id and g.grupo_id = c.grupo_id) "
         "and (%s::uuid is null or pc.profissional_id = %s::uuid) "
         "and (%s::uuid is null or pc.categoria_id = %s::uuid) "
         "and not exists (select 1 from public.profissional_categorias o "

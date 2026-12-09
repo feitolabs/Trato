@@ -197,3 +197,18 @@ def test_consentimento_termos_de_uso_tambem_dispara_copia_por_email():
     assert len(envios) == 1
     assert envios[0]["evento"] is Evento.TERMOS_ACEITOS
     assert envios[0]["dados"]["versao"] == "1.1"
+
+
+def test_111_pede_novo_aceite_na_virada_e_o_app_antigo_nao_trava():
+    amb = _amb()
+    assert _aceitar(amb).status_code == 201
+    amb.relogio.agora = datetime(2026, 12, 9, 3, 0, tzinfo=UTC)  # 00:00 em Brasília
+    situacao = _ver(amb)
+    assert (situacao["versao_vigente"], situacao["aceite_pendente"]) == ("1.1.1", True)
+    # App antigo (mostra a 1.1): o aceite dele é recusado com aviso, e o cadastro ou a tela de
+    # privacidade continuam gravando a 1.1 sem erro. Nada disso bloqueia o uso.
+    assert _aceitar(amb, "1.1").status_code == 409
+    antigo = {"finalidade": "termos_de_uso", "aceito": True, "versao_texto": "1.1"}
+    assert amb.cliente.post(CONS, json=antigo, headers=cab("t-cli")).status_code == 201
+    assert _aceitar(amb, "1.1.1").status_code == 201
+    assert _ver(amb)["aceite_pendente"] is False

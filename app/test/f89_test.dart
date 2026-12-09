@@ -178,10 +178,11 @@ void main() {
   });
 
   group('2. E-mail de suporte', () {
-    test('os Termos 1.1 aceitos mantêm o e-mail original', () {
+    test('os Termos 1.1.1 usam o e-mail de suporte novo', () {
       final termos = File('assets/legal/termos-de-uso.md').readAsStringSync();
       expect(termos, isNot(contains('suporte@trato.app.br')));
-      expect(termos, contains('suporte@tratofeitolabs.com.br'));
+      expect(termos, contains('suporte.tratofeito@gmail.com'));
+      expect(termos, isNot(contains('suporte@tratofeitolabs.com.br')));
     });
   });
 

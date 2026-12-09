@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 import pytest
 
@@ -22,14 +23,21 @@ def test_aceite_dos_termos_no_postgres(pg):  # noqa: F811
     contexto.extras["banco"] = pg.banco
     contexto.extras["lgpd"] = criar_repositorios_lgpd_postgres(pg.banco)
     h = pg.token("cliente2")
+    # a tabela passou a aceitar "x.y.z" (20261209000000) e guarda a 1.1.1
+    assert linhas(pg, "select vigente_desde from public.termos_versoes where versao = '1.1.1'") == [
+        (date(2026, 12, 9),)
+    ]
     antes = http.get("/v1/me/termos", headers=h)
     assert antes.status_code == 200, antes.text
     assert antes.json()["aceite_pendente"] is True
+    versao = antes.json()["versao_vigente"]  # relógio real
     with ThreadPoolExecutor(max_workers=3) as pool:
         saidas = sorted(
             pool.map(
                 lambda _: (
-                    http.post("/v1/me/termos/aceite", json={"versao": "1.1"}, headers=h).status_code
+                    http.post(
+                        "/v1/me/termos/aceite", json={"versao": versao}, headers=h
+                    ).status_code
                 ),
                 range(3),
             )
@@ -41,4 +49,4 @@ def test_aceite_dos_termos_no_postgres(pg):  # noqa: F811
         "select versao_texto from public.lgpd_consentimentos "
         "where usuario_id = %s and finalidade = 'termos_de_uso'",
         (pg.ids["cliente2"],),
-    ) == [("1.1",)]
+    ) == [(versao,)]
