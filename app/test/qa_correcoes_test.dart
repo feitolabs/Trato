@@ -173,8 +173,8 @@ void main() {
           categorias: [CategoriaServico('Eletricista', Icons.bolt, id: 'c1')],
         ),
       );
-      expect(find.text('Categoria'), findsNothing);
-      expect(find.text('Todas'), findsNothing);
+      expect(find.text('Serviço'), findsNothing);
+      expect(find.text('Todos'), findsNothing);
 
       await _abrir(
         tester,
@@ -185,8 +185,8 @@ void main() {
           ],
         ),
       );
-      expect(find.text('Categoria'), findsOneWidget);
-      expect(find.text('Todas'), findsOneWidget);
+      expect(find.text('Serviço'), findsOneWidget);
+      expect(find.text('Todos'), findsOneWidget);
     });
 
     testWidgets('CadastroProfissionalTela trava categorias vinculadas à verificação na edição',

@@ -99,14 +99,14 @@ class _FiltrosPedidosAbertosTelaState extends State<FiltrosPedidosAbertosTela> {
                 ),
                 if (widget.categorias.length > 1) ...[
                   const SizedBox(height: EspacosTrato.x5),
-                  const RotuloSecao('Categoria'),
+                  const RotuloSecao('Serviço'),
                   const SizedBox(height: EspacosTrato.x3),
                   Wrap(
                     spacing: EspacosTrato.x2,
                     runSpacing: EspacosTrato.x2,
                     children: [
                       ChipOpcao(
-                        texto: 'Todas',
+                        texto: 'Todos',
                         marcado: _categoria == null,
                         aoTocar: () => setState(() => _categoria = null),
                       ),

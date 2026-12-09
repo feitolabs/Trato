@@ -140,7 +140,7 @@ class InicioTela extends StatelessWidget {
               ),
             ),
           const SizedBox(height: EspacosTrato.x6),
-          Text('Categorias', style: TipografiaTrato.titulo),
+          Text('Serviços', style: TipografiaTrato.titulo),
           const SizedBox(height: EspacosTrato.x3),
           _GradeCategorias(
             itens: grade,

@@ -443,7 +443,7 @@ class _Sugestoes extends StatelessWidget {
             const SizedBox(height: EspacosTrato.x5),
           ],
           Text(
-            'CATEGORIAS',
+            'SERVIÇOS',
             style: TipografiaTrato.sobretitulo.copyWith(color: cores.textoSecundario),
           ),
           const SizedBox(height: EspacosTrato.x3),

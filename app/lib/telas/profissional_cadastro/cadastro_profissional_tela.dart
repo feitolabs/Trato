@@ -597,7 +597,7 @@ class _FormularioCadastroProfissionalState extends State<_FormularioCadastroProf
         const SizedBox(height: EspacosTrato.x4),
         const AvisoFaixa(
           key: Key('aviso-registro'),
-          texto: avisoExigeRegistro,
+          texto: avisoCategoriaExigeRegistro,
           tipo: TipoStatus.info,
           icone: Icons.info_outline,
         ),

@@ -132,7 +132,21 @@ class RepositorioCatalogoApi implements RepositorioCatalogo, CatalogoEmNiveis {
   DateTime? _nomesCarregadosEm;
 
   /// A API devolve as categorias do profissional como id; a tela mostra o nome (cache com TTL de 2 min).
-  Future<void> _carregarNomesCategorias() async {
+  Future<void> _carregarNomesCategorias() =>
+      Future.wait([_carregarNomesDosServicos(), _carregarGruposEmCache()]);
+
+  List<GrupoCatalogo> _grupos = const [];
+  DateTime? _gruposCarregadosEm;
+
+  /// Categorias (grupos) para mostrar no cartão e no perfil; mesmo prazo dos nomes.
+  Future<void> _carregarGruposEmCache() async {
+    final ultima = _gruposCarregadosEm;
+    if (ultima != null && DateTime.now().difference(ultima) < const Duration(minutes: 2)) return;
+    _grupos = await buscarCatalogo(_api);
+    if (_grupos.isNotEmpty) _gruposCarregadosEm = DateTime.now();
+  }
+
+  Future<void> _carregarNomesDosServicos() async {
     final ultima = _nomesCarregadosEm;
     if (_nomesCategorias != null &&
         ultima != null &&
@@ -162,7 +176,12 @@ class RepositorioCatalogoApi implements RepositorioCatalogo, CatalogoEmNiveis {
     ];
   }
 
-  String _especialidade(List<Object?> ids) => _nomesDasCategorias(ids).join(', ');
+  /// Cartão e topo do perfil: a categoria marcada (a seção "Serviços" lista os serviços).
+  String _especialidade(List<Object?> ids) => categoriasDoProfissional(
+        _grupos,
+        [for (final id in ids) '$id'],
+        _nomesCategorias ?? const {},
+      ).join(', ');
 
   Profissional _converterBusca(Map<String, dynamic> j) {
     final id = (j['id'] as String?) ?? '';

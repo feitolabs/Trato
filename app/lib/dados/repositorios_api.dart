@@ -207,6 +207,8 @@ class RepositorioPedidosApi
       estado: (j['estado'] as String?) ?? 'aberto',
       orcamentosRecebidos: (j['orcamentos_recebidos'] as num?)?.toInt() ?? 0,
       urgente: j['urgente'] == true,
+      subcategorias: lerItensDoPedido(j),
+      exigeRegistro: lerExigeRegistro(j),
     );
   }
 
@@ -270,6 +272,8 @@ class RepositorioPedidosApi
       ofertaExclusividade: oferta,
       orcamentosRecebidos: orcamentosRecebidos,
       urgente: base.urgente,
+      subcategorias: base.subcategorias,
+      exigeRegistro: base.exigeRegistro,
     );
   }
 

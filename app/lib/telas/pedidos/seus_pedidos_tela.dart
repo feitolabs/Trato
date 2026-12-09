@@ -632,7 +632,7 @@ class _FolhaFiltrosPedidosState extends State<_FolhaFiltrosPedidos> {
                 padding: const EdgeInsets.all(EspacosTrato.x4),
                 children: [
                   if (widget.categorias.isNotEmpty) ...[
-                    Text('Categoria', style: TipografiaTrato.corpoForte.copyWith(color: c.texto)),
+                    Text('Serviço', style: TipografiaTrato.corpoForte.copyWith(color: c.texto)),
                     const SizedBox(height: EspacosTrato.x2),
                     Wrap(
                       spacing: EspacosTrato.x2,

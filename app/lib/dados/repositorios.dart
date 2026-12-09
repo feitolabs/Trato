@@ -49,7 +49,15 @@ class DadosDoPedido {
     this.orcamentosRecebidos = 0,
     this.categoriaNome,
     this.urgente = false,
+    this.subcategorias = const [],
+    this.exigeRegistro = false,
   });
+
+  /// Itens escolhidos no pedido (vazio em pedido antigo).
+  final List<String> subcategorias;
+
+  /// O serviço pode exigir registro profissional (o servidor decide).
+  final bool exigeRegistro;
 
   /// Nome da categoria (`categoria_nome`, opcional): vira o título do pedido.
   final String? categoriaNome;

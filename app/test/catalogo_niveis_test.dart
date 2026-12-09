@@ -8,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:trato/dados/catalogo_grupos.dart';
 import 'package:trato/dados/cliente_api.dart';
 import 'package:trato/dados/erros.dart';
+import 'package:trato/dados/repositorios_api.dart';
+import 'package:trato/dados/repositorios_catalogo_api.dart';
 import 'package:trato/dados/servicos_api.dart';
 import 'package:trato/dados/sessao.dart';
 import 'package:trato/telas/profissional_cadastro/cadastro.dart';
@@ -17,6 +19,7 @@ import 'package:trato/telas/catalogo/todas_categorias_tela.dart';
 import 'package:trato/telas/cliente/modelos.dart';
 import 'package:trato/telas/pedido_novo/modelos.dart';
 import 'package:trato/telas/pedido_novo/novo_pedido_tela.dart';
+import 'package:trato/telas/pedidos/pedido_aberto_tela.dart';
 
 // Dados FALSOS no formato do contrato `GET /v1/catalogo`.
 const _json = {
@@ -326,5 +329,73 @@ void main() {
     expect(g.exigeRegistro, isTrue);
     expect(lerExigeRegistro(const {'exige_registro': true}), isTrue);
     expect(lerExigeRegistro(const {}), isFalse);
+  });
+
+  test('mostra a categoria quando marcada inteira; senão, o serviço', () {
+    final grupos = lerCatalogo(_json);
+    const nomes = {'s1': 'Eletricista', 's9': 'Manicure'};
+    expect(categoriasDoProfissional(grupos, ['s1', 's9'], nomes),
+        ['Casa e reparos', 'Manicure']);
+    expect(categoriasDoProfissional(const [], ['s1'], nomes), ['Eletricista']);
+    expect(categoriasDoProfissional(grupos, const [], nomes, grupoIds: {'g1'}),
+        ['Casa e reparos']);
+  });
+
+  test('perfil: topo com a categoria, seção Serviços com os serviços',
+      () async {
+    final api = ClienteApi(
+      urlBase: 'https://api.teste/',
+      sessao: SessaoTrato()..entrar('valor-de-teste'),
+      cliente: MockClient((r) async => switch (r.url.path) {
+            '/v1/catalogo' => _resposta(_json),
+            '/v1/catalogo/categorias' => _resposta([
+                {'id': 's1', 'nome': 'Eletricista'},
+              ]),
+            _ => _resposta({
+                'id': 'p1',
+                'nome': 'Ana Souza',
+                'categorias': ['s1'],
+              }),
+          }),
+    );
+    final p = await RepositorioCatalogoApi(api).perfil('p1');
+    expect(p.especialidade, 'Casa e reparos');
+    expect(p.detalhe!.servicos, ['Eletricista']);
+  });
+
+  testWidgets('pedido do cliente mostra subcategorias e o aviso de registro',
+      (t) async {
+    t.view.physicalSize = const Size(390, 2000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final dados = RepositorioPedidosApi.dadosDeJson(const {
+      'titulo': 'Eletricista',
+      'descricao': 'Trocar tomada',
+      'itens': [
+        {'id': 'i1', 'nome': 'quadro de luz'},
+        {'id': 'i2', 'nome': 'tomadas'},
+      ],
+      'exige_registro': true,
+    });
+    await t.pumpWidget(MaterialApp(
+      theme: TemaTrato.claro,
+      home: PedidoAbertoTela(
+        numero: 'F212',
+        dados: dados,
+        aoVerOrcamentos: () {},
+        aoSalvar: ({
+          required descricao,
+          required faixaMaxCentavos,
+          required logradouro,
+          required numero,
+          required bairro,
+          cep,
+        }) async =>
+            null,
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('quadro de luz, tomadas'), findsOneWidget);
+    expect(find.text(avisoExigeRegistro), findsOneWidget);
   });
 }

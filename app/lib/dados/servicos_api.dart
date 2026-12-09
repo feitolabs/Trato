@@ -988,13 +988,17 @@ class ServicoPerfilPublicoApi
     } catch (_) {}
 
     final categoriasRaw = [for (final c in (prof?['categorias'] as List? ?? const [])) '$c'];
-    final categoriasNomes = [
-      for (final c in categoriasRaw)
-        if (mapaNomesCategorias.containsKey(c))
-          mapaNomesCategorias[c]!
-        else if (!c.contains('-'))
-          c,
-    ];
+    final categoriasNomes = categoriasDoProfissional(
+      await buscarCatalogo(_api),
+      categoriasRaw,
+      {
+        // Sem o nome no catálogo, só mostra o que já for um nome (nunca um id).
+        for (final c in categoriasRaw)
+          if (!c.contains('-')) c: c,
+        ...mapaNomesCategorias,
+      },
+      grupoIds: prof == null ? const {} : lerGrupoIds(prof),
+    );
     final portfolioBruto = (prof?['portfolio'] as List? ?? const []).cast<Map<String, dynamic>>();
     final fotosPortfolio = await Future.wait([
       for (final item in portfolioBruto)

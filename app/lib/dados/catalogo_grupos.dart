@@ -61,6 +61,10 @@ class GrupoCatalogo {
 const avisoExigeRegistro =
     'Este serviço pode exigir registro profissional. O Trato não confere esse registro.';
 
+/// O mesmo aviso quando o que se marca é a categoria inteira (cadastro do profissional).
+const avisoCategoriaExigeRegistro = 'Esta categoria inclui serviços que podem exigir registro '
+    'profissional. O Trato não confere esse registro.';
+
 /// Repositório que sabe ler o catálogo em níveis. Lista vazia = servidor sem o catálogo novo.
 abstract interface class CatalogoEmNiveis {
   Future<List<GrupoCatalogo>> grupos();
@@ -130,6 +134,28 @@ Future<List<GrupoCatalogo>> buscarCatalogo(ClienteApi api) async {
 Set<String> lerGrupoIds(Map<String, dynamic> perfil) {
   final bruto = perfil['grupo_ids'];
   return bruto is List ? {for (final id in bruto) '$id'} : const {};
+}
+
+/// O que mostrar como "categorias" do profissional: o nome da categoria quando ele a marcou
+/// (`grupo_ids`) ou atende todos os serviços dela; o resto continua pelo nome do serviço.
+List<String> categoriasDoProfissional(
+  List<GrupoCatalogo> grupos,
+  Iterable<String> servicoIds,
+  Map<String, String> nomesDosServicos, {
+  Set<String> grupoIds = const {},
+}) {
+  final restantes = {...servicoIds};
+  final nomes = <String>{};
+  for (final g in grupos) {
+    if (grupoIds.contains(g.id) || g.servicos.every((s) => restantes.contains(s.id))) {
+      nomes.add(g.nome);
+      restantes.removeAll([for (final s in g.servicos) s.id]);
+    }
+  }
+  for (final id in restantes) {
+    if (nomesDosServicos[id] case final nome?) nomes.add(nome);
+  }
+  return nomes.toList();
 }
 
 /// Marca `exige_registro` do pedido (o servidor decide). Ausente = sem aviso.

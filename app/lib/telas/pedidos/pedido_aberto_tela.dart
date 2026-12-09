@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../componentes/componentes.dart';
+import '../../dados/catalogo_grupos.dart';
 import '../../dados/erros.dart';
 import '../../dados/repositorios.dart';
 import '../../dados/servico_cep.dart';
@@ -510,6 +511,21 @@ class _PedidoAbertoTelaState extends State<PedidoAbertoTela> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_dados.subcategorias.isNotEmpty) ...[
+              Text('Subcategorias', style: TipografiaTrato.tituloCartao),
+              const SizedBox(height: EspacosTrato.x1),
+              Text(_dados.subcategorias.join(', '), style: TipografiaTrato.corpo),
+              const SizedBox(height: EspacosTrato.x4),
+            ],
+            if (_dados.exigeRegistro) ...[
+              const AvisoFaixa(
+                key: Key('aviso-registro'),
+                texto: avisoExigeRegistro,
+                tipo: TipoStatus.info,
+                icone: Icons.info_outline,
+              ),
+              const SizedBox(height: EspacosTrato.x4),
+            ],
             Text('O que precisa ser feito', style: TipografiaTrato.tituloCartao),
             const SizedBox(height: EspacosTrato.x1),
             Text(_dados.descricao, style: TipografiaTrato.corpo),
