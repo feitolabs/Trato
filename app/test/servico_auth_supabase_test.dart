@@ -221,6 +221,68 @@ void main() {
       await m.cliente.dispose();
     });
 
+    test('CPF pendente só vai para a conta que o digitou', () async {
+      var quem = 'outra';
+      final m = _montar(
+        (r) => r.url.path == '/auth/v1/token'
+            ? _json(200, {
+                'access_token': 'a.b.c',
+                'token_type': 'bearer',
+                'expires_in': 3600,
+                'refresh_token': 'r',
+                'user': {..._usuario(), if (quem == 'outra') 'id': 'id-de-outra-conta'},
+              })
+            : _json(200, _usuario()),
+      );
+      Iterable<http.Request> gravacoes() =>
+          m.apiPedidos.where((p) => p.url.path == '/v1/me/dados-pessoais');
+      expect(await m.servico.criarConta(_dados), isA<CadastroAguardandoEmail>());
+
+      await m.servico.entrarComEmail(email: 'outra@teste.com', senha: _dados.senha);
+      expect(gravacoes(), isEmpty);
+
+      quem = 'dona';
+      await m.servico.entrarComEmail(email: _dados.email, senha: _dados.senha);
+      expect(gravacoes(), hasLength(1));
+      await m.cliente.dispose();
+    });
+
+    test('sair limpa o CPF e o vínculo pendentes', () async {
+      for (final vinculoFalha in [false, true]) {
+        var falha = vinculoFalha;
+        final m = _montar(
+          (r) => r.url.path == '/auth/v1/token'
+              ? _json(200, {
+                  'access_token': 'a.b.c',
+                  'token_type': 'bearer',
+                  'expires_in': 3600,
+                  'refresh_token': 'r',
+                  'user': _usuario(),
+                })
+              : _json(200, _usuario()),
+          api: (r) => r.url.path == '/v1/cadastro/vincular' && falha
+              ? _json(500, {'detail': 'erro interno'})
+              : _apiPadrao(r),
+        );
+        try {
+          await m.servico.criarConta(_dados);
+        } on ErroAuth {
+          expect(vinculoFalha, isTrue);
+        }
+        falha = false;
+        await m.servico.sair();
+        final antes = m.apiPedidos.length;
+        await m.servico.entrarComEmail(email: _dados.email, senha: _dados.senha);
+        expect(
+          m.apiPedidos.skip(antes).map((p) => p.url.path),
+          isNot(anyOf(
+              contains('/v1/cadastro/vincular'), contains('/v1/me/dados-pessoais'))),
+          reason: 'vínculo falhou: $vinculoFalha',
+        );
+        await m.cliente.dispose();
+      }
+    });
+
     test('CPF de outra conta nem chega a criar a conta', () async {
       final m = _montar(
         (_) => _json(200, _usuario()),

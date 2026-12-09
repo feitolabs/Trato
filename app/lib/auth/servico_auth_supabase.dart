@@ -89,8 +89,16 @@ class ServicoAuthSupabase implements ServicoAuth {
   final ControleCodigoCelular _codigo;
   final ClienteApi? _api;
   final Set<ProvedorAuth>? _provedoresAtivos;
+  /// CPF e nascimento do cadastro que aguarda o e-mail, e de qual conta são. Só na memória.
   String? _cpfPendente;
   String? _nascimentoPendente;
+  String? _cpfPendenteDe;
+
+  void _esquecerCpfPendente() {
+    _cpfPendente = null;
+    _nascimentoPendente = null;
+    _cpfPendenteDe = null;
+  }
 
   /// Conta criada cujo `/v1/cadastro/vincular` falhou: tentar de novo não cria outra conta, e o
   /// próximo login reenvia [corpo]. Tem CPF e celular: fica só na memória (fechou o app, perde).
@@ -366,10 +374,11 @@ class ServicoAuthSupabase implements ServicoAuth {
         final emailLogin = limpo.contains('@') ? limpo : await _resolverIdentificador(limpo);
         final r = await _auth.signInWithPassword(email: emailLogin, password: senha);
         await _reenviarVinculo(r);
-        final pendente = _cpfPendente;
-        final nascPendente = _nascimentoPendente;
-        _cpfPendente = null;
-        _nascimentoPendente = null;
+        // Só para a conta que digitou o CPF; o login de outra pessoa não o recebe nem o apaga.
+        final minha = _cpfPendenteDe != null && r.user?.id == _cpfPendenteDe;
+        final pendente = minha ? _cpfPendente : null;
+        final nascPendente = minha ? _nascimentoPendente : null;
+        if (minha) _esquecerCpfPendente();
         if (pendente != null && pendente.isNotEmpty && r.session != null) {
           try {
             await _gravarCpf(pendente, token: r.session!.accessToken, nascimentoIso: nascPendente);
@@ -451,6 +460,7 @@ class ServicoAuthSupabase implements ServicoAuth {
         }
         _cpfPendente = cpf.isEmpty ? null : cpf;
         _nascimentoPendente = nascIso;
+        _cpfPendenteDe = usuario?.id;
         return CadastroAguardandoEmail(dados.email.trim());
       });
 
@@ -471,7 +481,7 @@ class ServicoAuthSupabase implements ServicoAuth {
 
   @override
   Future<void> registrarCpf(String cpf) => _proteger(() {
-        _cpfPendente = null;
+        _esquecerCpfPendente();
         return _gravarCpf(_digitos(cpf));
       });
 
@@ -547,7 +557,11 @@ class ServicoAuthSupabase implements ServicoAuth {
   }
 
   @override
-  Future<void> sair() => _proteger(() => _auth.signOut());
+  Future<void> sair() => _proteger(() {
+        _vinculoPendente = null;
+        _esquecerCpfPendente();
+        return _auth.signOut();
+      });
 
   @override
   Future<void> recuperarSenha(String email) =>
