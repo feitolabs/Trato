@@ -4,16 +4,25 @@ e lista de faltas repetidas no painel."""
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 
+import pytest
 from conftest import AGORA, OUTRO_PROFISSIONAL, PROFISSIONAL, cab
 
 from trato.api.repositorios import DadosPedido, EnderecoPedido
 from trato.pedidos.estados import Estado as E
 from trato.pedidos.estados import Janela
 from trato.persistencia.cancelamentos import Cancelamento
+from trato.profissional.repositorio import (
+    CatalogoEmMemoria,
+    GrupoCatalogo,
+    ItemCatalogo,
+    ProfissionaisEmMemoria,
+    ServicoCatalogo,
+)
 
 
-def _semear_agendado_com_dados(amb, pid: str = "ped-orig") -> None:
+def _semear_agendado_com_dados(amb, pid: str = "ped-orig", itens: tuple = ()) -> None:
     amb.semear_pedido(
         E.AGENDADO,
         id=pid,
@@ -23,6 +32,7 @@ def _semear_agendado_com_dados(amb, pid: str = "ped-orig") -> None:
         amb.contexto.pedidos.obter(pid),
         None,
         DadosPedido(
+            itens=itens,
             titulo="Troca de chuveiro",
             descricao="Instalar chuveiro elétrico novo no banheiro social.",
             categoria_id="eletrica",
@@ -165,3 +175,27 @@ def test_admin_faltas_repetidas_filtra_periodo_minimo_e_permissao(amb):
     assert itens[0]["profissional_id"] == PROFISSIONAL.id
     assert itens[0]["total_cancelamentos"] == 2
     assert itens[0]["periodo_dias"] == 90
+
+
+@pytest.mark.parametrize("ativo, esperado", [(True, 201), (False, 422)])
+def test_substituicao_nao_aceita_item_desativado(amb, ativo, esperado):
+    _semear_agendado_com_dados(amb, itens=(("i-chu", "Chuveiro"),))
+    pedidos = amb.contexto.pedidos
+    assert pedidos.dados_do_pedido("ped-orig").itens
+    r = amb.cliente.post(
+        "/v1/pedidos/ped-orig/acoes/cancelar",
+        json={"prova": {"motivo": "Imprevisto pessoal, não conseguirei atender."}},
+        headers=cab("t-prof"),
+    )
+    assert r.status_code == 200, r.text
+    # o catálogo público só traz item ativo
+    itens = (ItemCatalogo("i-chu", "Chuveiro"),) if ativo else ()
+    servico = ServicoCatalogo("eletrica", "Elétrica", "eletrica", itens=itens)
+    catalogo = CatalogoEmMemoria()
+    catalogo.grupos = [GrupoCatalogo("g", "Casa", "casa", 1, (servico,))]
+    amb.cliente.app.state.modulo_profissional = SimpleNamespace(
+        catalogo=catalogo, repo=ProfissionaisEmMemoria()
+    )
+    r = amb.cliente.post("/v1/pedidos/ped-orig/substituir", headers=cab("t-cliente"))
+    assert r.status_code == esperado, r.text
+    assert pedidos.ja_substituido("ped-orig") is ativo

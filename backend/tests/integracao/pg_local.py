@@ -169,6 +169,7 @@ class BancoLocal:
                 "*fundadores_e_destaque.sql",
                 "*catalogo_3_niveis.sql",
                 "*confirmacao_auth.sql",
+                "*catalogo_suspensao_servico_novo.sql",
             ):
                 if padrao in self.pular:
                     continue

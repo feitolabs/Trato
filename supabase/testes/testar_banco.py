@@ -915,6 +915,44 @@ def seguranca_global(b):
     verifica("somente tabelas de uso exclusivo do backend ficam sem policy de leitura (lista conferida em 06/12/2026)",
              set(sem_pol) == TABELAS_SO_BACKEND, str(sorted(set(sem_pol) ^ TABELAS_SO_BACKEND)))
     # (as 2 primeiras são do agendador/push, só do backend; verificacao_documentos virou só-backend no fix de acesso, A8)
+    # 20261208050000: serviço novo nasce bloqueado; só o bloqueio 'nivel' pode ser liberado (tudo desfeito no fim)
+    cur = b.tx.cursor()
+    try:
+        grupo, base, novo = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        limpo, suspenso = str(uuid.uuid4()), str(uuid.uuid4())
+        cur.execute("insert into categoria_grupos(id, nome, slug) values (%s, %s, %s)", (grupo, "G " + grupo, grupo))
+        cur.execute("insert into categorias(id, nome, slug, grupo_id) values (%s,'Base',%s,%s)", (base, base, grupo))
+        for uid_pro, susp in ((limpo, False), (suspenso, True)):
+            cur.execute("insert into auth.users(id) values (%s)", (uid_pro,))
+            cur.execute("insert into usuarios(id, nome, status) values (%s,'x','ativo')", (uid_pro,))
+            cur.execute("insert into perfis_profissional(usuario_id, status, nivel_verificacao) values (%s,'aprovado','verificado')", (uid_pro,))
+            cur.execute("insert into profissional_grupos(profissional_id, grupo_id) values (%s,%s)", (uid_pro, grupo))
+            cur.execute("insert into profissional_categorias(profissional_id, categoria_id, suspensa_em) values (%s,%s,case when %s then now() end)",
+                        (uid_pro, base, susp))
+        cur.execute("insert into categorias(id, nome, slug, grupo_id) values (%s,'Novo',%s,%s)", (novo, novo, grupo))
+
+        def vinculo(uid_pro):
+            cur.execute("select suspensa_em is not null, bloqueio from profissional_categorias where profissional_id=%s and categoria_id=%s",
+                        (uid_pro, novo))
+            return cur.fetchone()
+
+        verifica("serviço novo: sem suspensão na categoria nasce bloqueado por nível", vinculo(limpo) == (True, "nivel"), str(vinculo(limpo)))
+        verifica("serviço novo: com suspensão na categoria nasce bloqueado sem liberação", vinculo(suspenso) == (True, None), str(vinculo(suspenso)))
+        onde = " where profissional_id=%s and categoria_id=%s"
+        cur.execute("update profissional_categorias set suspensa_em = now() + interval '1 day'" + onde, (limpo, novo))
+        verifica("mexer na suspensão sem falar do bloqueio tira a marca de nível", vinculo(limpo) == (True, None), str(vinculo(limpo)))
+        cur.execute("update profissional_categorias set suspensa_em = null" + onde, (limpo, novo))
+        verifica("reativar limpa o bloqueio", vinculo(limpo) == (False, None), str(vinculo(limpo)))
+        cur.execute("savepoint s")
+        try:
+            cur.execute("update profissional_categorias set bloqueio = 'nivel'" + onde, (limpo, novo))
+            recusou = False
+        except psycopg2.Error:
+            recusou = True
+        cur.execute("rollback to savepoint s")
+        verifica("bloqueio 'nivel' sem suspensão é recusado", recusou)
+    finally:
+        b.tx.rollback()
     # privado.confirmacao_auth (20261208040000): só booleanos, só service_role
     um_so, sem = str(uuid.uuid4()), str(uuid.uuid4())
     b.exec("insert into auth.users(id, email_confirmed_at) values (%s, now()), (%s, null)", (um_so, sem))

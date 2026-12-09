@@ -23,7 +23,8 @@ from .pg_local import RAIZ, BancoLocal  # noqa: E402
 @pytest.fixture(scope="module")
 def cenario(tmp_path_factory) -> Iterator[Cenario]:
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(BancoLocal, "pular", ("*catalogo_3_niveis.sql",))
+        pular = ("*catalogo_3_niveis.sql", "*catalogo_suspensao_servico_novo.sql")
+        mp.setattr(BancoLocal, "pular", pular)
         yield from montar_cenario(Path(tmp_path_factory.mktemp("pg3n")))
 
 

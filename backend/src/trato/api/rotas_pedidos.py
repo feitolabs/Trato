@@ -1378,6 +1378,16 @@ def substituir_pedido(
                 if dados_orig is not None
                 else None
             )
+            if dados_copia is not None:
+                try:  # item ou serviço desativado desde o pedido original não é copiado
+                    dados_copia = _com_itens(dados_copia, request)
+                except HTTPException as erro:
+                    if erro.status_code != 422:
+                        raise
+                    raise HTTPException(
+                        422,
+                        "Um item deste pedido não está mais disponível. Abra um pedido novo.",
+                    ) from None
             remoto_copia = bool(dados_copia is not None and dados_copia.modalidade == "remoto")
             if remoto_copia and remoto_ligado():
                 _exigir_modalidade_e_endereco(dados_copia, contexto, request)

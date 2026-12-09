@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from trato.persistencia.bloqueio_nivel import liberar_bloqueios_por_nivel
 from trato.persistencia.comum import como_uuid, exigir_uuid
 from trato.persistencia.conexao import Banco
 
@@ -176,6 +177,8 @@ class SelosPostgres:
                 f"select resultado, evento_id, nivel from public.{funcao}(%s, %s, %s, %s, %s)",
                 (pid, exigir_uuid(operador_id, "operador"), motivo, chave, agora),
             ).fetchone()
+            if operacao == "regularizar":  # o nível voltou
+                liberar_bloqueios_por_nivel(con, profissional_id=str(pid))
         return ResultadoSelo(
             linha["resultado"],
             str(linha["evento_id"]) if linha["evento_id"] else None,

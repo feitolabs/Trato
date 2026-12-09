@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from trato.api.admin.contexto import AdminContexto, Operador, exigir, obter_admin
 from trato.api.admin.papeis import Permissao
 from trato.api.contexto import Contexto, obter_contexto
+from trato.persistencia.bloqueio_nivel import liberar_bloqueios_por_nivel
 from trato.persistencia.comum import como_uuid
 from trato.persistencia.profissionais import _tem_grupos
 
@@ -221,6 +222,7 @@ def criar_categoria(
             con.execute(
                 "UPDATE public.categorias SET grupo_id = %s WHERE id = %s", (grupo, linha["id"])
             )
+            liberar_bloqueios_por_nivel(con, categoria_id=str(linha["id"]))
         admin.auditoria.registrar(
             ator_id=operador.id,
             acao="categoria.criada",
@@ -323,6 +325,7 @@ def editar_categoria(
                 uid,
             ),
         )
+        liberar_bloqueios_por_nivel(con, categoria_id=uid)
         admin.auditoria.registrar(
             ator_id=operador.id,
             acao="categoria.editada",
@@ -383,6 +386,7 @@ def alterar_status_categoria(
             "UPDATE public.categorias SET ativa = %s, atualizado_em = now() WHERE id = %s",
             (corpo.ativa, uid),
         )
+        liberar_bloqueios_por_nivel(con, categoria_id=uid)
         admin.auditoria.registrar(
             ator_id=operador.id,
             acao="categoria.ativada" if corpo.ativa else "categoria.desativada",

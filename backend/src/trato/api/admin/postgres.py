@@ -39,6 +39,7 @@ from trato.api.admin.repositorios import (
     VersaoConfig,
 )
 from trato.persistencia.auditoria import registrar_na_transacao
+from trato.persistencia.bloqueio_nivel import liberar_bloqueios_por_nivel
 from trato.persistencia.comum import como_uuid, exigir_uuid
 from trato.persistencia.conexao import Banco
 from trato.persistencia.erros import ErroPersistencia, NaoEncontrado, RegraDoBanco, texto_seguro
@@ -427,6 +428,7 @@ class VerificacoesAdminPostgres:
                     "nivel_verificacao = %s where usuario_id = %s",
                     (linha["nivel_solicitado"], linha["profissional_id"]),
                 )
+                liberar_bloqueios_por_nivel(con, profissional_id=str(linha["profissional_id"]))
             else:
                 con.execute(
                     "update public.perfis_profissional set status = 'recusado' "

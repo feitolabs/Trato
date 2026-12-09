@@ -23,7 +23,8 @@ from .test_rotas_pedido_contrato_postgres import _em_andamento  # noqa: E402
 @pytest.fixture(scope="module")
 def cenario(tmp_path_factory) -> Iterator[Cenario]:
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(BancoLocal, "pular", ("*catalogo_3_niveis.sql",))
+        pular = ("*catalogo_3_niveis.sql", "*catalogo_suspensao_servico_novo.sql")
+        mp.setattr(BancoLocal, "pular", pular)
         mp.setenv("TRATO_MEI_OBRIGATORIO", "false")
         yield from montar_cenario(Path(tmp_path_factory.mktemp("pg3n-antigos")))
 
