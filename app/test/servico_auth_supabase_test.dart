@@ -180,6 +180,47 @@ void main() {
       await m.cliente.dispose();
     });
 
+    test('vínculo falhou e a pessoa entrou pelo login: reenvia com o token; falha não barra',
+        () async {
+      var falha = true;
+      final m = _montar(
+        (r) => r.url.path == '/auth/v1/token'
+            ? _json(200, {
+                'access_token': 'a.b.c',
+                'token_type': 'bearer',
+                'expires_in': 3600,
+                'refresh_token': 'r',
+                'user': _usuario(),
+              })
+            : _json(200, _usuario()),
+        api: (r) => r.url.path == '/v1/cadastro/vincular' && falha
+            ? _json(500, {'detail': 'erro interno'})
+            : _apiPadrao(r),
+      );
+      Iterable<http.Request> vinculos() =>
+          m.apiPedidos.where((p) => p.url.path == '/v1/cadastro/vincular');
+      await expectLater(
+        m.servico.criarConta(_dados),
+        throwsA(_erroAuth(TipoErroAuth.cadastroNaoVinculado)),
+      );
+      final original = jsonDecode(vinculos().single.body);
+
+      // Reenvio falha: o login passa mesmo assim e o pendente continua.
+      await m.servico.entrarComEmail(email: _dados.email, senha: _dados.senha);
+      expect(vinculos(), hasLength(2));
+
+      falha = false;
+      await m.servico.entrarComEmail(email: _dados.email, senha: _dados.senha);
+      expect(vinculos(), hasLength(3));
+      expect(vinculos().last.headers['Authorization'], 'Bearer a.b.c');
+      expect(jsonDecode(vinculos().last.body), original);
+
+      // Gravado: o login seguinte não reenvia.
+      await m.servico.entrarComEmail(email: _dados.email, senha: _dados.senha);
+      expect(vinculos(), hasLength(3));
+      await m.cliente.dispose();
+    });
+
     test('CPF de outra conta nem chega a criar a conta', () async {
       final m = _montar(
         (_) => _json(200, _usuario()),

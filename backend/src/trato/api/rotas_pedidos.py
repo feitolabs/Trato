@@ -1388,6 +1388,13 @@ def substituir_pedido(
                         422,
                         "Um item deste pedido não está mais disponível. Abra um pedido novo.",
                     ) from None
+                modulo = getattr(request.app.state, "modulo_profissional", None)
+                ativas = modulo.catalogo.categorias_ativas() if modulo else None
+                if ativas is not None and dados_copia.categoria_id not in ativas:
+                    raise HTTPException(
+                        422,
+                        "O serviço deste pedido não está mais disponível. Abra um pedido novo.",
+                    )
             remoto_copia = bool(dados_copia is not None and dados_copia.modalidade == "remoto")
             if remoto_copia and remoto_ligado():
                 _exigir_modalidade_e_endereco(dados_copia, contexto, request)

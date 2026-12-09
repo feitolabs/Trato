@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trato/telas/fluxo/com_estado_do_bloqueio.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:trato/dados/cliente_api.dart';
@@ -318,6 +319,34 @@ void main() {
       expect(desbloqueou, isTrue);
       expect(find.byKey(const Key('aviso-bloqueado')), findsNothing);
     });
+  });
+
+  testWidgets('o estado do bloqueio é consultado uma vez por abertura, não a cada rebuild',
+      (tester) async {
+    var consultas = 0;
+    ValueNotifier<bool>? visto;
+    Widget tela(String? id) => _envolver(ComEstadoDoBloqueio(
+          usuarioId: id,
+          criar: (_) {
+            consultas++;
+            return ValueNotifier<bool>(false);
+          },
+          construir: (_, estado) {
+            visto = estado;
+            return const SizedBox();
+          },
+        ));
+    await tester.pumpWidget(tela('u-1'));
+    final primeiro = visto;
+    await tester.pumpWidget(tela('u-1'));
+    await tester.pumpWidget(tela('u-1'));
+    expect(consultas, 1);
+    expect(visto, same(primeiro));
+    await tester.pumpWidget(tela('u-2'));
+    expect(consultas, 2);
+    await tester.pumpWidget(tela(null));
+    expect(consultas, 2);
+    expect(visto, isNull);
   });
 
   group('confirmarBloqueio', () {

@@ -92,8 +92,27 @@ class ServicoAuthSupabase implements ServicoAuth {
   String? _cpfPendente;
   String? _nascimentoPendente;
 
-  /// Conta criada cujo `/v1/cadastro/vincular` falhou: tentar de novo não cria outra conta.
-  ({String email, sb.User usuario, sb.Session? sessao})? _vinculoPendente;
+  /// Conta criada cujo `/v1/cadastro/vincular` falhou: tentar de novo não cria outra conta, e o
+  /// próximo login reenvia [corpo]. Tem CPF e celular: fica só na memória (fechou o app, perde).
+  ({String email, sb.User usuario, sb.Session? sessao, Map<String, Object> corpo})?
+      _vinculoPendente;
+
+  /// Depois de um login: reenvia o vínculo que falhou no cadastro, com o token da própria conta.
+  /// Falha aqui não impede o login; o pendente continua para a próxima tentativa.
+  Future<void> _reenviarVinculo(sb.AuthResponse r) async {
+    final pendente = _vinculoPendente;
+    final token = r.session?.accessToken;
+    final api = _api;
+    if (pendente == null || api == null || token == null || r.user?.id != pendente.usuario.id) {
+      return;
+    }
+    try {
+      await api.post('/v1/cadastro/vincular', corpo: pendente.corpo, token: token);
+      _vinculoPendente = null;
+    } on Object {
+      // Sem registro em log: o corpo tem CPF e celular.
+    }
+  }
 
   // Link de recuperação: o evento pode chegar antes de a tela escutar (app fechado, aberto pelo
   // e-mail). Guardamos o aviso até o primeiro ouvinte.
@@ -346,6 +365,7 @@ class ServicoAuthSupabase implements ServicoAuth {
         final limpo = email.trim();
         final emailLogin = limpo.contains('@') ? limpo : await _resolverIdentificador(limpo);
         final r = await _auth.signInWithPassword(email: emailLogin, password: senha);
+        await _reenviarVinculo(r);
         final pendente = _cpfPendente;
         final nascPendente = _nascimentoPendente;
         _cpfPendente = null;
@@ -395,20 +415,23 @@ class ServicoAuthSupabase implements ServicoAuth {
           sessaoNova = r.session;
         }
         if (usuario != null && _api != null) {
+          final corpo = <String, Object>{
+            'usuario_id': usuario.id,
+            'email': email,
+            'nome': dados.nome,
+            if (cpf.isNotEmpty) 'cpf': cpf,
+            'telefone': celularE164(dados.celular),
+            if (nascIso != null) 'data_nascimento': nascIso,
+          };
           try {
-            await _api.post(
-              '/v1/cadastro/vincular',
-              corpo: {
-                'usuario_id': usuario.id,
-                'email': email,
-                'nome': dados.nome,
-                if (cpf.isNotEmpty) 'cpf': cpf,
-                'telefone': celularE164(dados.celular),
-                if (nascIso != null) 'data_nascimento': nascIso,
-              },
-            );
+            await _api.post('/v1/cadastro/vincular', corpo: corpo);
           } on Object catch (e) {
-            _vinculoPendente = (email: email.toLowerCase(), usuario: usuario, sessao: sessaoNova);
+            _vinculoPendente = (
+              email: email.toLowerCase(),
+              usuario: usuario,
+              sessao: sessaoNova,
+              corpo: corpo,
+            );
             throw ErroAuth(
               TipoErroAuth.cadastroNaoVinculado,
               e is ErroTrato
@@ -468,6 +491,7 @@ class ServicoAuthSupabase implements ServicoAuth {
           ProvedorAuth.google => await _entrarGoogle(),
           ProvedorAuth.apple => await _entrarApple(),
         };
+        await _reenviarVinculo(r);
         return _paraSessao(r.user) ?? (throw const ErroAuth(TipoErroAuth.desconhecido));
       });
 

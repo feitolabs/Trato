@@ -1,3 +1,4 @@
+import 'com_estado_do_bloqueio.dart';
 import 'dart:async';
 import 'dart:io' show Directory, File, Platform;
 
@@ -920,8 +921,10 @@ abstract final class RotasTrato {
           construir: (context, perfil) {
             final meuId = ServicoAuthPadrao.atual.sessaoAtual?.id;
             final ehProprio = meuId != null && perfil.id == meuId;
-            final bloq = perfil.id == null || ehProprio ? null : _estadoDoBloqueio(perfil.id!);
-            return PerfilProfissionalTela(
+            return ComEstadoDoBloqueio(
+              usuarioId: ehProprio ? null : perfil.id,
+              criar: _estadoDoBloqueio,
+              construir: (_, bloq) => PerfilProfissionalTela(
               profissional: perfil,
               carregarGrupos: _carregadorDeGrupos(),
               bloqueado: bloq,
@@ -954,6 +957,7 @@ abstract final class RotasTrato {
                         bloq?.value = true;
                       }
                     },
+              ),
             );
           },
         ),
@@ -4848,10 +4852,10 @@ abstract final class RotasTrato {
                       ),
                     )
                 : null);
-        final bloqChat = (conversa.usuarioId == null || conversa.usuarioId!.isEmpty)
-            ? null
-            : _estadoDoBloqueio(conversa.usuarioId!);
-        return ChatPedidoTela(
+        return ComEstadoDoBloqueio(
+          usuarioId: conversa.usuarioId,
+          criar: _estadoDoBloqueio,
+          construir: (_, bloqChat) => ChatPedidoTela(
           conversa: conversa,
           bloqueado: bloqChat,
           aoDesbloquear: bloqChat == null
@@ -5009,6 +5013,7 @@ abstract final class RotasTrato {
               throw StateError('Falha ao enviar foto');
             }
           },
+        ),
         );
       },
     );

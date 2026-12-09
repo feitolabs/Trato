@@ -192,6 +192,7 @@ def test_substituicao_nao_aceita_item_desativado(amb, ativo, esperado):
     itens = (ItemCatalogo("i-chu", "Chuveiro"),) if ativo else ()
     servico = ServicoCatalogo("eletrica", "Elétrica", "eletrica", itens=itens)
     catalogo = CatalogoEmMemoria()
+    catalogo.categorias = {"eletrica": "eletrica"}
     catalogo.grupos = [GrupoCatalogo("g", "Casa", "casa", 1, (servico,))]
     amb.cliente.app.state.modulo_profissional = SimpleNamespace(
         catalogo=catalogo, repo=ProfissionaisEmMemoria()
@@ -199,3 +200,22 @@ def test_substituicao_nao_aceita_item_desativado(amb, ativo, esperado):
     r = amb.cliente.post("/v1/pedidos/ped-orig/substituir", headers=cab("t-cliente"))
     assert r.status_code == esperado, r.text
     assert pedidos.ja_substituido("ped-orig") is ativo
+
+
+@pytest.mark.parametrize("ativas, esperado", [({"eletrica": "eletrica"}, 201), ({}, 422)])
+def test_substituicao_sem_itens_nao_copia_servico_desativado(amb, ativas, esperado):
+    _semear_agendado_com_dados(amb)
+    r = amb.cliente.post(
+        "/v1/pedidos/ped-orig/acoes/cancelar",
+        json={"prova": {"motivo": "Imprevisto pessoal, não conseguirei atender."}},
+        headers=cab("t-prof"),
+    )
+    assert r.status_code == 200, r.text
+    catalogo = CatalogoEmMemoria()
+    catalogo.categorias = dict(ativas)
+    amb.cliente.app.state.modulo_profissional = SimpleNamespace(
+        catalogo=catalogo, repo=ProfissionaisEmMemoria()
+    )
+    r = amb.cliente.post("/v1/pedidos/ped-orig/substituir", headers=cab("t-cliente"))
+    assert r.status_code == esperado, r.text
+    assert amb.contexto.pedidos.ja_substituido("ped-orig") is (esperado == 201)

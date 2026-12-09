@@ -201,10 +201,47 @@ def test_tirar_e_remarcar_a_categoria_nao_limpa_a_suspensao(cenario, bloqueio):
     )
     repo.salvar(replace(perfil, categorias=(str(outra),), grupos=()))  # tirou
     assert _vinculo(c, pro, alvo) == (True, bloqueio)
-    assert set(repo.obter(pro).categorias) >= {str(outra), alvo}
+    # o tirado não aparece no perfil nem conta para o nível, mas a suspensão fica no banco
+    assert str(outra) in repo.obter(pro).categorias and alvo not in repo.obter(pro).categorias
     assert _liberar(c, profissional_id=pro) == 0  # desmarcada não volta sozinha
     repo.salvar(replace(perfil, grupos=(grupo,)))  # remarcou
     assert _vinculo(c, pro, alvo) == (True, bloqueio)
+    assert alvo in repo.obter(pro).categorias
+
+
+def test_removido_com_o_grupo_mantido_nao_volta_quando_o_nivel_sobe(cenario, monkeypatch):
+    c = cenario
+    pro = c.ids["profissional2"]
+    grupo = _marcar_grupo(c, pro, "verificado")
+    _sql(
+        c,
+        "update public.profissional_categorias set suspensa_em = null, bloqueio = null, "
+        "removida_em = null where profissional_id = %s",
+        pro,
+    )
+    monkeypatch.setattr(
+        obter_config_profissional(),
+        "verificacao_nivel_por_categoria",
+        {"tirado-plus": "verificado_plus"},
+    )
+    alvo = _novo_servico(c, grupo, "tirado-plus")
+    repo = ProfissionaisPostgres(c.banco)
+    perfil = replace(repo.obter(pro), grupos=(grupo,))
+    sem_alvo = tuple(x for x in perfil.categorias if x != alvo)
+    repo.salvar(replace(perfil, categorias=sem_alvo))  # tirou o serviço, manteve o grupo
+    _sql(
+        c,
+        "update public.perfis_profissional set nivel_verificacao = 'verificado_plus' "
+        "where usuario_id = %s",
+        pro,
+    )
+    assert _liberar(c, profissional_id=pro) == 0
+    assert _liberar(c, categoria_id=alvo) == 0
+    assert _vinculo(c, pro, alvo) == (True, "nivel")
+    assert alvo not in repo.obter(pro).categorias
+    repo.salvar(replace(perfil, categorias=(*sem_alvo, alvo)))  # remarcou: já tem o nível
+    assert _vinculo(c, pro, alvo) == (False, None)
+    assert alvo in repo.obter(pro).categorias
 
 
 def test_rollback_volta_ao_gatilho_anterior(cenario):  # por último

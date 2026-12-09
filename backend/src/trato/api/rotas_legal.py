@@ -6,10 +6,19 @@ e da Apple App Store de URLs públicas de privacidade e termos de uso.
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+import logging
+import re
+from html import escape
+
+from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from trato import legal
+from trato.api.contexto import Contexto, obter_contexto
+from trato.api.rotas_termos import historico
+
 router = APIRouter(tags=["legal"])
+_log = logging.getLogger("trato.legal")
 
 _ESTILO_BASE = """
 <style>
@@ -235,7 +244,55 @@ HTML_PRIVACIDADE = f"""<!DOCTYPE html>
 </html>
 """
 
-HTML_TERMOS = f"""<!DOCTYPE html>
+_LISTA = re.compile(r"^(?:(-)|\d+\.) (.*)$")
+
+
+def _marcas(texto: str) -> str:
+    """Escapa e aplica só o que os Termos usam: **negrito** e `código`."""
+    seguro = escape(texto, quote=False)
+    seguro = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", seguro)
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", seguro)
+
+
+def _html_do_texto(markdown: str) -> str:
+    """O texto publicado, sem mudar nenhuma palavra: títulos, listas, linhas e parágrafos."""
+    saida: list[str] = []
+    aberto = ""  # "ul", "ol" ou "p"
+
+    def fechar() -> None:
+        nonlocal aberto
+        if aberto:
+            saida.append(f"</{aberto}>")
+            aberto = ""
+
+    for linha in markdown.splitlines():
+        linha = linha.rstrip()
+        item = _LISTA.match(linha)
+        if not linha or linha == "---":
+            fechar()
+        elif linha.startswith("#"):
+            fechar()
+            if linha.startswith("## "):  # o título principal já está no cabeçalho
+                saida.append(f"<h2>{_marcas(linha[3:])}</h2>")
+        elif item:
+            tipo = "ul" if item.group(1) else "ol"
+            if aberto != tipo:
+                fechar()
+                saida.append(f"<{tipo}>")
+                aberto = tipo
+            saida.append(f"<li>{_marcas(item.group(2))}</li>")
+        elif aberto == "p":
+            saida.append(f"<br/>{_marcas(linha)}")
+        else:
+            fechar()
+            saida.append(f"<p>{_marcas(linha)}")
+            aberto = "p"
+    fechar()
+    return "\n".join(saida)
+
+
+def _pagina_dos_termos(rotulo: str, corpo: str) -> str:
+    return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -246,58 +303,14 @@ HTML_TERMOS = f"""<!DOCTYPE html>
 <body>
   <header>
     <h1>Termos de Uso do Trato</h1>
-    <p>Versão 1.0 · Vigência: 31/10/2026 · Feito Labs Tecnologia Ltda. (Belo Horizonte/MG)</p>
+    <p>{rotulo}Feito Labs Tecnologia Ltda. (Belo Horizonte/MG)</p>
     <nav>
       <a href="/privacidade">Política de Privacidade</a>
       <a href="/termos">Termos de Uso</a>
     </nav>
   </header>
   <main>
-    <h2>1. Quem somos e o que o Trato faz</h2>
-    <p>O <strong>Trato</strong> é um aplicativo que aproxima <strong>clientes</strong> que precisam de um serviço doméstico e <strong>profissionais</strong> autônomos que executam esse serviço.</p>
-    <p>O Trato intermedia o pedido, os orçamentos, a conversa, o pagamento, a prova de início e fim do serviço e a mediação de problemas. O Trato não executa o serviço e não é empregador dos profissionais: cada profissional atua por conta própria e define seu preço, seu prazo e sua garantia.</p>
-
-    <h2>2. Quem pode usar</h2>
-    <ul>
-      <li>Ter <strong>18 anos ou mais</strong>;</li>
-      <li>Informar dados verdadeiros (nome, CPF, data de nascimento, celular e e-mail);</li>
-      <li>Manter apenas uma conta por pessoa.</li>
-    </ul>
-
-    <h2>3. Como funciona um pedido</h2>
-    <ol>
-      <li><strong>Pedido:</strong> O cliente descreve o que precisa, escolhe a categoria, informa o endereço e pode anexar fotos. Pedir orçamento é gratuito.</li>
-      <li><strong>Orçamentos:</strong> Profissionais da categoria e da região enviam orçamentos com valor, prazo, validade, garantia e o que está ou não incluído.</li>
-      <li><strong>Escolha e pagamento:</strong> O cliente compara e aceita um orçamento. O pagamento é feito dentro do aplicativo, por <strong>Pix</strong> ou <strong>cartão de crédito</strong>, processado por parceiro de pagamento autorizado pelo Banco Central (<strong>Stripe Brasil Soluções de Pagamento Ltda.</strong>). O valor pago fica vinculado ao pedido no parceiro de pagamento até a conclusão.</li>
-      <li><strong>Agendamento e código de início:</strong> Com o pagamento confirmado, o endereço completo é liberado ao profissional contratado e o cliente recebe um código de início.</li>
-      <li><strong>Execução:</strong> Ao chegar, o profissional registra presença no aplicativo (foto e localização) e informa o código de início dito pelo cliente. Ao terminar, registra a conclusão com foto e o código final.</li>
-      <li><strong>Confirmação e liberação:</strong> O cliente confirma que o serviço foi concluído (ou o prazo de <strong>48 horas</strong> após o check-out se encerra sem relato de problema). Após a janela de proteção de <strong>7 dias</strong> sem reclamação aberta, o parceiro de pagamento libera o repasse ao profissional conforme as regras da categoria.</li>
-    </ol>
-
-    <h2>4. Preços, taxa da plataforma e materiais</h2>
-    <ul>
-      <li><strong>Quem define o preço do serviço é o profissional</strong>, no orçamento.</li>
-      <li><strong>Sem taxa de serviço:</strong> o Trato não cobra taxa do cliente nem do profissional. O cliente paga o valor do orçamento e o profissional recebe esse mesmo valor. No cartão parcelado, o custo de parcelamento cobrado pelo meio de pagamento aparece de forma clara antes do pagamento.</li>
-      <li><strong>Aditivos:</strong> qualquer trabalho extra deve ser registrado como aditivo no aplicativo e aprovado pelo cliente antes da execução.</li>
-      <li><strong>Materiais:</strong> quando o orçamento prevê compra de materiais pelo profissional, ele deve anexar a nota fiscal ou comprovante no aplicativo.</li>
-    </ul>
-
-    <h2>5. Cancelamento e desistência</h2>
-    <ul>
-      <li><strong>Antes de aceitar um orçamento:</strong> cancelamento gratuito a qualquer momento.</li>
-      <li><strong>Depois do pagamento e antes do início do serviço:</strong> estorno pelo meio de pagamento usado, descontados apenas eventuais custos comprovados já incorridos.</li>
-      <li><strong>Direito de arrependimento (art. 49 do CDC):</strong> prazo legal de 7 dias a contar da contratação, quando o serviço ainda não tiver sido integralmente executado.</li>
-    </ul>
-
-    <h2>6. Garantia, problemas e disputas</h2>
-    <ul>
-      <li>Todo serviço conta com a garantia legal do Código de Defesa do Consumidor (art. 26) e com o prazo de garantia informado pelo profissional no orçamento.</li>
-      <li>Se algo saiu diferente do combinado, o cliente pode abrir um relato no aplicativo. Enquanto o relato é analisado, a liberação do valor fica suspensa no parceiro de pagamento.</li>
-      <li>O profissional tem até <strong>48 horas</strong> para responder e propor solução (retrabalho sem custo ou reembolso parcial/total).</li>
-    </ul>
-
-    <h2>7. Contato e Foro</h2>
-    <p>Dúvidas ou solicitações: Central de ajuda no aplicativo ou pelo e-mail <code>suporte.tratofeito@gmail.com</code>. Foro eleito: domicílio do consumidor ou Comarca de <strong>Belo Horizonte/MG</strong>.</p>
+{corpo}
   </main>
   <footer>
     © 2026 Feito Labs Tecnologia Ltda. · Belo Horizonte/MG · suporte.tratofeito@gmail.com
@@ -378,5 +391,21 @@ def pagina_privacidade() -> RedirectResponse:
 
 
 @router.get("/termos", response_class=HTMLResponse, include_in_schema=False)
-def pagina_termos() -> HTMLResponse:
-    return HTMLResponse(content=HTML_TERMOS, status_code=200)
+def pagina_termos(contexto: Contexto = Depends(obter_contexto)) -> HTMLResponse:
+    """A versão em vigor, a mesma de `/v1/termos/versoes/{versao}`. Sem o texto dela, a página
+    avisa: nunca mostra uma versão antiga como se fosse a atual."""
+    try:
+        atual = next(v for v in historico(contexto) if v.atual)
+        publicada = legal.por_versao(atual.versao)
+        if publicada is None:
+            raise LookupError(f"sem o texto da versão {atual.versao}")
+        corpo = _html_do_texto(publicada.texto())
+    except Exception:  # noqa: BLE001
+        _log.warning("texto vigente dos Termos indisponível", exc_info=True)
+        aviso = (
+            "<p>Não conseguimos mostrar os Termos de uso vigentes agora. Tente de novo em "
+            "instantes ou leia no aplicativo.</p>"
+        )
+        return HTMLResponse(content=_pagina_dos_termos("", aviso), status_code=503)
+    rotulo = f"Versão {atual.versao} · Vigência: {atual.vigente_desde:%d/%m/%Y} · "
+    return HTMLResponse(content=_pagina_dos_termos(rotulo, corpo), status_code=200)

@@ -522,6 +522,7 @@ def test_postgres_presenca_grava_codigo_validado_false_no_remoto_simplificado():
 
 def test_substituir_pedido_remoto_antigo_funciona_com_chave_desligada(e2, monkeypatch):
     monkeypatch.delenv("TRATO_REMOTO_LIGADO", raising=False)
+    _preparar_catalogo(e2)  # o serviço do pedido continua ativo
     amb = e2.amb
     orig = Pedido(
         id="ped-antigo",

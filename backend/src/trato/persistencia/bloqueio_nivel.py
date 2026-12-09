@@ -36,6 +36,8 @@ def liberar_bloqueios_por_nivel(
         "join public.categorias c on c.id = pc.categoria_id and c.ativa "
         "join public.perfis_profissional p on p.usuario_id = pc.profissional_id "
         "where pc.bloqueio = 'nivel' "
+        # quem tirou o serviço do perfil também não; sem a coluna, o to_jsonb dá nulo
+        "and to_jsonb(pc) ->> 'removida_em' is null "
         # quem desmarcou a categoria não recebe o serviço de volta sozinho
         "and exists (select 1 from public.profissional_grupos g "
         "where g.profissional_id = pc.profissional_id and g.grupo_id = c.grupo_id) "

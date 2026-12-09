@@ -296,8 +296,10 @@ class ProfissionaisPostgres:
             if p is None:
                 return None
             categorias = con.execute(
-                "select categoria_id from public.profissional_categorias "
-                "where profissional_id = %s order by criado_em, categoria_id",
+                # suspenso que a pessoa tirou do perfil não é listado nem conta para o nível
+                "select categoria_id from public.profissional_categorias pc "
+                "where profissional_id = %s and to_jsonb(pc) ->> 'removida_em' is null "
+                "order by criado_em, categoria_id",
                 (achado,),
             ).fetchall()
             grupos = (
@@ -485,6 +487,13 @@ class ProfissionaisPostgres:
                     "insert into public.profissional_categorias (profissional_id, categoria_id) "
                     "values (%s, %s) on conflict do nothing",
                     (usuario, categoria),
+                )
+            if self._tem_coluna(con, "removida_em", "profissional_categorias"):
+                con.execute(  # o que sobrou fora da lista está suspenso: fica só a suspensão
+                    "update public.profissional_categorias set removida_em = "
+                    "case when categoria_id = any(%s::uuid[]) then null "
+                    "else coalesce(removida_em, now()) end where profissional_id = %s",
+                    (categorias, usuario),
                 )
             if _tem_tabela(con, "profissional_grupos"):
                 con.execute(
@@ -834,13 +843,13 @@ class ProfissionaisPostgres:
         ], total
 
     @staticmethod
-    def _tem_coluna(con: Any, coluna: str) -> bool:
+    def _tem_coluna(con: Any, coluna: str, tabela: str = "perfis_profissional") -> bool:
         return bool(
             con.execute(
                 "select exists (select 1 from information_schema.columns "
-                "where table_schema = 'public' and table_name = 'perfis_profissional' "
+                "where table_schema = 'public' and table_name = %s "
                 "and column_name = %s) as tem",
-                (coluna,),
+                (tabela, coluna),
             ).fetchone()["tem"]
         )
 
